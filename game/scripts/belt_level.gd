@@ -20,17 +20,34 @@ const BELT_START := 8
 const BASKET_OFFSET := 272.0
 const BASKET_R := 88.0
 const GRAB_R := 82.0
-const IDLE_RESET := 60.0
+const IDLE_RESET := 600.0         # 10 minutes, as the menu (game.gd IDLE_TO_MENU)
 const STUCK_SECONDS := 8.0
 const STUCK_R := 14.0
 const FLICK_SPEED := 900.0          # px per second: a finger letting go this fast throws its card
 const FLICK_REACH := 650.0          # how far a thrown card can fly to a basket
 const PURR_AFTER := 0.8             # a finger resting on a robot this long makes it purr
+## Turning (the user: "both", the finger resting first so nobody turns things by accident): a finger that touched
+## nothing and rests BOARD_HOLD seconds on the rim turns the whole game round the centre when it then drags; resting
+## BELT_HOLD seconds on an empty spot of the belt, it turns the belt. One finger turns each at a time, so players
+## don't fight over it, and a finger grabbing a card never turns anything. No gliding: it stops when the finger stops.
+## A secret: turn the whole game about half way round in one go and the robot gets dizzy.
+const BOARD_HOLD := 0.3
+const BELT_HOLD := 0.1
+const DIZZY_TURN := PI * 0.9        # this much turning in one go (either way) makes the robots dizzy
+const RIM_IN := 498.0               # the rim: from here out to the table's edge (nothing to pick up there)
+const BELT_BAND := 62.0             # the belt: this far either side of BELT_R
+## How far the game is turned. Kept from level to level within a world; the menu sets it back to 0.
+static var shared_turn := 0.0
 
 var lang := "en"
+## Which of the world's looks this level uses (set by world.gd from the level number; 0 when run on its own).
+## One theme per world, each level different so it never looks repetitive (README section 3). World 2 is a fruit
+## stall: 0 = morning stall, 1 = market day, 2 = evening market.
+var look := 0
 var belt: Array[Card] = []
 var touches := {}            # touch index -> {pos, anchor, still_since, card, ignored}
 var ripples: Array = []      # [pos, age]
+var show_baskets := true     # a level without baskets (the fruit shop) turns this off
 var basket_glow := [0.0, 0.0]
 var basket_wobble := [0.0, 0.0]
 var basket_open := [0.0, 0.0]    # 1 while anyone holds a card: the baskets grow a dotted ring to say "drop here"
@@ -39,11 +56,28 @@ var time := 0.0
 var last_touch := 0.0
 var phase_time := 0.0
 var round_id := 0            # goes up on every restart, so a card still flying from the last round is ignored
+var board_turn := 0.0        # how far this level is turned round CENTRE (radians)
+var turners := {"board": -1, "belt": -1}   # the finger turning each (-1: nobody)
+var _turn_hint: Node2D
 
 
 func _ready() -> void:
 	RenderingServer.set_default_clear_color(Color("1b2a2f"))
 	add_child(Sfx.new())
+	set_board_turn(shared_turn)
+	_turn_hint = Node2D.new()
+	_turn_hint.z_index = 50
+	_turn_hint.draw.connect(_draw_turn_hint)
+	add_child(_turn_hint)
+
+
+## Turns the whole level round the centre of the table (its children turn with it, and touches are turned back
+## into the level's own coordinates, so every level works unchanged).
+func set_board_turn(a: float) -> void:
+	board_turn = fmod(a, TAU)
+	shared_turn = board_turn
+	rotation = board_turn
+	position = CENTRE - CENTRE.rotated(board_turn)
 
 
 # ---------------------------------------------------------------- hooks for each level
@@ -261,12 +295,97 @@ func _input(event: InputEvent) -> void:
 	if event is InputEventScreenTouch:
 		var e := event as InputEventScreenTouch
 		if e.pressed:
-			_touch_down(e.index, e.position)
+			_touch_down(e.index, to_local(e.position))
+			if touches.has(e.index):
+				touches[e.index]["screen"] = e.position
 		else:
-			_touch_up(e.index, e.position, e.canceled)
+			_end_turn(e.index)
+			_touch_up(e.index, to_local(e.position), e.canceled)
 	elif event is InputEventScreenDrag:
 		var d := event as InputEventScreenDrag
-		_touch_move(d.index, d.position)
+		if touches.has(d.index):
+			touches[d.index]["screen"] = d.position
+		if _turn_drag(d.index, d.position):
+			return
+		_touch_move(d.index, to_local(d.position))
+
+
+# ---------------------------------------------------------------- turning the game and the belt
+
+## A finger that touched nothing and has rested (BOARD_HOLD, BELT_HOLD seconds): on the rim it gets ready to turn the game, on an
+## empty spot of the belt the belt (if nobody else is turning that).
+func _check_turning() -> void:
+	for idx in touches:
+		var t: Dictionary = touches[idx]
+		if t.has("turn") or not t.get("free", false) or t["ignored"]:
+			continue
+		var p: Vector2 = t["pos"]
+		var r := p.distance_to(CENTRE)
+		var rested: float = time - t["still_since"]
+		var what := ""
+		if r >= RIM_IN and turners["board"] < 0 and rested >= BOARD_HOLD:
+			what = "board"
+		elif absf(r - BELT_R) <= BELT_BAND and r < RIM_IN and turners["belt"] < 0 and not belt.is_empty() \
+				and _card_at(p) == null and rested >= BELT_HOLD:
+			what = "belt"
+		if what == "":
+			continue
+		t["turn"] = what
+		t["turn_angle"] = ((t["screen"] as Vector2) - CENTRE).angle() if what == "board" else (p - CENTRE).angle()
+		t["spun"] = 0.0
+		turners[what] = idx
+		Sfx.play("boop", 0.8)
+
+
+## A turning finger moved: the game (or the belt) follows it round the centre. Returns true if it was turning.
+func _turn_drag(index: int, screen: Vector2) -> bool:
+	if not touches.has(index) or not touches[index].has("turn"):
+		return false
+	var t: Dictionary = touches[index]
+	last_touch = time
+	if t["turn"] == "board":
+		if screen.distance_to(CENTRE) > 60.0:
+			var a := (screen - CENTRE).angle()
+			var da := wrapf(a - float(t["turn_angle"]), -PI, PI)
+			set_board_turn(board_turn + da)
+			t["turn_angle"] = a
+			t["spun"] = float(t["spun"]) + da
+			if absf(t["spun"]) >= DIZZY_TURN:   # the secret: half way round in one go
+				t["spun"] = 0.0
+				for r in _robots():
+					r.set_mood("dizzy", 2.5)
+	else:
+		var p := to_local(screen)
+		if p.distance_to(CENTRE) > 60.0:
+			var a := (p - CENTRE).angle()
+			var da := wrapf(a - float(t["turn_angle"]), -PI, PI)
+			for c in belt:
+				if c.state == "belt" and not c.tweened:
+					c.belt_angle += da
+					c.target_pos = CENTRE + Vector2.from_angle(c.belt_angle) * BELT_R
+					c.target_rot = c.belt_angle - PI / 2.0
+			t["turn_angle"] = a
+	t["pos"] = to_local(screen)
+	return true
+
+
+func _end_turn(index: int) -> void:
+	for k in turners:
+		if turners[k] == index:
+			turners[k] = -1
+
+
+## A soft glow under a finger that is turning something (drawn on top of the level, turning with it).
+func _draw_turn_hint() -> void:
+	for k in turners:
+		var idx: int = turners[k]
+		if idx < 0 or not touches.has(idx):
+			continue
+		var a := ((touches[idx]["pos"] as Vector2) - CENTRE).angle()
+		if k == "board":
+			_turn_hint.draw_arc(CENTRE, TABLE_R - 14.0, a - 0.35, a + 0.35, 24, Color(1, 1, 1, 0.55), 22.0)
+		else:
+			_turn_hint.draw_arc(CENTRE, BELT_R, a - 0.25, a + 0.25, 24, Color(1, 1, 1, 0.3), BELT_BAND * 2.0)
 
 
 func _touch_down(index: int, p: Vector2) -> void:
@@ -300,6 +419,7 @@ func _touch_down(index: int, p: Vector2) -> void:
 		basket_wobble[b] = 0.5
 		Sfx.play("poke", 0.7)
 		return
+	t["free"] = true   # it touched nothing: resting here, it may turn the game or the belt
 	ripples.append([p, 0.0])
 	Sfx.play("tap")
 
@@ -371,6 +491,12 @@ func _process(delta: float) -> void:
 		r[1] += delta
 	ripples = ripples.filter(func(r): return r[1] < 0.6)
 	_check_stuck_touches()
+	for k in turners:   # a turning finger that is gone, or ignored as stuck, stops turning
+		if turners[k] >= 0 and (not touches.has(turners[k]) or touches[turners[k]]["ignored"]):
+			turners[k] = -1
+	_check_turning()
+	if _turn_hint != null:
+		_turn_hint.queue_redraw()
 	_update_basket_hints(delta)
 	_check_purring()
 	_step(delta)
@@ -479,29 +605,105 @@ func _check_stuck_touches() -> void:
 
 # ---------------------------------------------------------------- drawing
 
-## The round table (soft crayon style, README section 3): a wooden rim round the edge, the belt as a conveyor with
-## rails and moving slats, then the baskets and the touch ripples.
-## Colours that sit side by side on purpose (wood grain, slats) are close enough that the crayon layer draws no line
-## between them, so the moving slats slide by calmly; rails and the rim's inner edge do get a crayon line.
+## The round table (soft crayon style, README section 3), dressed as world 2's fruit stall: a wooden rim, a gingham
+## cloth in the middle, the belt (wooden slats, or a striped awning), the edge decoration of this level's `look`,
+## then the baskets and the touch ripples. Only the belt moves; the decorations stay still, so nothing flickers.
 func _draw_table() -> void:
 	draw_circle(CENTRE, TABLE_R, Color("f3e9dc"))
+	# A faint gingham tablecloth in the middle: peach, sky blue or sun yellow (see `look`).
+	_draw_cloth([Color("f6b48f"), Color("9cc9e8"), Color("f7d46b")][look % 3])
 	# The table's wooden rim, with long grain strips that take turns light and dark.
 	for i in 48:
 		var a0 := i * TAU / 48.0
 		draw_arc(CENTRE, TABLE_R - 10.0, a0, a0 + TAU / 48.0 + 0.005, 6, Color("e0bf94") if i % 2 == 0 else Color("d8b488"), 20.0)
-	# The belt: a band with a rail along each edge, and slats that move with the cards.
-	draw_arc(CENTRE, BELT_R, 0, TAU, 128, Color("e8d6bc"), 132.0)
-	for i in 48:
-		var a := i * TAU / 48.0 + time * BELT_SPEED
-		var dir := Vector2.from_angle(a)
-		draw_line(CENTRE + dir * (BELT_R - 58), CENTRE + dir * (BELT_R + 58), Color("dfcaab"), 6.0)
+	if look % 3 == 0:
+		# The belt: a wooden band with slats that move with the cards.
+		draw_arc(CENTRE, BELT_R, 0, TAU, 128, Color("e8d6bc"), 132.0)
+		for i in 48:
+			var a := i * TAU / 48.0 + time * BELT_SPEED
+			var dir := Vector2.from_angle(a)
+			draw_line(CENTRE + dir * (BELT_R - 58), CENTRE + dir * (BELT_R + 58), Color("dfcaab"), 6.0)
+	else:
+		# The belt as a striped market-stall awning (blue or peach and cream), moving with the cards.
+		draw_arc(CENTRE, BELT_R, 0, TAU, 128, Color("f7efe3"), 132.0)
+		var stripe := Color("cfe3f1") if look % 3 == 1 else Color("f8d5bf")
+		for i in 24:
+			var a := i * TAU / 24.0 + time * BELT_SPEED
+			draw_arc(CENTRE, BELT_R, a, a + TAU / 48.0, 8, stripe, 132.0)
 	for side in [-1.0, 1.0]:
 		draw_arc(CENTRE, BELT_R + side * 66.0, 0, TAU, 128, Color("cfae86"), 7.0)
-	for b in 2:
-		_draw_basket(b == 0)
+	match look % 3:
+		1:
+			_draw_bunting()
+		2:
+			_draw_lights()
+	if show_baskets:
+		for b in 2:
+			_draw_basket(b == 0)
 	for r in ripples:
 		var k: float = r[1] / 0.6
 		draw_arc(r[0], 20 + 50 * k, 0, TAU, 32, Color(1, 1, 1, 0.7 * (1.0 - k)), 4.0)
+
+
+## A faint gingham tablecloth inside the belt: see-through stripes both ways, a little darker where they cross.
+func _draw_cloth(col: Color) -> void:
+	var r := BELT_R - 70.0
+	var c := Color(col, 0.16)
+	for across in [false, true]:
+		for k in range(-4, 5):
+			var x0 := maxf(k * 92.0 - 23.0, -r + 1.0)
+			var x1 := minf(k * 92.0 + 23.0, r - 1.0)
+			if x1 <= x0:
+				continue
+			var pts := PackedVector2Array()
+			for j in 7:   # the stripe, cut off where it meets the round cloth's edge
+				var x := lerpf(x0, x1, j / 6.0)
+				var y := -sqrt(r * r - x * x)
+				pts.append(CENTRE + (Vector2(y, x) if across else Vector2(x, y)))
+			for j in 7:
+				var x := lerpf(x1, x0, j / 6.0)
+				var y := sqrt(r * r - x * x)
+				pts.append(CENTRE + (Vector2(y, x) if across else Vector2(x, y)))
+			draw_colored_polygon(pts, c)
+	draw_arc(CENTRE, r, 0, TAU, 128, Color(col, 0.35), 5.0)   # the cloth's hem
+
+
+## Market day: little flags in the crayon colours on a string round the table's edge.
+func _draw_bunting() -> void:
+	var cols := [Color("f6b48f"), Color("f7d46b"), Color("9cc9e8"), Color("8cc084")]
+	var rs := TABLE_R - 14.0
+	var n := 14   # dips in the string, three flags on each
+	var sag := func(t: float) -> float: return rs - 14.0 * sin(fmod(t, 1.0) * PI)
+	var wire := PackedVector2Array()
+	for i in n * 8 + 1:
+		var t := i / 8.0
+		wire.append(CENTRE + Vector2.from_angle(t * TAU / n) * sag.call(t))
+	draw_polyline(wire, Color("a8835f"), 2.5)
+	for i in n * 3:
+		var t: float = floorf(i / 3.0) + 0.25 + 0.25 * (i % 3)
+		var a: float = t * TAU / n
+		var half := TAU / n * 0.09
+		var r: float = sag.call(t)
+		draw_colored_polygon(PackedVector2Array([CENTRE + Vector2.from_angle(a - half) * r,
+			CENTRE + Vector2.from_angle(a + half) * r, CENTRE + Vector2.from_angle(a) * (r - 28.0)]), cols[i % 4])
+
+
+## Evening market: a string of round party lights round the table's edge (sun, sky, leaf). They glow softly and
+## stay still (no twinkling: strong or fast flicker hurts to look at).
+func _draw_lights() -> void:
+	var rs := TABLE_R - 14.0
+	var n := 28
+	var wire := PackedVector2Array()
+	for i in n * 8 + 1:   # the wire dips a little between the pins on the rim
+		var t := i / 8.0
+		wire.append(CENTRE + Vector2.from_angle(t * TAU / n) * (rs - 14.0 * sin(fmod(t, 1.0) * PI)))
+	draw_polyline(wire, Color("8a6f5a"), 2.5)
+	for i in n:   # a bulb hangs from the lowest point of each dip
+		var a := (i + 0.5) * TAU / n
+		var p := CENTRE + Vector2.from_angle(a) * (rs - 28.0)
+		draw_circle(p, 21.0, Color(1.0, 0.96, 0.85, 0.3))   # soft glow
+		draw_circle(CENTRE + Vector2.from_angle(a) * (rs - 17.0), 4.5, Color("8a6f5a"))   # the bulb's cap
+		draw_circle(p, 11.0, [Color("f7d46b"), Color("9cc9e8"), Color("8cc084")][i % 3])   # party lights
 
 
 func _draw_basket(apple: bool) -> void:

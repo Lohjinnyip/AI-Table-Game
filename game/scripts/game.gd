@@ -3,7 +3,7 @@ extends Node
 ## when someone holds a house button, or when nobody has touched the table for IDLE_TO_MENU seconds, so new
 ## visitors always start at the menu. On a PC, Escape goes back to the menu.
 
-const IDLE_TO_MENU := 60.0
+const IDLE_TO_MENU := 600.0   # 10 minutes (the user: "put it around like 10 min")
 
 var menu: Menu
 var world: Node

@@ -41,11 +41,13 @@ func wait(seconds: float) -> void:
 
 func _initialize() -> void:
 	Engine.time_scale = 4.0
-	level = load("res://scripts/level_teach.gd").new()
+	level = load("res://scripts/level_shop.gd").new()
 	root.add_child(level)
 	await frames(20)
+	while not (level.is_waiting(0) and level.is_waiting(1)):   # the shop's two customers stand where baskets were
+		await process_frame
 
-	# Picking up a card: it rises (bigger shadow) and both baskets open up.
+	# Picking up a card: it rises (bigger shadow) and both customers say "hand it here".
 	var c = level.belt[0]
 	var away: Vector2 = level.CENTRE + Vector2(0, 360)
 	touch(0, c.position, true)
@@ -55,7 +57,7 @@ func _initialize() -> void:
 	check(level.basket_open[0] > 0.99 and level.basket_open[1] > 0.99, "both baskets open while a card is held")
 	check(level.basket_hover[0] < 0.01 and level.basket_hover[1] < 0.01, "no basket is hovered while the card is away from them")
 
-	# Over the not-apple basket: only that one opens further.
+	# Over the right-hand customer: only that one opens further.
 	drag(0, level.basket_pos(false))
 	await wait(0.3)
 	check(level.basket_hover[1] > 0.99 and level.basket_hover[0] < 0.01, "only the basket under the card opens further")
@@ -70,7 +72,7 @@ func _initialize() -> void:
 	# Teach one card so the robot has something to polish, then leave the table alone.
 	var t = level.belt[1]
 	touch(1, t.position, true)
-	touch(1, level.basket_pos(t.item["apple"]), false)
+	touch(1, level.spot_pos(0), false)
 	await wait(0.5)
 	var robot: Robot = level.robot
 	var seen := {}

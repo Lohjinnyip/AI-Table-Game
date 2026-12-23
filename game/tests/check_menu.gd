@@ -33,6 +33,13 @@ func wait(seconds: float) -> void:
 		await process_frame
 
 
+func drag(i: int, pos: Vector2) -> void:
+	var e := InputEventScreenDrag.new()
+	e.index = i
+	e.position = pos
+	root.push_input(e, true)
+
+
 func tap(i: int, pos: Vector2) -> void:
 	touch(i, pos, true)
 	touch(i, pos, false)
@@ -47,11 +54,19 @@ func _initialize() -> void:
 	root.add_child(game)
 	await frames(5)
 	check(game.menu != null and game.world == null and not game.home.visible, "the game starts at the menu")
+	# Worlds get made one by one (other sessions add theirs), so this doesn't fix how many are ready: every world
+	# with a scene must load, and the empty places are found as they are.
 	var ready := 0
+	var scenes_load := true
+	var empty: Array[int] = []
 	for i in Menu.WORLDS.size():
 		if Menu.is_ready(i):
 			ready += 1
-	check(Menu.WORLDS.size() == 15 and ready == 1, "the menu shows 15 places: 1 ready, 14 empty")
+			scenes_load = scenes_load and ResourceLoader.exists(Menu.WORLDS[i]["scene"])
+		else:
+			empty.append(i)
+	check(Menu.WORLDS.size() == 15 and Menu.is_ready(1) and Menu.is_ready(3) and scenes_load,
+		"the menu shows 15 places (%d ready); worlds 2 and 4 are ready, and every ready world's scene exists" % ready)
 	var titled := true
 	for lang in Menu.TEXT:
 		for w in Menu.WORLDS:
@@ -91,9 +106,28 @@ func _initialize() -> void:
 	check(menu.tile_at(menu.tile_pos(12)) == 12 and menu.tile_at(Menu.CENTRE + Vector2(0, 300)) == -1,
 		"a touch finds the right place as the rings turn, and a touch between the rings finds none")
 
+	# Press and drag turns the rings with the finger (and doesn't open the world it started on); let go while
+	# moving and they glide on gently, then ease back to the slow turn.
+	var from := menu.tile_pos(12)
+	var a0 := (from - Menu.CENTRE).angle()
+	var s0 := menu.spin
+	touch(4, from, true)
+	for k in range(1, 11):
+		drag(4, Menu.CENTRE + Vector2.from_angle(a0 + k * 0.05) * from.distance_to(Menu.CENTRE))
+		await frames(1)
+	var turned := wrapf(menu.spin - s0, -PI, PI)
+	check(absf(turned - 0.5) < 0.02 and menu.tile_at(Menu.CENTRE + Vector2.from_angle(a0 + 0.5) * from.distance_to(Menu.CENTRE)) == 12,
+		"dragging a bubble round turns the rings with the finger (%.2f of 0.5 rad), the bubble stays under it" % turned)
+	touch(4, Menu.CENTRE + Vector2.from_angle(a0 + 0.5) * from.distance_to(Menu.CENTRE), false)
+	await frames(2)
+	check(game.world == null and game.menu != null, "letting go after a drag doesn't open a world")
+	check(menu.spin_speed > Menu.SPIN_SPEED and menu.spin_speed <= Menu.FLING_MAX, "let go while moving: they glide on, gently")
+	await wait(6.0)
+	check(is_equal_approx(menu.spin_speed, Menu.SPIN_SPEED), "then they ease back to the slow turn")
+
 	# An empty place only wiggles, on both rings.
-	tap(0, game.menu.tile_pos(0))
-	tap(0, game.menu.tile_pos(9))
+	for i in empty.slice(0, 2):   # (when every world is made, there is nothing to wiggle and this just passes)
+		tap(0, game.menu.tile_pos(i))
 	await wait(0.6)
 	check(game.world == null and game.menu != null, "tapping a world that isn't made yet stays on the menu")
 
@@ -101,7 +135,7 @@ func _initialize() -> void:
 	tap(0, game.menu.tile_pos(1))
 	await wait(0.8)
 	check(game.world != null and game.menu == null, "tapping 'Teach the robot' starts that world")
-	check(game.world.level.get_script().resource_path.get_file() == "level_teach.gd", "it starts with level 1")
+	check(game.world.level.get_script().resource_path.get_file() == "level_shop.gd", "it starts with level 1")
 	check(game.home.visible, "the house buttons show during a game")
 	check(crayon_layers() == 1, "there is one crayon layer, not two")
 
@@ -121,10 +155,20 @@ func _initialize() -> void:
 	await frames(3)
 	check(game.menu != null and game.world == null and not game.home.visible, "holding a house button goes back to the menu")
 
+	# "Missing examples" (world 4) opens its garden.
+	tap(0, game.menu.tile_pos(3))
+	await wait(0.8)
+	check(game.world != null and game.world.get_script().resource_path.get_file() == "level_garden.gd",
+		"tapping 'Missing examples' starts the garden hunt")
+	touch(2, game.home.spots()[0], true)
+	await wait(1.3)
+	touch(2, game.home.spots()[0], false)
+	await frames(3)
+
 	# Nobody touches during a game for a minute: back to the menu for the next visitors.
 	tap(0, game.menu.tile_pos(1))
 	await wait(0.8)
-	Engine.time_scale = 10.0
+	Engine.time_scale = 100.0   # 10 minutes in a few seconds
 	await wait(game.IDLE_TO_MENU + 2.0)
 	Engine.time_scale = 1.0
 	await frames(3)

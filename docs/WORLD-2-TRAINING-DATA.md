@@ -35,41 +35,85 @@
 
 ## The levels
 
-### Level 1: teach the robot apples (built)
-Cards ride a belt around the edge. Kids drop them in the apple or not-apple basket, and the robot remembers each
-one. With 3 of each, it sorts 5 new cards by itself. A card put in the wrong basket **is** learned (decided 23 Dec 2026):
-the robot then makes a real mistake, and kids fix it by dragging the card to the right basket.
+### Levels 1–3 are now a fruit shop (rebuilt 23 Dec 2026)
+The user found that most of the games were sorting games, and asked for other kinds of play. Following Pok Pok's
+"Shops" pretend play, levels 1–3 became a fruit shop. Fruit still goes round on the turning shelf at the edge, but
+there are no baskets. Two animal customers (Things pets and farm animals) walk up where the baskets were, each with
+a picture bubble of what they want. Kids find it on the shelf and hand it over. A customer takes the right fruit
+happily (hearts), and politely says no thanks to a wrong one, which goes back on the shelf. The robot watches every
+fruit that changes hands and remembers whether it was an apple. The old sorting levels are in
+`archive/world2-sorting-levels/`.
+
+### Level 1: the fruit shop (built)
+1. **Teach:** customers take turns wanting an apple (any apple: the apple sign) and one other fruit (a banana, ...).
+   Every fruit handed over, taken or not, is an example for the robot.
+2. **Try:** with 3 of each, the shelf gets new fruit and every customer wants an apple. The robot serves: it takes
+   the nearest fruit it thinks is an apple (a dashed line shows which memory reminded it). A fruit it has never
+   seen that looks like one of its apples can fool it (a red tomato), and the "no thanks" teaches it. It never offers
+   a customer the same fruit twice. If it sees no apple for 4 s, it takes its best guess. Kids can hand an apple
+   any time. Done after 4 right serves; in checks it made 1–2 mistakes a game.
 
 ### Level 2: more examples, better robot (built)
-Decided with the user (23 Dec 2026): one robot naps, the robots sit above and below the centre with the baskets
-left and right, and answers show as signs and stars.
-1. **Teach:** two robots watch the first 2 cards, then robot A yawns and naps. Kids teach robot B until it has 4 of each.
-2. **Race:** robot A wakes up. Both sort the same 4 new cards. Each holds up an apple or a crossed-apple sign, the card
-   goes to its right basket, and a right answer earns a star. The robot that saw more examples gets more stars.
-3. **Catch up:** robot B naps, and kids teach robot A until it also has 4 of each.
-4. **Rematch:** 3 more cards. Both robots now do well. Line: "More examples help AI learn better."
-
-The learning is real. Two things make sure the race shows the difference:
-- The race cards are picked to show it: cards robot B gets right and robot A gets wrong, plus one both get right.
-- While robot A naps, the belt tops up with fruit robot A would get wrong.
-
-In a simulation of 3000 rounds, races with no difference fell from 3.3% to 0.7%.
+Two robot helpers above and below the middle, as before.
+1. **Teach:** both watch the first 2 fruits that change hands, then robot A naps; kids serve until B has seen 4 of each.
+2. **Race:** A serves the customer on the left, B the one on the right, 3 apple customers each. A right fruit on the
+   first try earns a star. Nobody learns during the race. The race shelf is picked on purpose: fruit A would take for
+   an apple but B knows isn't. In checks: B 3 stars, A 0–1.
+3. **Catch up:** B naps, kids serve until A has seen 4 of each. **Rematch:** 2 customers each.
 
 ### Level 3: you pick the rule (built)
-Decided with the user (23 Dec 2026): kids pick the rule by dragging a rule token into the robot, over two rounds.
-1. **Choose:** three big tokens ride the belt: a red splash (red things), a circle (round things) and a leaf (things
-   with a leaf). A kid drags one into the robot. The baskets change to that picture, crossed out on the "no" side.
-   A gentle toss aimed at the robot also counts (decided with the user, 23 Dec 2026). A hard swipe, or a toss that
-   would miss, slides back to the belt, so a careless swipe can't pick the rule by accident.
-2. **Teach and try:** as in level 1, with cards sorted by the chosen rule. The robot needs 3 of each, then sorts 4 new cards.
-3. **Round 2:** the robot empties its memory, and the two other rules come round. The first new card is one whose answer
-   flips between the two rules. A faint copy with the first rule's badge shows where it went last time.
-   Same picture, different rule. Voice line for later: "AI learns what people choose to teach it."
+1. **Choose:** the red, round and leaf tokens ride the shelf; drag one onto the robot, or toss it gently (a hard
+   swipe slides back). That's what the shop sells today: a sign by the robot shows it, and "yes" customers show the
+   rule's picture in their bubble.
+2. **Teach and try:** as in level 1, with the rule instead of "apple" (learned clue weights, as before). The robot
+   serves 3 right.
+3. **Round 2:** the robot forgets, and kids pick one of the two other rules. The "same picture, different rule" ghost
+   card of the sorting version isn't in the shop yet.
 
-The robot works out from the examples which clue matters (learned clue weights), and it has a "how red is it" clue.
-With fixed weights it sorted red things only 56% right (guessing), round 65%, leaf 80%. With learned weights it gets
-red 86%, round 98%, leaf 99%. A few cards that are hard to call stay off the table for a rule (an orange-red apple
-for "red", cherries for "round" and "leaf").
+### Level 4: copy me (built)
+Decided with the user (23 Dec 2026): not sorting this time. Kids drive, and the robot copies them (see "Beyond
+sorting" below for the research).
+1. **Teach:** a wiggly road goes round the table, with a little blue fruit cart on a chequered start line and two
+   arrows showing the way. Kids drive the cart with a finger for one lap, passing it round the table. The cart
+   follows the finger along the road and can't jump across the table. A trail of dots shows where it went, and a
+   ring round the robot fills as it watches.
+2. **Robot drives:** the road changes shape. The robot's own peach cart drives one lap of the new road by itself,
+   copying the kids. Careful driving gives a careful robot, zigzags give zigzags, and driving on the grass gives a
+   robot on the grass. When its cart leaves the road the robot says "oops", but nothing marks it wrong: the point is
+   that it copies.
+3. **Round 2:** the robot forgets, kids teach it again on another road (maybe silly this time), and it drives again.
+   Voice line for later: "The robot copies what you show it."
+
+How the robot learns: every few steps it remembers a moment: where the cart was across the road, how it was moving
+sideways, and whether the road ahead bent out or in. It also remembers what the kid did next: the sideways move
+and the speed. When it drives, it blends what the kid did in the 4 most similar moments. Nothing about good
+driving is built in. In the check, careful driving gave 100% of the lap on the road, a zigzag crossed the middle 14
+times, and driving on the grass gave only 13% on the road.
+
+Open: kids who drive the wrong way get no lap (the arrows are the only hint); a voice line could help.
+
+### Level 5: magic moves (built)
+Decided with the user (23 Dec 2026): teach a magic move, and each move makes weather on the fruit stall.
+1. **Teach:** three weather pictures sit round the robot: rain, sun and a rainbow. One at a time glows, with two
+   empty slots showing a faint suggested move (a swirl, a zigzag, an arch). Kids draw any move they like, anywhere
+   on the table, and each drawing shrinks into a slot. Two moves per weather. Tapping another weather teaches that
+   one instead. Several kids can draw at once.
+2. **Play:** kids draw a move, and the robot makes the weather of the remembered move it looks most like. Rain is
+   soft ripples all over the table, sun is a warm glow with slow rays, and the rainbow is a ring of colour round the
+   table. Everything fades in and out; nothing flashes. A dashed line shows which remembered move it matched.
+3. **A move it never saw:** if a move is unlike every remembered one, it waits in a bubble with a "?", with dashed
+   lines to the three weathers. Tapping one teaches it, and from then on that move works too. The lesson: the robot
+   knows the moves you showed it, and only those.
+4. **Done:** after 6 weathers, with each kind made at least once (or after 10).
+
+How the robot learns: each move is cut into 32 evenly spaced points, centred, scaled to the same size, and turned to
+a standard angle, so a move drawn from the other side of the table, or bigger or smaller, still matches. It is
+compared with every remembered move, forwards and backwards, and the closest one wins. If even the closest is too
+far off, the robot doesn't know the move. In tests with wobbly drawings, 89 of 90 known moves were matched right. A
+circle was "unknown" when only swirls, zigzags and arches had been taught. A straight line counts as a zigzag,
+which is what it looks most like.
+
+Voice line for later: "The robot knows the moves you showed it." (EN, MS, ZH in the level's TEXT.)
 
 ### Still open
 - How the robot shows what it learned: a ring of 3 + 3 pictures (built) or a see-through belly. The user isn't sure yet:
@@ -117,8 +161,12 @@ show it". The ideas: copy me (driving), teach a magic move, draw and guess, buil
 | Copy me (driving) | Strong: shows the robot doing what it was shown, mistakes included. Kids think of it by themselves. | One car causes fights: give each side its own car. |
 | Teach a magic move | Good: uses the body and is a little magical. | Finger moves are rough at 5–6: keep the shapes big, and show each example as a picture. |
 | Draw and guess | Good: kids make their own examples, as in DataBites. | Same finger-drawing risk. Close to sorting: the robot still sorts the drawings. |
-| Build like me | Good for "AI makes new things from examples" (PopBots taught this to 4–6 year olds). | That is a different idea from sorting. It may fit world 3 (patterns) better. |
+| Build like me | Good for "AI makes new things from examples" (PopBots taught this to 4–6 year olds). | That is a different idea from "learns from examples". It fits game 13, "Make something new", better. |
 | Play like me (rhythm) | Fun and uses the body. Also an "AI makes new things" idea. | The table may be loud. Shows the idea less clearly than driving. |
+
+**Fit with the 15-game plan (dev log, 23 Dec 2026):** "Draw and guess" is already its own game (12), "Make something
+new" (13) covers build like me, and the plan has no sound or voice games because the hall is noisy, which rules out
+rhythm. That leaves **copy me (driving)** and **teach a magic move** for level 4 of this world.
 
 ### Sources (level 4 research)
 - [Exploring AI Problem Formulation with Children via Teachable Machines](https://arxiv.org/html/2402.18688v1)

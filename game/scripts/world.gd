@@ -5,9 +5,11 @@ extends Node
 ## On a PC, the number keys jump straight to a level (1, 2, ...) for testing.
 
 const LEVELS := [
-	"res://scripts/level_teach.gd",   # 1: teach the robot apples
-	"res://scripts/level_more.gd",    # 2: more examples, better robot
-	"res://scripts/level_rule.gd",    # 3: you pick the rule
+	"res://scripts/level_shop.gd",    # 1: the fruit shop (teach the robot apples)
+	"res://scripts/level_shop_more.gd",   # 2: more examples, better robot (two shop helpers)
+	"res://scripts/level_shop_rule.gd",   # 3: you pick the rule (what the shop sells)
+	"res://scripts/level_drive.gd",   # 4: copy me (driving)
+	"res://scripts/level_weather.gd", # 5: magic moves (weather)
 ]
 
 var index := 0
@@ -28,6 +30,7 @@ func _start(i: int) -> void:
 	level = load(LEVELS[i]).new()
 	level.finished.connect(func(): _start.call_deferred((index + 1) % LEVELS.size()))
 	level.idle.connect(_on_idle)
+	level.look = i   # each level has its own look of the world's fruit-stall theme (belt_level.gd)
 	add_child(level)
 
 

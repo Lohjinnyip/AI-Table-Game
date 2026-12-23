@@ -51,9 +51,11 @@ func park(i: int, card) -> Vector2:
 
 func _initialize() -> void:
 	Engine.time_scale = 1.0
-	level = load("res://scripts/level_teach.gd").new()
+	level = load("res://scripts/level_shop.gd").new()
 	root.add_child(level)
 	await frames(20)
+	while not (level.is_waiting(0) and level.is_waiting(1)):   # the shop's two customers stand where baskets were
+		await process_frame
 	var robot: Robot = level.robot
 
 	# Picking up: the card squishes, and there is a sound.
@@ -125,19 +127,20 @@ func _initialize() -> void:
 			if card.state == "belt" and not card.tweened and card.item["apple"] == need_apple:
 				pick = card
 				break
-		if pick != null:
-			var to: Vector2 = level.basket_pos(need_apple)
+		var spot_b := 0 if level.is_waiting(0) else (1 if level.is_waiting(1) else -1)
+		if pick != null and spot_b >= 0:
+			var to: Vector2 = level.spot_pos(spot_b)
 			touch(5, pick.position, true)
 			drag(5, to)
 			touch(5, to, false)
 		await frames(15)
 	guard = 0
-	while not (level.phase == level.Phase.TRY and level.step == "think") and guard < 2000:
+	while not (level.phase == level.Phase.TRY and level.serves[0].get("step", "") == "think") and guard < 4000:
 		guard += 1
 		await process_frame
-	var tc = level.test_card
+	var tc = level.serves[0]["card"]
 	touch(6, tc.position, true)
-	check(tc.is_squishing() and level.touches[6]["card"] == null and tc.state == "test",
+	check(tc.is_squishing() and level.touches[6]["card"] == null and tc.state == "picked",
 		"poking a card that can't be picked up makes it squish, and it isn't picked up")
 	touch(6, tc.position, false)
 

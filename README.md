@@ -50,6 +50,16 @@ with a goal**. Keep Pok Pok's no-stress feel: a wrong answer is a funny reaction
 grain, and no outlines (see below). Palette: cream #FFF4E2, peach #F6B48F, sky #9CC9E8, leaf #8CC084, sun #F7D46B, ink #4A3B33. The four options we
 compared are in `docs/art-styles/index.html`.
 
+**Decided (23 Dec 2026): one theme per world.** Each world has its own setting, and each level in it looks different
+(a new cloth, belt or decoration), so the game never looks repetitive. Everything keeps the same soft crayon look.
+These stay the same in every level, so kids never relearn anything: the pebble bot, green = yes and pink = no, the
+card style, the home button and how dragging works. World 2 (training data) is a **fruit stall**: level 1 morning
+stall (wooden belt, peach gingham), level 2 market day (blue awning belt, sky gingham, bunting), level 3 evening
+market (peach awning belt, yellow gingham, party lights that never twinkle). World 4 (missing examples) is a garden.
+The other worlds' themes are chosen when each world is built, each one different from the rest. **Play pieces per game (decided 23 Dec 2026):**
+each game has its own set of things instead of all using fruit, drawn in `game/scripts/things.gd` (`Things.GAME_SET`
+lists which game uses which set; Items passes those kinds on, so cards draw them unchanged).
+
 **Who draws:** Claude draws all the art; the user does not draw. How it works:
 1. Claude draws each piece as a clean SVG in code (flat shapes and outlines).
 2. A script bakes each SVG to a PNG with the crayon look: wobbly lines and paper speckles, see-through background.
@@ -214,7 +224,9 @@ must be light 2D on Android. Specifically:
 - **Ask before any UI or visual design choice.** Offer options and let the user pick.
 - **Normal-case text, never ALL CAPS**, in the game and in buttons.
 - **Kids never scroll.** Every screen and panel fits at once. Cut words rather than add more.
-- **Languages:** English, Malay and Chinese, with the same keys in each file. Kids who can't read get voice and pictures.
+- **Languages:** English, Malay and Chinese, with the same keys in each file. Kids who can't read get voice and pictures. In
+  Malay, "you" is always *kamu* (not *anda*). Chinese is simplified. `docs/TRANSLATION-CHECK.md` lists every line for a
+  native speaker to check.
 - **Run only the checks for what you changed.** The user runs the full test suite at the end.
 - **Commit or push only when the user asks.**
 - Keep a short development log, e.g. `docs/DEVELOPMENT.md`: date, what was asked, what changed, what's still open.

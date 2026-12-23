@@ -16,7 +16,7 @@ const DONE_SECONDS := 10.0
 
 const TEXT := {
 	"en": {"learned": "The robot learned from your examples!"},
-	"ms": {"learned": "Robot belajar daripada contoh anda!"},
+	"ms": {"learned": "Robot belajar daripada contoh kamu!"},
 	"zh": {"learned": "机器人从你的例子中学会了！"},
 }
 

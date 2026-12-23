@@ -41,9 +41,17 @@ var _pokes := []                 # times of recent pokes
 ## The round is over: the remembered pictures parade around the robot (the done screen has no words).
 var celebrate := false
 var _parade := 0.0
+## Which mascot this robot is (scripts/mascots.gd). "" = chosen in _ready from the level it belongs to.
+var design := ""
+var _base := Transform2D()     # the body's turn and squash, so the face can be drawn on top of it
 # Sounds for moods, so every level gets them. Moods not listed are quiet.
 const MOOD_SOUNDS := {"giggle": "boop", "dizzy": "dizzy", "happy": "happy", "dance": "tada", "oops": "oops",
 	"think": "think", "yawn": "yawn", "purr": "purr"}
+
+
+func _ready() -> void:
+	if design == "":
+		design = Mascots.for_level(get_parent())
 
 
 func face_toward(pos: Vector2) -> void:
@@ -200,7 +208,8 @@ func _draw() -> void:
 	elif _mood == "purr":
 		wiggle = sin(_t * 2.5) * 0.06
 	var squash := sin(_bounce * PI) * 0.12
-	draw_set_transform(Vector2.ZERO, _face + wiggle, Vector2(1.0 + squash, 1.0 - squash))
+	_base = Transform2D(_face + wiggle, Vector2(1.0 + squash, 1.0 - squash), 0.0, Vector2.ZERO)
+	draw_set_transform_matrix(_base)
 	_draw_body(wiggle)
 	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 
@@ -268,6 +277,26 @@ func _draw_body(wiggle: float) -> void:
 	var swing := wiggle * 2.5
 	if _act == "hum":
 		swing += sin(_t * 4.0) * 0.15
+	var bulb := SUN
+	if _mood == "think" and fmod(_t, 0.4) < 0.2:
+		bulb = PEACH
+	elif _mood in ["sleep", "stir", "yawn"]:
+		bulb = Color("cdb98f")
+	elif _act == "antenna":
+		bulb = [SUN, PEACH, SKY][int(_t * 8.0) % 3]
+	if design != "" and design != "pebble" and Mascots.FACE.has(design):
+		# Another mascot: its own body and screen, then the same face, moved and scaled onto that screen.
+		var fit: float = Mascots.FIT.get(design, 1.0)   # shrunk to stay clear of the level dots
+		var body := _base * Transform2D(0.0, Vector2(fit, fit), 0.0, Vector2.ZERO)
+		draw_set_transform_matrix(body)
+		Mascots.draw_body(self, design, swing, bulb)
+		Mascots.draw_screen(self, design)
+		var f: Array = Mascots.FACE[design]
+		var k: float = f[2] / 70.0
+		draw_set_transform_matrix(body * Transform2D(0.0, Vector2(k, k), 0.0, f[0] + Vector2(0, 11.0 * k)))
+		_draw_face(wiggle)
+		draw_set_transform_matrix(_base)
+		return
 	for sx in [-1.0, 1.0]:
 		Items._ellipse(self, Vector2(sx * BODY_R * 0.93, 12), 15, 24, PEACH_DARK, sx * (0.35 + swing))
 		Items._ellipse(self, Vector2(sx * 27, BODY_R * 0.97), 19, 12, PEACH_DARK)
@@ -276,13 +305,6 @@ func _draw_body(wiggle: float) -> void:
 	if _act == "antenna":
 		tip.x += sin(_t * 18.0) * 9.0
 	draw_line(Vector2(0, -BODY_R + 6), tip, SCREEN, 5.0)
-	var bulb := SUN
-	if _mood == "think" and fmod(_t, 0.4) < 0.2:
-		bulb = PEACH
-	elif _mood in ["sleep", "stir", "yawn"]:
-		bulb = Color("cdb98f")
-	elif _act == "antenna":
-		bulb = [SUN, PEACH, SKY][int(_t * 8.0) % 3]
 	draw_circle(tip + Vector2(0, -4), 10.0, bulb)
 
 	Items._ellipse(self, Vector2.ZERO, BODY_R * 0.96, BODY_R, PEACH)   # a pebble: a little narrower than tall
@@ -290,7 +312,12 @@ func _draw_body(wiggle: float) -> void:
 	for sx in [-1.0, 1.0]:
 		draw_circle(Vector2(sx * 50, 34), 7.0, Color(CHEEK, 0.85))
 	draw_circle(Vector2(0, 54), 9.0, SUN if _mood == "think" and fmod(_t, 0.4) < 0.2 else SKY)   # belly light
+	_draw_face(wiggle)
 
+
+## The eyes and mouth glowing on the screen (in the pebble bot's screen coordinates; other mascots move and scale
+## them onto their own screen).
+func _draw_face(wiggle: float) -> void:
 	# Eyes look toward look_at_pos (turned into the robot's own frame).
 	var look_target := look_at_pos
 	if _act == "glance":
