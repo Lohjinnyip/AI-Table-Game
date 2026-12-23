@@ -1,0 +1,343 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Art style options</title>
+
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600&family=Nunito:wght@400;600;700&display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#EDE6DC}
+a{color:#3B2F2A}a:hover{color:#B4472F}
+.t{border-collapse:separate;border-spacing:0;overflow:clip;border-radius:16px;border:1.5px solid #E6DACA}
+.t th,.t td{border-bottom:1.5px solid #E6DACA}
+.t tbody tr:last-child th,.t tbody tr:last-child td{border-bottom:0}
+</style>
+
+</head><body>
+<div style="display:flex;flex-direction:column;align-items:center;gap:48px;padding:48px 24px">
+<section style="box-shadow:0 2px 12px rgba(59,47,42,.12);border-radius:12px;overflow:hidden"><div style="width: 1200px; height: 1060px; box-sizing: border-box; padding: 64px; background: #FBF7F0; color: #3B2F2A; font-family: Nunito, system-ui, sans-serif; display: flex; flex-direction: column; gap: 32px">
+  <div style="display: flex; flex-direction: column; gap: 10px">
+    <p style="margin: 0; font-size: 16px; font-weight: 700; color: #B4472F">AI table game · art direction</p>
+    <h1 style="margin: 0; font-family: Fredoka, Nunito, sans-serif; font-weight: 600; font-size: 52px; line-height: 1.1">Pick an art style</h1>
+    <p style="margin: 0; font-size: 19px; line-height: 1.5; max-width: 860px; color: #5E5049">Four looks for the game and its new mascot, all on the same scene: the mascot sorting apples into two baskets on the round table. Each keeps the calm, hand-made feel we want, with our own art, and all four run well on a 3 GB Android table.</p>
+  </div>
+
+  <div style="display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 24px">
+    <a href="#A-crayon" style="display: flex; flex-direction: column; align-items: center; gap: 8px; text-decoration: none; color: #3B2F2A">
+      <img src="scene-crayon.svg" alt="The mascot sorting apples, drawn in soft crayon" style="width: 200px; height: 200px">
+      <span style="font-family: Fredoka, Nunito, sans-serif; font-weight: 600; font-size: 21px">A · Soft crayon</span>
+      <span style="font-size: 15px; color: #5E5049">Hand-drawn and warm</span>
+    </a>
+    <a href="#B-paper" style="display: flex; flex-direction: column; align-items: center; gap: 8px; text-decoration: none; color: #3B2F2A">
+      <img src="scene-paper.svg" alt="The mascot sorting apples, made of paper cut-outs" style="width: 200px; height: 200px">
+      <span style="font-family: Fredoka, Nunito, sans-serif; font-weight: 600; font-size: 21px">B · Paper cut-out</span>
+      <span style="font-size: 15px; color: #5E5049">Layered craft paper</span>
+    </a>
+    <a href="#C-watercolour" style="display: flex; flex-direction: column; align-items: center; gap: 8px; text-decoration: none; color: #3B2F2A">
+      <img src="scene-watercolour.svg" alt="The mascot sorting apples, painted in watercolour" style="width: 200px; height: 200px">
+      <span style="font-family: Fredoka, Nunito, sans-serif; font-weight: 600; font-size: 21px">C · Watercolour</span>
+      <span style="font-size: 15px; color: #5E5049">Soft picture book</span>
+    </a>
+    <a href="#D-clay" style="display: flex; flex-direction: column; align-items: center; gap: 8px; text-decoration: none; color: #3B2F2A">
+      <img src="scene-clay.svg" alt="The mascot sorting apples, as soft clay toys" style="width: 200px; height: 200px">
+      <span style="font-family: Fredoka, Nunito, sans-serif; font-weight: 600; font-size: 21px">D · Soft clay toy</span>
+      <span style="font-size: 15px; color: #5E5049">Chunky and shiny</span>
+    </a>
+  </div>
+
+  <table class="t" style="width: 100%; font-size: 15px; line-height: 1.4; background: #FFFFFF">
+    <thead>
+      <tr style="background: #F1E8DA; text-align: left">
+        <th scope="col" style="width: 16%; padding: 12px 14px; font-weight: 700">Style</th>
+        <th scope="col" style="width: 22%; padding: 12px 14px; font-weight: 700">Feels like</th>
+        <th scope="col" style="width: 16%; padding: 12px 14px; font-weight: 700">Art effort</th>
+        <th scope="col" style="width: 22%; padding: 12px 14px; font-weight: 700">Speed on the table</th>
+        <th scope="col" style="width: 24%; padding: 12px 14px; font-weight: 700">Animating in Godot</th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr>
+        <th scope="row" style="padding: 12px 14px; text-align: left; font-weight: 700">A · Soft crayon</th>
+        <td style="padding: 12px 14px">Hand-drawn and warm, closest to the cosy feel</td>
+        <td style="padding: 12px 14px">Medium</td>
+        <td style="padding: 12px 14px">Fast: flat pictures, one grain layer, one wobble shader</td>
+        <td style="padding: 12px 14px">Easy: cut-out parts plus a line wobble</td>
+      </tr>
+      <tr>
+        <th scope="row" style="padding: 12px 14px; text-align: left; font-weight: 700">B · Paper cut-out</th>
+        <td style="padding: 12px 14px">A craft table of layered paper</td>
+        <td style="padding: 12px 14px">Low to medium</td>
+        <td style="padding: 12px 14px">Fast: flat shapes with soft shadows baked in</td>
+        <td style="padding: 12px 14px">Easiest: every part is already its own piece</td>
+      </tr>
+      <tr>
+        <th scope="row" style="padding: 12px 14px; text-align: left; font-weight: 700">C · Watercolour</th>
+        <td style="padding: 12px 14px">A dreamy, gentle picture book</td>
+        <td style="padding: 12px 14px">High: every piece is painted</td>
+        <td style="padding: 12px 14px">OK, but bigger pictures to load</td>
+        <td style="padding: 12px 14px">Harder: painted edges blur when stretched</td>
+      </tr>
+      <tr>
+        <th scope="row" style="padding: 12px 14px; text-align: left; font-weight: 700">D · Soft clay toy</th>
+        <td style="padding: 12px 14px">Chunky, shiny toys that beg to be poked</td>
+        <td style="padding: 12px 14px">Medium to high: shading on every part</td>
+        <td style="padding: 12px 14px">Fast if the shading is baked into the pictures</td>
+        <td style="padding: 12px 14px">Good: squash and stretch looks great</td>
+      </tr>
+    </tbody>
+  </table>
+
+  <p style="margin: 0; font-size: 17px; line-height: 1.5; color: #5E5049">To choose, tell Claude the letter, or mix two, for example A's wobbly lines with B's paper shadows. Click a picture to see that style up close.</p>
+</div></section>
+<div style="display:flex;flex-wrap:wrap;justify-content:center;gap:32px"><section id="A-crayon" style="box-shadow:0 2px 12px rgba(59,47,42,.12);border-radius:12px;overflow:hidden"><div style="width: 600px; height: 1260px; box-sizing: border-box; padding: 48px; background: #FBF5EA; color: #3B2F2A; font-family: Nunito, system-ui, sans-serif; display: flex; flex-direction: column; gap: 24px">
+  <div style="display: flex; flex-direction: column; gap: 8px">
+    <p style="margin: 0; font-size: 15px; font-weight: 700; color: #A3502F">Option A</p>
+    <h1 style="margin: 0; font-family: Fredoka, Nunito, sans-serif; font-weight: 600; font-size: 44px; line-height: 1.1">Soft crayon</h1>
+    <p style="margin: 0; font-size: 16px; line-height: 1.5; color: #4F433D; font-size: 17px">Flat, friendly shapes with a wobbly crayon outline and a light paper grain. The closest match to the cosy, hand-made feel in our brief.</p>
+  </div>
+
+  <img src="scene-crayon.svg" alt="The mascot sorting apples on the round table, drawn in soft crayon" style="width: 420px; height: 420px; align-self: center">
+
+  <div style="display: flex; flex-direction: column; gap: 10px">
+    <h2 style="margin: 0; font-family: Fredoka, Nunito, sans-serif; font-weight: 600; font-size: 20px; color: #3B2F2A">Colours</h2>
+    <div style="display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 12px">
+      <div style="display: flex; flex-direction: column; gap: 4px">
+        <div style="height: 64px; border-radius: 14px; background: #FFF4E2; border: 1px solid rgba(59,47,42,0.14)"></div>
+        <span style="font-size: 13px; font-weight: 700; color: #3B2F2A">Cream</span>
+        <span style="font-size: 12px; color: #6B5D55">#FFF4E2</span>
+      </div>
+      <div style="display: flex; flex-direction: column; gap: 4px">
+        <div style="height: 64px; border-radius: 14px; background: #F6B48F; border: 1px solid rgba(59,47,42,0.14)"></div>
+        <span style="font-size: 13px; font-weight: 700; color: #3B2F2A">Peach</span>
+        <span style="font-size: 12px; color: #6B5D55">#F6B48F</span>
+      </div>
+      <div style="display: flex; flex-direction: column; gap: 4px">
+        <div style="height: 64px; border-radius: 14px; background: #9CC9E8; border: 1px solid rgba(59,47,42,0.14)"></div>
+        <span style="font-size: 13px; font-weight: 700; color: #3B2F2A">Sky</span>
+        <span style="font-size: 12px; color: #6B5D55">#9CC9E8</span>
+      </div>
+      <div style="display: flex; flex-direction: column; gap: 4px">
+        <div style="height: 64px; border-radius: 14px; background: #8CC084; border: 1px solid rgba(59,47,42,0.14)"></div>
+        <span style="font-size: 13px; font-weight: 700; color: #3B2F2A">Leaf</span>
+        <span style="font-size: 12px; color: #6B5D55">#8CC084</span>
+      </div>
+      <div style="display: flex; flex-direction: column; gap: 4px">
+        <div style="height: 64px; border-radius: 14px; background: #F7D46B; border: 1px solid rgba(59,47,42,0.14)"></div>
+        <span style="font-size: 13px; font-weight: 700; color: #3B2F2A">Sun</span>
+        <span style="font-size: 12px; color: #6B5D55">#F7D46B</span>
+      </div>
+      <div style="display: flex; flex-direction: column; gap: 4px">
+        <div style="height: 64px; border-radius: 14px; background: #4A3B33; border: 1px solid rgba(59,47,42,0.14)"></div>
+        <span style="font-size: 13px; font-weight: 700; color: #3B2F2A">Ink</span>
+        <span style="font-size: 12px; color: #6B5D55">#4A3B33</span>
+      </div>
+    </div>
+  </div>
+
+  <div style="display: flex; flex-direction: column; gap: 8px">
+    <h2 style="margin: 0; font-family: Fredoka, Nunito, sans-serif; font-weight: 600; font-size: 20px; color: #3B2F2A">When you touch it</h2>
+    <p style="margin: 0; font-size: 16px; line-height: 1.5; color: #4F433D">Lines shimmer gently all the time. A tap makes things squish and wiggle, and the outline wobbles faster for a moment.</p>
+  </div>
+
+  <div style="display: flex; flex-direction: column; gap: 8px">
+    <h2 style="margin: 0; font-family: Fredoka, Nunito, sans-serif; font-weight: 600; font-size: 20px; color: #3B2F2A">How to make it in Godot</h2>
+    <ul style="margin: 0; padding-left: 20px; display: flex; flex-direction: column; gap: 6px; font-size: 15px; line-height: 1.45; color: #4F433D">
+      <li>Draw in Krita or Procreate with a crayon brush, and export each body part as its own PNG.</li>
+      <li>A small wobble shader on the outlines, redrawn about 8 times a second, keeps them alive.</li>
+      <li>One paper-grain picture over the whole screen, blended on top, makes it feel printed.</li>
+    </ul>
+  </div>
+
+  <div style="display: flex; flex-direction: column; gap: 8px">
+    <h2 style="margin: 0; font-family: Fredoka, Nunito, sans-serif; font-weight: 600; font-size: 20px; color: #3B2F2A">Watch out for</h2>
+    <p style="margin: 0; font-size: 16px; line-height: 1.5; color: #4F433D">Keep outlines the same thickness at every size, or small things look heavier than big ones.</p>
+  </div>
+</div></section><section id="B-paper" style="box-shadow:0 2px 12px rgba(59,47,42,.12);border-radius:12px;overflow:hidden"><div style="width: 600px; height: 1260px; box-sizing: border-box; padding: 48px; background: #F7F1E6; color: #3B2F2A; font-family: Nunito, system-ui, sans-serif; display: flex; flex-direction: column; gap: 24px">
+  <div style="display: flex; flex-direction: column; gap: 8px">
+    <p style="margin: 0; font-size: 15px; font-weight: 700; color: #2F5F61">Option B</p>
+    <h1 style="margin: 0; font-family: Fredoka, Nunito, sans-serif; font-weight: 600; font-size: 44px; line-height: 1.1">Paper cut-out</h1>
+    <p style="margin: 0; font-size: 16px; line-height: 1.5; color: #4F433D; font-size: 17px">Pieces of coloured craft paper with slightly rough edges and soft shadows, as if laid out on a table. Bold, simple and quick to make.</p>
+  </div>
+
+  <img src="scene-paper.svg" alt="The mascot sorting apples on the round table, made of paper cut-outs" style="width: 420px; height: 420px; align-self: center">
+
+  <div style="display: flex; flex-direction: column; gap: 10px">
+    <h2 style="margin: 0; font-family: Fredoka, Nunito, sans-serif; font-weight: 600; font-size: 20px; color: #3B2F2A">Colours</h2>
+    <div style="display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 12px">
+      <div style="display: flex; flex-direction: column; gap: 4px">
+        <div style="height: 64px; border-radius: 14px; background: #E4CFB0; border: 1px solid rgba(59,47,42,0.14)"></div>
+        <span style="font-size: 13px; font-weight: 700; color: #3B2F2A">Kraft</span>
+        <span style="font-size: 12px; color: #6B5D55">#E4CFB0</span>
+      </div>
+      <div style="display: flex; flex-direction: column; gap: 4px">
+        <div style="height: 64px; border-radius: 14px; background: #E9785B; border: 1px solid rgba(59,47,42,0.14)"></div>
+        <span style="font-size: 13px; font-weight: 700; color: #3B2F2A">Tomato</span>
+        <span style="font-size: 12px; color: #6B5D55">#E9785B</span>
+      </div>
+      <div style="display: flex; flex-direction: column; gap: 4px">
+        <div style="height: 64px; border-radius: 14px; background: #4FA3A5; border: 1px solid rgba(59,47,42,0.14)"></div>
+        <span style="font-size: 13px; font-weight: 700; color: #3B2F2A">Teal</span>
+        <span style="font-size: 12px; color: #6B5D55">#4FA3A5</span>
+      </div>
+      <div style="display: flex; flex-direction: column; gap: 4px">
+        <div style="height: 64px; border-radius: 14px; background: #E8B44A; border: 1px solid rgba(59,47,42,0.14)"></div>
+        <span style="font-size: 13px; font-weight: 700; color: #3B2F2A">Mustard</span>
+        <span style="font-size: 12px; color: #6B5D55">#E8B44A</span>
+      </div>
+      <div style="display: flex; flex-direction: column; gap: 4px">
+        <div style="height: 64px; border-radius: 14px; background: #F2B8B0; border: 1px solid rgba(59,47,42,0.14)"></div>
+        <span style="font-size: 13px; font-weight: 700; color: #3B2F2A">Blush</span>
+        <span style="font-size: 12px; color: #6B5D55">#F2B8B0</span>
+      </div>
+      <div style="display: flex; flex-direction: column; gap: 4px">
+        <div style="height: 64px; border-radius: 14px; background: #2F3E55; border: 1px solid rgba(59,47,42,0.14)"></div>
+        <span style="font-size: 13px; font-weight: 700; color: #3B2F2A">Navy</span>
+        <span style="font-size: 12px; color: #6B5D55">#2F3E55</span>
+      </div>
+    </div>
+  </div>
+
+  <div style="display: flex; flex-direction: column; gap: 8px">
+    <h2 style="margin: 0; font-family: Fredoka, Nunito, sans-serif; font-weight: 600; font-size: 20px; color: #3B2F2A">When you touch it</h2>
+    <p style="margin: 0; font-size: 16px; line-height: 1.5; color: #4F433D">Pieces lift off the table when touched: the shadow grows, then they flop back down with a papery sound.</p>
+  </div>
+
+  <div style="display: flex; flex-direction: column; gap: 8px">
+    <h2 style="margin: 0; font-family: Fredoka, Nunito, sans-serif; font-weight: 600; font-size: 20px; color: #3B2F2A">How to make it in Godot</h2>
+    <ul style="margin: 0; padding-left: 20px; display: flex; flex-direction: column; gap: 6px; font-size: 15px; line-height: 1.45; color: #4F433D">
+      <li>Cut the shapes in Affinity Designer or Krita, and save each piece as a PNG with its shadow.</li>
+      <li>Lift a piece on touch by raising it a little and growing its shadow, in one Tween.</li>
+      <li>Skeleton2D joins the pieces like a paper puppet, so the mascot can wave and nod.</li>
+    </ul>
+  </div>
+
+  <div style="display: flex; flex-direction: column; gap: 8px">
+    <h2 style="margin: 0; font-family: Fredoka, Nunito, sans-serif; font-weight: 600; font-size: 20px; color: #3B2F2A">Watch out for</h2>
+    <p style="margin: 0; font-size: 16px; line-height: 1.5; color: #4F433D">Flat shapes can look plain. Add small details, such as folds or a torn edge, to keep it warm.</p>
+  </div>
+</div></section><section id="C-watercolour" style="box-shadow:0 2px 12px rgba(59,47,42,.12);border-radius:12px;overflow:hidden"><div style="width: 600px; height: 1260px; box-sizing: border-box; padding: 48px; background: #F7F5EF; color: #3B2F2A; font-family: Nunito, system-ui, sans-serif; display: flex; flex-direction: column; gap: 24px">
+  <div style="display: flex; flex-direction: column; gap: 8px">
+    <p style="margin: 0; font-size: 15px; font-weight: 700; color: #55546A">Option C</p>
+    <h1 style="margin: 0; font-family: Fredoka, Nunito, sans-serif; font-weight: 600; font-size: 44px; line-height: 1.1">Watercolour storybook</h1>
+    <p style="margin: 0; font-size: 16px; line-height: 1.5; color: #4F433D; font-size: 17px">Soft washes of colour that bleed a little at the edges, with thin pencil lines on top. Calm and dreamy, like a bedtime picture book.</p>
+  </div>
+
+  <img src="scene-watercolour.svg" alt="The mascot sorting apples on the round table, painted in watercolour" style="width: 420px; height: 420px; align-self: center">
+
+  <div style="display: flex; flex-direction: column; gap: 10px">
+    <h2 style="margin: 0; font-family: Fredoka, Nunito, sans-serif; font-weight: 600; font-size: 20px; color: #3B2F2A">Colours</h2>
+    <div style="display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 12px">
+      <div style="display: flex; flex-direction: column; gap: 4px">
+        <div style="height: 64px; border-radius: 14px; background: #FBF8F1; border: 1px solid rgba(59,47,42,0.14)"></div>
+        <span style="font-size: 13px; font-weight: 700; color: #3B2F2A">Paper</span>
+        <span style="font-size: 12px; color: #6B5D55">#FBF8F1</span>
+      </div>
+      <div style="display: flex; flex-direction: column; gap: 4px">
+        <div style="height: 64px; border-radius: 14px; background: #A9C8E0; border: 1px solid rgba(59,47,42,0.14)"></div>
+        <span style="font-size: 13px; font-weight: 700; color: #3B2F2A">Wash blue</span>
+        <span style="font-size: 12px; color: #6B5D55">#A9C8E0</span>
+      </div>
+      <div style="display: flex; flex-direction: column; gap: 4px">
+        <div style="height: 64px; border-radius: 14px; background: #EBA7A8; border: 1px solid rgba(59,47,42,0.14)"></div>
+        <span style="font-size: 13px; font-weight: 700; color: #3B2F2A">Rose</span>
+        <span style="font-size: 12px; color: #6B5D55">#EBA7A8</span>
+      </div>
+      <div style="display: flex; flex-direction: column; gap: 4px">
+        <div style="height: 64px; border-radius: 14px; background: #B5CDA3; border: 1px solid rgba(59,47,42,0.14)"></div>
+        <span style="font-size: 13px; font-weight: 700; color: #3B2F2A">Sage</span>
+        <span style="font-size: 12px; color: #6B5D55">#B5CDA3</span>
+      </div>
+      <div style="display: flex; flex-direction: column; gap: 4px">
+        <div style="height: 64px; border-radius: 14px; background: #F3DE9C; border: 1px solid rgba(59,47,42,0.14)"></div>
+        <span style="font-size: 13px; font-weight: 700; color: #3B2F2A">Butter</span>
+        <span style="font-size: 12px; color: #6B5D55">#F3DE9C</span>
+      </div>
+      <div style="display: flex; flex-direction: column; gap: 4px">
+        <div style="height: 64px; border-radius: 14px; background: #5B5A66; border: 1px solid rgba(59,47,42,0.14)"></div>
+        <span style="font-size: 13px; font-weight: 700; color: #3B2F2A">Pencil</span>
+        <span style="font-size: 12px; color: #6B5D55">#5B5A66</span>
+      </div>
+    </div>
+  </div>
+
+  <div style="display: flex; flex-direction: column; gap: 8px">
+    <h2 style="margin: 0; font-family: Fredoka, Nunito, sans-serif; font-weight: 600; font-size: 20px; color: #3B2F2A">When you touch it</h2>
+    <p style="margin: 0; font-size: 16px; line-height: 1.5; color: #4F433D">Colour ripples outwards from each touch, like a drop of water landing on wet paint.</p>
+  </div>
+
+  <div style="display: flex; flex-direction: column; gap: 8px">
+    <h2 style="margin: 0; font-family: Fredoka, Nunito, sans-serif; font-weight: 600; font-size: 20px; color: #3B2F2A">How to make it in Godot</h2>
+    <ul style="margin: 0; padding-left: 20px; display: flex; flex-direction: column; gap: 6px; font-size: 15px; line-height: 1.45; color: #4F433D">
+      <li>Paint in Rebelle or Procreate on a paper texture, and export the parts as PNGs.</li>
+      <li>A ripple shader around each touch point gives the wet-paint feel.</li>
+      <li>Compress the painted pictures well, so they load fast on the 3 GB table.</li>
+    </ul>
+  </div>
+
+  <div style="display: flex; flex-direction: column; gap: 8px">
+    <h2 style="margin: 0; font-family: Fredoka, Nunito, sans-serif; font-weight: 600; font-size: 20px; color: #3B2F2A">Watch out for</h2>
+    <p style="margin: 0; font-size: 16px; line-height: 1.5; color: #4F433D">Pale colours are hard to see on a bright museum screen, and painted parts are slow to change later.</p>
+  </div>
+</div></section><section id="D-clay" style="box-shadow:0 2px 12px rgba(59,47,42,.12);border-radius:12px;overflow:hidden"><div style="width: 600px; height: 1260px; box-sizing: border-box; padding: 48px; background: #FCF4EC; color: #3B2F2A; font-family: Nunito, system-ui, sans-serif; display: flex; flex-direction: column; gap: 24px">
+  <div style="display: flex; flex-direction: column; gap: 8px">
+    <p style="margin: 0; font-size: 15px; font-weight: 700; color: #A34B3B">Option D</p>
+    <h1 style="margin: 0; font-family: Fredoka, Nunito, sans-serif; font-weight: 600; font-size: 44px; line-height: 1.1">Soft clay toy</h1>
+    <p style="margin: 0; font-size: 16px; line-height: 1.5; color: #4F433D; font-size: 17px">Round, chunky shapes with a soft shine and a small shadow, like toys made of modelling clay. It looks good enough to touch.</p>
+  </div>
+
+  <img src="scene-clay.svg" alt="The mascot sorting apples on the round table, as soft clay toys" style="width: 420px; height: 420px; align-self: center">
+
+  <div style="display: flex; flex-direction: column; gap: 10px">
+    <h2 style="margin: 0; font-family: Fredoka, Nunito, sans-serif; font-weight: 600; font-size: 20px; color: #3B2F2A">Colours</h2>
+    <div style="display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 12px">
+      <div style="display: flex; flex-direction: column; gap: 4px">
+        <div style="height: 64px; border-radius: 14px; background: #FFF6EE; border: 1px solid rgba(59,47,42,0.14)"></div>
+        <span style="font-size: 13px; font-weight: 700; color: #3B2F2A">Cream</span>
+        <span style="font-size: 12px; color: #6B5D55">#FFF6EE</span>
+      </div>
+      <div style="display: flex; flex-direction: column; gap: 4px">
+        <div style="height: 64px; border-radius: 14px; background: #8FD3B6; border: 1px solid rgba(59,47,42,0.14)"></div>
+        <span style="font-size: 13px; font-weight: 700; color: #3B2F2A">Mint</span>
+        <span style="font-size: 12px; color: #6B5D55">#8FD3B6</span>
+      </div>
+      <div style="display: flex; flex-direction: column; gap: 4px">
+        <div style="height: 64px; border-radius: 14px; background: #F49C9C; border: 1px solid rgba(59,47,42,0.14)"></div>
+        <span style="font-size: 13px; font-weight: 700; color: #3B2F2A">Pink</span>
+        <span style="font-size: 12px; color: #6B5D55">#F49C9C</span>
+      </div>
+      <div style="display: flex; flex-direction: column; gap: 4px">
+        <div style="height: 64px; border-radius: 14px; background: #FFD36E; border: 1px solid rgba(59,47,42,0.14)"></div>
+        <span style="font-size: 13px; font-weight: 700; color: #3B2F2A">Sunny</span>
+        <span style="font-size: 12px; color: #6B5D55">#FFD36E</span>
+      </div>
+      <div style="display: flex; flex-direction: column; gap: 4px">
+        <div style="height: 64px; border-radius: 14px; background: #86B8F0; border: 1px solid rgba(59,47,42,0.14)"></div>
+        <span style="font-size: 13px; font-weight: 700; color: #3B2F2A">Sky</span>
+        <span style="font-size: 12px; color: #6B5D55">#86B8F0</span>
+      </div>
+      <div style="display: flex; flex-direction: column; gap: 4px">
+        <div style="height: 64px; border-radius: 14px; background: #5A4038; border: 1px solid rgba(59,47,42,0.14)"></div>
+        <span style="font-size: 13px; font-weight: 700; color: #3B2F2A">Cocoa</span>
+        <span style="font-size: 12px; color: #6B5D55">#5A4038</span>
+      </div>
+    </div>
+  </div>
+
+  <div style="display: flex; flex-direction: column; gap: 8px">
+    <h2 style="margin: 0; font-family: Fredoka, Nunito, sans-serif; font-weight: 600; font-size: 20px; color: #3B2F2A">When you touch it</h2>
+    <p style="margin: 0; font-size: 16px; line-height: 1.5; color: #4F433D">Everything squashes and bounces back when poked, with a soft, squeaky sound.</p>
+  </div>
+
+  <div style="display: flex; flex-direction: column; gap: 8px">
+    <h2 style="margin: 0; font-family: Fredoka, Nunito, sans-serif; font-weight: 600; font-size: 20px; color: #3B2F2A">How to make it in Godot</h2>
+    <ul style="margin: 0; padding-left: 20px; display: flex; flex-direction: column; gap: 6px; font-size: 15px; line-height: 1.45; color: #4F433D">
+      <li>Model simple shapes in Blender, or paint the shading by hand, and save them as PNGs.</li>
+      <li>Bake the light and shadow into the pictures, so the table does no 3D work.</li>
+      <li>Squash and stretch on each tap with a Tween: scale wide, then spring back.</li>
+    </ul>
+  </div>
+
+  <div style="display: flex; flex-direction: column; gap: 8px">
+    <h2 style="margin: 0; font-family: Fredoka, Nunito, sans-serif; font-weight: 600; font-size: 20px; color: #3B2F2A">Watch out for</h2>
+    <p style="margin: 0; font-size: 16px; line-height: 1.5; color: #4F433D">It can drift towards a glossy 3D look. Keep it chunky and softly lit so it stays calm.</p>
+  </div>
+</div></section></div>
+</div></body></html>

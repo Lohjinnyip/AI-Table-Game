@@ -1,0 +1,577 @@
+class_name BeltLevel
+extends Node2D
+## What every belt level shares: the round table, picture cards riding a belt around the edge, the apple and
+## not-apple baskets, multi-touch dragging (each finger holds its own card), touches that never move (a cup or
+## an elbow) letting go, and starting fresh when nobody has touched the table for a while.
+##
+## A level extends this and fills in the hooks below: restart, _step, _grabbable, _drop, and so on.
+
+## The level is over. The world starts the next one. (With nobody listening, the level just restarts.)
+signal finished
+## Nobody touched the table for IDLE_RESET seconds. The world goes back to the first level for new visitors.
+signal idle
+
+const CENTRE := Vector2(540, 540)
+const TABLE_R := 540.0
+const BELT_R := 440.0
+const BELT_SPEED := 0.06            # radians per second
+const BELT_MIN := 6                 # keep at least this many cards on the belt
+const BELT_START := 8
+const BASKET_OFFSET := 272.0
+const BASKET_R := 88.0
+const GRAB_R := 82.0
+const IDLE_RESET := 60.0
+const STUCK_SECONDS := 8.0
+const STUCK_R := 14.0
+const FLICK_SPEED := 900.0          # px per second: a finger letting go this fast throws its card
+const FLICK_REACH := 650.0          # how far a thrown card can fly to a basket
+const PURR_AFTER := 0.8             # a finger resting on a robot this long makes it purr
+
+var lang := "en"
+var belt: Array[Card] = []
+var touches := {}            # touch index -> {pos, anchor, still_since, card, ignored}
+var ripples: Array = []      # [pos, age]
+var basket_glow := [0.0, 0.0]
+var basket_wobble := [0.0, 0.0]
+var basket_open := [0.0, 0.0]    # 1 while anyone holds a card: the baskets grow a dotted ring to say "drop here"
+var basket_hover := [0.0, 0.0]   # 1 while a held card is over this basket: it grows a bit more and fills in
+var time := 0.0
+var last_touch := 0.0
+var phase_time := 0.0
+var round_id := 0            # goes up on every restart, so a card still flying from the last round is ignored
+
+
+func _ready() -> void:
+	RenderingServer.set_default_clear_color(Color("1b2a2f"))
+	add_child(Sfx.new())
+
+
+# ---------------------------------------------------------------- hooks for each level
+
+## Start the level from the beginning.
+func restart() -> void:
+	pass
+
+
+## Called every frame after the shared work, to run the level's own phases.
+func _step(_delta: float) -> void:
+	pass
+
+
+## The cards a finger may pick up right now.
+func _grabbable() -> Array[Card]:
+	return []
+
+
+## The state a card takes while a finger holds it.
+func _held_state(_c: Card) -> String:
+	return "held"
+
+
+## A card was let go over basket `b` (0 = apple, 1 = not apple, -1 = no basket).
+func _drop(_c: Card, _b: int) -> void:
+	pass
+
+
+## A finger touched the table at `p` (turn the robots towards it).
+func _on_touch(_p: Vector2) -> void:
+	pass
+
+
+## A finger holding a card is at `p` (the robots watch the card).
+func _on_hold(_p: Vector2) -> void:
+	pass
+
+
+## A tap that didn't pick up a card. Return true if the level used it (e.g. a robot was poked).
+func _tap(_p: Vector2) -> bool:
+	return false
+
+
+## Whether anything has happened since the start, so an idle table is worth resetting.
+func _has_progress() -> bool:
+	return true
+
+
+# ---------------------------------------------------------------- shared helpers
+
+func basket_pos(apple: bool) -> Vector2:
+	return CENTRE + Vector2(-BASKET_OFFSET if apple else BASKET_OFFSET, 0)
+
+
+## Which basket a point is over: 0 = apple, 1 = not apple, -1 = none.
+func basket_at(p: Vector2) -> int:
+	if p.distance_to(basket_pos(true)) <= BASKET_R * 1.15:
+		return 0
+	if p.distance_to(basket_pos(false)) <= BASKET_R * 1.15:
+		return 1
+	return -1
+
+
+## Rotation that makes a card at `p` read upright for someone standing at the nearest edge.
+func facing(p: Vector2) -> float:
+	return (p - CENTRE).angle() - PI / 2.0 if p.distance_to(CENTRE) > 1.0 else 0.0
+
+
+## The level is done: let the world move on, or start again if this level runs on its own.
+func _done() -> void:
+	if finished.get_connections().is_empty():
+		restart()
+	else:
+		finished.emit()
+
+
+func _new_card(item: Dictionary, at: Vector2) -> Card:
+	var c := Card.new()
+	c.item = item
+	c.position = at
+	c.target_pos = at
+	c.snap_rotation(facing(at))
+	add_child(c)
+	return c
+
+
+## Empties the belt and the hands, then deals a fresh belt.
+func _reset_belt() -> void:
+	round_id += 1
+	for c in belt:
+		c.queue_free()
+	belt.clear()
+	for t in touches.values():
+		t["card"] = null
+	for i in BELT_START:
+		_spawn_belt_card(i * TAU / BELT_START)
+
+
+## Cards on the belt shrink away (the level moves on to something else).
+func _clear_belt() -> void:
+	for c in belt:
+		c.tweened = true
+		var tw := create_tween()
+		tw.tween_property(c, "scale", Vector2.ZERO, 0.4)
+		tw.tween_callback(c.queue_free)
+	belt.clear()
+
+
+func _spawn_belt_card(angle: float) -> void:
+	var apples := 0
+	var kinds_on_belt := []
+	for c in belt:
+		kinds_on_belt.append(c.item["kind"])
+		if c.item["apple"]:
+			apples += 1
+	var others := belt.size() - apples
+	var want_apple := randf() < 0.5
+	if apples < 2:
+		want_apple = true
+	elif others < 2:
+		want_apple = false
+	var kind := _pick_kind(want_apple, kinds_on_belt)
+	var at := CENTRE + Vector2.from_angle(angle) * BELT_R
+	var c := _new_card(Items.make(kind), at)
+	c.belt_angle = angle
+	c.scale = Vector2.ONE * 0.1
+	belt.append(c)
+
+
+## Which kind of card the belt gets next: a random one of the wanted label, not already on the belt if possible.
+## A level can override this to steer the belt.
+func _pick_kind(want_apple: bool, kinds_on_belt: Array) -> String:
+	var pool := Items.kinds(want_apple)
+	pool.shuffle()
+	for k in pool:
+		if not k in kinds_on_belt:
+			return k
+	return pool[0]
+
+
+## Turns the belt, and tops it up with new cards when `refill` is on.
+func _move_belt(delta: float, refill: bool) -> void:
+	for c in belt:
+		if c.state == "belt":
+			c.belt_angle += BELT_SPEED * delta
+			c.target_pos = CENTRE + Vector2.from_angle(c.belt_angle) * BELT_R
+			c.target_rot = c.belt_angle - PI / 2.0
+	if refill and belt.size() < BELT_MIN:
+		_spawn_belt_card(_belt_gap())
+
+
+## The middle of the biggest empty gap on the belt, so new cards don't land on top of others.
+func _belt_gap() -> float:
+	var angles: Array[float] = []
+	for c in belt:
+		if c.state == "belt":
+			angles.append(fposmod(c.belt_angle, TAU))
+	if angles.is_empty():
+		return randf() * TAU
+	angles.sort()
+	var best := 0.0
+	var best_gap := -1.0
+	for i in angles.size():
+		var a: float = angles[i]
+		var b: float = angles[(i + 1) % angles.size()] + (TAU if i == angles.size() - 1 else 0.0)
+		if b - a > best_gap:
+			best_gap = b - a
+			best = a + (b - a) / 2.0
+	return best
+
+
+func _card_at(p: Vector2) -> Card:
+	var held := []
+	for t in touches.values():
+		if t["card"] != null:
+			held.append(t["card"])
+	var best: Card = null
+	var best_d := GRAB_R
+	for c in _grabbable():
+		if c in held or c.tweened:
+			continue
+		var d := p.distance_to(c.position)
+		if d <= best_d:
+			best_d = d
+			best = c
+	return best
+
+
+func _any_held() -> bool:
+	for t in touches.values():
+		if t["card"] != null and is_instance_valid(t["card"]):
+			return true
+	return false
+
+
+func _fly(c: Card, to: Vector2, done: Callable) -> void:
+	c.tweened = true
+	c.state = "flying"
+	var rid := round_id
+	var tw := create_tween().set_parallel()
+	tw.tween_property(c, "position", to, 0.28).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+	tw.tween_property(c, "scale", Vector2.ONE * 0.5, 0.28)
+	tw.chain().tween_callback(func():
+		if rid == round_id:
+			Sfx.play("drop")
+			done.call()
+		elif is_instance_valid(c):
+			c.queue_free())
+
+
+# ---------------------------------------------------------------- input
+
+func _input(event: InputEvent) -> void:
+	if event is InputEventScreenTouch:
+		var e := event as InputEventScreenTouch
+		if e.pressed:
+			_touch_down(e.index, e.position)
+		else:
+			_touch_up(e.index, e.position, e.canceled)
+	elif event is InputEventScreenDrag:
+		var d := event as InputEventScreenDrag
+		_touch_move(d.index, d.position)
+
+
+func _touch_down(index: int, p: Vector2) -> void:
+	last_touch = time
+	if p.distance_to(CENTRE) > TABLE_R:
+		return   # outside the visible circle
+	var t := {"pos": p, "anchor": p, "still_since": time, "card": null, "ignored": false,
+		"vel": Vector2.ZERO, "vel_pos": p, "vel_at": time}   # vel: how fast the finger moves, for throwing
+	touches[index] = t
+	_on_touch(p)
+	var c := _card_at(p)
+	if c != null:
+		t["card"] = c
+		c.state = _held_state(c)
+		c.follow = 30.0
+		c.target_scale = 1.15
+		c.wobble = 0.0
+		c.z_index = 10
+		c.lifted = true
+		c.squish()
+		Sfx.play("pop")
+		_on_hold(p)
+		return
+	if _tap(p):
+		return
+	# Everything answers a poke (Pok Pok): cards that can't be picked up now, and the robots' memory pictures.
+	if _poke_at(p):
+		return
+	var b := basket_at(p)
+	if b >= 0:
+		basket_wobble[b] = 0.5
+		Sfx.play("poke", 0.7)
+		return
+	ripples.append([p, 0.0])
+	Sfx.play("tap")
+
+
+func _touch_move(index: int, p: Vector2) -> void:
+	if not touches.has(index):
+		return
+	var t: Dictionary = touches[index]
+	if t["ignored"]:
+		return
+	last_touch = time
+	t["pos"] = p
+	var dt: float = time - t["vel_at"]
+	if dt > 0.1:
+		# The finger had paused: start measuring its speed again from here.
+		t["vel"] = Vector2.ZERO
+		t["vel_pos"] = p
+		t["vel_at"] = time
+	elif dt >= 1.0 / 120.0:
+		t["vel"] = (t["vel"] as Vector2).lerp((p - t["vel_pos"]) / dt, 0.6)
+		t["vel_pos"] = p
+		t["vel_at"] = time
+	if p.distance_to(t["anchor"]) > STUCK_R:
+		t["anchor"] = p
+		t["still_since"] = time
+	var c: Card = t["card"]
+	if c != null and is_instance_valid(c):
+		c.target_pos = p
+		c.target_rot = facing(p)
+		_on_hold(p)
+
+
+func _touch_up(index: int, p: Vector2, canceled: bool) -> void:
+	if not touches.has(index):
+		return
+	var t: Dictionary = touches[index]
+	touches.erase(index)
+	var c: Card = t["card"]
+	if c == null or not is_instance_valid(c):
+		return
+	_release(c)
+	var b := -1 if canceled or t["ignored"] else basket_at(p)
+	# A quick flick toward a basket throws the card into it.
+	if b < 0 and not canceled and not t["ignored"] and time - t["vel_at"] < 0.12:
+		b = _flick_target(p, t["vel"])
+	_drop(c, b)
+	if is_instance_valid(c) and c.state != "flying":
+		Sfx.play("back")
+
+
+## Puts a card down after a finger lets go of it.
+func _release(c: Card) -> void:
+	c.z_index = 0
+	c.lifted = false
+	c.squish(0.6)
+	c.follow = 12.0
+	c.target_scale = 1.0
+
+
+# ---------------------------------------------------------------- frame
+
+func _process(delta: float) -> void:
+	time += delta
+	phase_time += delta
+	for i in 2:
+		basket_glow[i] = maxf(0.0, basket_glow[i] - delta * 1.5)
+		basket_wobble[i] = maxf(0.0, basket_wobble[i] - delta)
+	for r in ripples:
+		r[1] += delta
+	ripples = ripples.filter(func(r): return r[1] < 0.6)
+	_check_stuck_touches()
+	_update_basket_hints(delta)
+	_check_purring()
+	_step(delta)
+	# Nobody has touched for a while: start fresh for the next visitors.
+	if time - last_touch > IDLE_RESET and _has_progress():
+		last_touch = time
+		if idle.get_connections().is_empty():
+			restart()
+		else:
+			idle.emit()
+	queue_redraw()
+
+
+## While anyone holds a card, both baskets open up; the one under a held card opens a bit more.
+func _update_basket_hints(delta: float) -> void:
+	var holding := false
+	var over := [false, false]
+	for t in touches.values():
+		var c: Card = t["card"]
+		if c == null or not is_instance_valid(c):
+			continue
+		holding = true
+		var b := basket_at(t["pos"])
+		if b >= 0:
+			over[b] = true
+	for i in 2:
+		basket_open[i] = move_toward(basket_open[i], 1.0 if holding else 0.0, delta * 4.0)
+		basket_hover[i] = move_toward(basket_hover[i], 1.0 if over[i] else 0.0, delta * 8.0)
+
+
+## The robots in this level (any child that is a Robot).
+func _robots() -> Array[Robot]:
+	var out: Array[Robot] = []
+	for ch in get_children():
+		if ch is Robot:
+			out.append(ch)
+	return out
+
+
+## A poke on a card no finger can pick up right now (it squishes and wiggles, and is never picked up), or on a
+## robot's memory picture (it hops, and the robot looks at it). Returns true if something was poked.
+func _poke_at(p: Vector2) -> bool:
+	var best: Card = null
+	var best_d := GRAB_R
+	for ch in get_children():
+		var c := ch as Card
+		if c == null or c.tweened:
+			continue
+		var d := p.distance_to(c.position)
+		if d <= best_d:
+			best_d = d
+			best = c
+	if best != null:
+		best.poke()
+		Sfx.play("poke")
+		return true
+	for r in _robots():
+		var i := r.memory_at(p)
+		if i >= 0:
+			r.poke_memory(i)
+			return true
+	return false
+
+
+## The basket a flick at `p` with velocity `vel` is aimed at, or -1. The card must be moving toward the basket
+## fast enough, and the basket must be within FLICK_REACH along that line.
+func _flick_target(p: Vector2, vel: Vector2) -> int:
+	if vel.length() < FLICK_SPEED:
+		return -1
+	var dir := vel.normalized()
+	var best := -1
+	var best_along := FLICK_REACH
+	for b in 2:
+		var to := basket_pos(b == 0) - p
+		var along := to.dot(dir)
+		if along <= 0.0 or along > best_along:
+			continue
+		if absf(to.cross(dir)) <= BASKET_R * 1.4:
+			best_along = along
+			best = b
+	return best
+
+
+## A finger resting on a robot (not holding a card) makes it purr, unless it is busy or napping.
+func _check_purring() -> void:
+	for t in touches.values():
+		if t["ignored"] or t["card"] != null or time - t["still_since"] < PURR_AFTER:
+			continue
+		for r in _robots():
+			if (t["pos"] as Vector2).distance_to(r.position) <= Robot.BODY_R and r.mood() in ["idle", "giggle", "purr"]:
+				r.set_mood("purr", 0.3)
+
+
+## A touch that hasn't moved for a long time is probably a cup or an elbow: let go of its card and ignore it.
+func _check_stuck_touches() -> void:
+	for t in touches.values():
+		if t["ignored"] or time - t["still_since"] < STUCK_SECONDS:
+			continue
+		t["ignored"] = true
+		var c: Card = t["card"]
+		t["card"] = null
+		if c != null and is_instance_valid(c):
+			_release(c)
+			_drop(c, -1)
+
+
+# ---------------------------------------------------------------- drawing
+
+## The round table (soft crayon style, README section 3): a wooden rim round the edge, the belt as a conveyor with
+## rails and moving slats, then the baskets and the touch ripples.
+## Colours that sit side by side on purpose (wood grain, slats) are close enough that the crayon layer draws no line
+## between them, so the moving slats slide by calmly; rails and the rim's inner edge do get a crayon line.
+func _draw_table() -> void:
+	draw_circle(CENTRE, TABLE_R, Color("f3e9dc"))
+	# The table's wooden rim, with long grain strips that take turns light and dark.
+	for i in 48:
+		var a0 := i * TAU / 48.0
+		draw_arc(CENTRE, TABLE_R - 10.0, a0, a0 + TAU / 48.0 + 0.005, 6, Color("e0bf94") if i % 2 == 0 else Color("d8b488"), 20.0)
+	# The belt: a band with a rail along each edge, and slats that move with the cards.
+	draw_arc(CENTRE, BELT_R, 0, TAU, 128, Color("e8d6bc"), 132.0)
+	for i in 48:
+		var a := i * TAU / 48.0 + time * BELT_SPEED
+		var dir := Vector2.from_angle(a)
+		draw_line(CENTRE + dir * (BELT_R - 58), CENTRE + dir * (BELT_R + 58), Color("dfcaab"), 6.0)
+	for side in [-1.0, 1.0]:
+		draw_arc(CENTRE, BELT_R + side * 66.0, 0, TAU, 128, Color("cfae86"), 7.0)
+	for b in 2:
+		_draw_basket(b == 0)
+	for r in ripples:
+		var k: float = r[1] / 0.6
+		draw_arc(r[0], 20 + 50 * k, 0, TAU, 32, Color(1, 1, 1, 0.7 * (1.0 - k)), 4.0)
+
+
+func _draw_basket(apple: bool) -> void:
+	var b := 0 if apple else 1
+	var p := basket_pos(apple)
+	var open: float = basket_open[b]
+	var hover: float = basket_hover[b]
+	var s: float = 1.0 + sin(basket_wobble[b] * 30.0) * 0.06 * basket_wobble[b] + basket_glow[b] * 0.08 \
+		+ open * 0.05 + hover * 0.1
+	var rim := Color("6fa866") if apple else Color("e27d8c")
+	# "Drop here": a ring of dots that slowly turns around the basket while a card is held.
+	if open > 0.0:
+		var dot_r := BASKET_R * s + 16.0   # stays clear of the robot's memory ring
+		for i in 18:
+			var a := i * TAU / 18.0 + time * 0.6
+			draw_circle(p + Vector2.from_angle(a) * dot_r, 5.0 * open, Color(rim, 0.75 * open))
+	draw_circle(p, BASKET_R * s, Color("fbf0dc"))   # the basket's floor, seen from above
+	var fill := maxf(basket_glow[b], hover * 0.8)
+	if fill > 0.0:
+		draw_circle(p, BASKET_R * s, Color(rim, 0.3 * fill))
+	# A woven rim (soft crayon style): light and dark strips take turns. Their colours are close enough that the
+	# crayon layer draws no line between them, so the weave stays calm.
+	var rr := BASKET_R * s - 2.0
+	for i in 24:
+		var a0 := i * TAU / 24.0
+		draw_arc(p, rr, a0, a0 + TAU / 24.0 + 0.01, 4, Color("d9a066") if i % 2 == 0 else Color("c98f58"), 16.0)
+	draw_arc(p, rr - 14.0, 0, TAU, 64, rim, 12.0)   # the side's colour, just inside the rim (wide enough to read)
+	_draw_apple_sign(p, s, apple)
+
+
+## An apple, crossed out for "not apple". Reads the same from any side of the table.
+func _draw_apple_sign(p: Vector2, s: float, apple: bool) -> void:
+	Items.draw(self, {"kind": "apple_red", "colour": Color("df5454"), "size": 1.0}, p + Vector2(0, 4) * s, 38.0 * s)
+	if not apple:
+		draw_arc(p, 52 * s, 0, TAU, 48, Color("d64545"), 8.0 * s)
+		draw_line(p + Vector2(-36, 36) * s, p + Vector2(36, -36) * s, Color("d64545"), 8.0 * s)
+
+
+func _dashed_line(a: Vector2, b: Vector2, col: Color, width: float) -> void:
+	var dist := a.distance_to(b)
+	var dir := (b - a) / maxf(dist, 0.001)
+	var d := fmod(time * 60.0, 24.0)
+	while d < dist:
+		draw_line(a + dir * d, a + dir * minf(d + 12.0, dist), col, width)
+		d += 24.0
+
+
+## Text along a circle, upright for someone standing at the edge, centred on `angle`.
+func _arc_text(text: String, radius: float, angle: float, size: int, col: Color) -> void:
+	var font := ThemeDB.fallback_font
+	var total := font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, size).x
+	var a := angle + total / radius / 2.0
+	for ch in text:
+		var w := font.get_string_size(ch, HORIZONTAL_ALIGNMENT_LEFT, -1, size).x
+		var mid := a - w / 2.0 / radius
+		draw_set_transform(CENTRE + Vector2.from_angle(mid) * radius, mid - PI / 2.0, Vector2.ONE)
+		draw_char(font, Vector2(-w / 2.0, 0), ch, size, col)
+		a -= w / radius
+	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+
+
+## The done screen without words: one dot per result ("right" green, anything else amber), shown twice so both
+## sides of the table see them. They pop in one by one with a bounce, `since` seconds after the round ended.
+func _draw_result_dots(results: Array, since: float) -> void:
+	for i in results.size():
+		var k := clampf((since - 0.4 - i * 0.3) / 0.35, 0.0, 1.0)
+		if k <= 0.0:
+			continue
+		var s := k + sin(k * PI) * 0.45   # overshoots, then settles
+		var col := Color("6fa866") if results[i] == "right" else Color("eeb050")
+		var p := CENTRE + Vector2.from_angle(-PI / 2 + (i - (results.size() - 1) / 2.0) * 0.3) * 210
+		draw_circle(p, 16 * s, col)
+		draw_circle(CENTRE + (p - CENTRE).rotated(PI), 16 * s, col)

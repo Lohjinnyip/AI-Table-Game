@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Mascot options</title>
+<link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600&family=Nunito:wght@400;600;700&display=swap" rel="stylesheet">
+<style>
+  body { margin: 0; background: #FBF5EA; color: #3B2F2A; font-family: Nunito, system-ui, sans-serif; }
+  main { max-width: 1160px; margin: 0 auto; padding: 56px 32px 64px; display: flex; flex-direction: column; gap: 32px; }
+  .eyebrow { margin: 0; font-size: 16px; font-weight: 700; color: #A3502F; }
+  h1 { margin: 0; font-family: Fredoka, Nunito, sans-serif; font-weight: 600; font-size: 48px; line-height: 1.1; }
+  .lead { margin: 0; font-size: 18px; line-height: 1.5; color: #4F433D; max-width: 820px; }
+  .grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 24px; }
+  .card { background: #FFFDF8; border: 1.5px solid #EADFCD; border-radius: 20px; padding: 24px; display: flex; flex-direction: column; gap: 12px; }
+  .card h2 { margin: 0; font-family: Fredoka, Nunito, sans-serif; font-weight: 600; font-size: 26px; }
+  .card p { margin: 0; font-size: 16px; line-height: 1.5; color: #4F433D; }
+  .boil { position: relative; width: 100%; aspect-ratio: 1; }
+  .boil img { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; }  /* still: moving lines were too jittery */
+  .boil img:nth-child(1) { opacity: 1; animation-delay: 0s; }
+  .boil img:nth-child(2) { animation-delay: -0.125s; }
+  .boil img:nth-child(3) { animation-delay: -0.25s; }
+  @keyframes boil { 0% { opacity: 1; } 33.34% { opacity: 0; } 100% { opacity: 0; } }
+  @media (prefers-reduced-motion: reduce) {
+    .boil img { animation: none; opacity: 0; }
+    .boil img:nth-child(1) { opacity: 1; }
+  }
+  .small { display: flex; align-items: center; gap: 12px; font-size: 14px; color: #6B5D55; }
+  .small span.disc { width: 84px; height: 84px; border-radius: 50%; background: #F3E3C9; display: grid; place-items: center; flex: none; }
+  .small img { width: 64px; height: 64px; }
+  .note { margin: 0; font-size: 16px; line-height: 1.5; color: #4F433D; }
+</style>
+</head>
+<body>
+<main>
+  <div style="display: flex; flex-direction: column; gap: 10px">
+    <p class="eyebrow">AI table game · mascot</p>
+    <h1>Pick the mascot</h1>
+    <p class="lead">Three ideas for the game's helper, drawn in the soft crayon style. Under each one is how it looks at real size on the table.</p>
+  </div>
+
+  <div class="grid">
+    <section class="card">
+      <div class="boil"><img src="pebble-3.png" alt="Option 1: a round pebble-shaped robot with a screen face and a yellow bulb antenna"><img src="pebble-7.png" alt=""><img src="pebble-11.png" alt=""></div>
+      <h2>1 · Pebble bot</h2>
+      <p>A round, peachy robot with a screen face. The simplest shape, easy to read from any side of the table, and its face can show any feeling.</p>
+      <div class="small"><span class="disc"><img src="pebble-3.png" alt=""></span>At table size</div>
+    </section>
+    <section class="card">
+      <div class="boil"><img src="owl-3.png" alt="Option 2: a blue owl-shaped robot with big round eyes and ear tufts"><img src="owl-7.png" alt=""><img src="owl-11.png" alt=""></div>
+      <h2>2 · Owl bot</h2>
+      <p>A blue owl robot with big camera-lens eyes, because it learns by looking at examples. Very friendly, but it may read as a real animal more than a tool.</p>
+      <div class="small"><span class="disc"><img src="owl-3.png" alt=""></span>At table size</div>
+    </section>
+    <section class="card">
+      <div class="boil"><img src="sprout-3.png" alt="Option 3: a cream box-shaped robot on wheels with a green sprout growing from its head"><img src="sprout-7.png" alt=""><img src="sprout-11.png" alt=""></div>
+      <h2>3 · Sprout bot</h2>
+      <p>A little robot on wheels with a sprout on its head. The sprout grows a new leaf each time the kids teach it, so you can see it learning.</p>
+      <div class="small"><span class="disc"><img src="sprout-3.png" alt=""></span>At table size</div>
+    </section>
+  </div>
+
+  <p class="note">Tell Claude the number. You can also mix, for example the pebble bot with the sprout on its head.</p>
+</main>
+</body>
+</html>

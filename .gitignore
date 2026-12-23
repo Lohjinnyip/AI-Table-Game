@@ -1,0 +1,15 @@
+# Godot
+.godot/
+*.import
+/**/android/build/
+
+# Builds and signing
+*.apk
+*.aab
+*.keystore
+*.jks
+export_credentials.cfg
+
+# OS
+Thumbs.db
+.DS_Store

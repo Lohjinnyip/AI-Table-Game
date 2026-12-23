@@ -1,0 +1,399 @@
+class_name Robot
+extends Node2D
+## The robot in the centre: the pebble bot, the game's mascot (README section 8).
+## It turns to face whoever touched last, looks at cards, and shows what it remembers as a ring of small
+## pictures: apple examples on the apple-basket side (left), not-apple examples on the other side (right).
+
+const BODY_R := 78.0
+const MEMORY_R := 138.0
+const SLOT_GAP := 0.34
+const SLOTS_EACH := 3      # empty slots shown on each side: how many examples of each kind the robot wants
+
+const IDLE_AFTER := 2.5   # seconds with nothing going on before the robot starts doing little things by itself
+
+var learner: Learner
+var look_at_pos := Vector2.ZERO:  # in level coordinates. Setting it means something happened, so idle actions stop.
+	set(v):
+		look_at_pos = v
+		_stop_idle_act()
+var highlight := -1               # index of the remembered example being compared
+var want_pulse := [false, false]  # pulse the empty slots on the apple / not-apple side
+var want_each := SLOTS_EACH       # how many examples of each kind it wants (the empty slots it shows)
+var _face_target := 0.0
+var _face := 0.0
+var _mood := "idle"
+var _mood_left := 0.0
+var _after := "idle"              # the mood that follows when this one runs out
+var _bounce := 0.0
+var _t := 0.0
+var _blink := 2.5
+# Idle actions, so the table feels alive while nobody is playing with the robot.
+var _quiet := 0.0          # seconds since anything happened to the robot
+var _act := ""             # glance, hum, antenna, polish ("" = none)
+var _act_left := 0.0
+var _act_at := Vector2.ZERO   # glance: where it looks (level coordinates)
+var _act_slot := -1           # polish: which remembered example it polishes
+var _next_act := 0.0
+# Hidden surprises: poke it many times quickly and it gets dizzy. (A finger held on it makes it purr: the level does that.)
+const DIZZY_POKES := 5           # this many pokes within DIZZY_WINDOW seconds
+const DIZZY_WINDOW := 2.5
+var _pokes := []                 # times of recent pokes
+## The round is over: the remembered pictures parade around the robot (the done screen has no words).
+var celebrate := false
+var _parade := 0.0
+# Sounds for moods, so every level gets them. Moods not listed are quiet.
+const MOOD_SOUNDS := {"giggle": "boop", "dizzy": "dizzy", "happy": "happy", "dance": "tada", "oops": "oops",
+	"think": "think", "yawn": "yawn", "purr": "purr"}
+
+
+func face_toward(pos: Vector2) -> void:
+	_stop_idle_act()
+	if pos.distance_to(position) > 20.0:
+		_face_target = (pos - position).angle() - PI / 2.0
+
+
+## Shows a mood. With seconds > 0 it lasts that long, then turns into `after` (e.g. "yawn" then "sleep").
+## A "giggle" counts as a poke: the 5th quick poke makes the robot dizzy instead.
+func set_mood(mood: String, seconds := 0.8, after := "idle") -> void:
+	_stop_idle_act()
+	if mood == "giggle":
+		_pokes.append(_t)
+		_pokes = _pokes.filter(func(at): return _t - at < DIZZY_WINDOW)
+		if _pokes.size() >= DIZZY_POKES:
+			_pokes.clear()
+			mood = "dizzy"
+			seconds = 2.2
+	if mood != _mood and MOOD_SOUNDS.has(mood):
+		Sfx.play(MOOD_SOUNDS[mood])
+	elif mood == "giggle":
+		Sfx.play("boop")
+	_mood = mood
+	_mood_left = seconds
+	_after = after
+	if mood in ["happy", "dance", "giggle"]:
+		_bounce = 1.0
+
+
+func mood() -> String:
+	return _mood
+
+
+## A poke on remembered picture i: it hops, and the robot looks at it.
+func poke_memory(i: int) -> void:
+	if learner == null or i < 0 or i >= learner.examples.size():
+		return
+	learner.examples[i]["poked"] = _t
+	look_at_pos = position + memory_pos(i)
+	Sfx.play("poke", 1.3)
+
+
+## Which remembered picture is at `p` (level coordinates), or -1.
+func memory_at(p: Vector2) -> int:
+	if learner == null:
+		return -1
+	for i in learner.examples.size():
+		if p.distance_to(position + memory_pos(i)) <= 28.0:
+			return i
+	return -1
+
+
+func _process(delta: float) -> void:
+	_t += delta
+	_face = lerp_angle(_face, _face_target, 1.0 - exp(-4.0 * delta))
+	_bounce = maxf(0.0, _bounce - delta * 2.5)
+	if _mood_left > 0.0:
+		_mood_left -= delta
+		if _mood_left <= 0.0:
+			_mood = _after
+	_blink -= delta
+	if _blink < -0.12:
+		_blink = randf_range(2.0, 4.5)
+	_process_idle_act(delta)
+	_parade = _parade + delta * 0.9 if celebrate else 0.0
+	queue_redraw()
+
+
+## The idle action the robot is doing right now ("" when none).
+func idle_act() -> String:
+	return _act
+
+
+func _stop_idle_act() -> void:
+	_quiet = 0.0
+	_act = ""
+
+
+func _process_idle_act(delta: float) -> void:
+	_quiet += delta
+	if _mood != "idle" or highlight >= 0:
+		_stop_idle_act()
+		return
+	if _act != "":
+		_act_left -= delta
+		if _act == "polish" and (learner == null or _act_slot >= learner.examples.size()):
+			_act_left = 0.0
+		if _act_left <= 0.0:
+			_act = ""
+			_next_act = randf_range(2.0, 4.0)
+		return
+	if _quiet < IDLE_AFTER:
+		return
+	_next_act -= delta
+	if _next_act <= 0.0:
+		_start_idle_act()
+
+
+func _start_idle_act() -> void:
+	var acts := ["glance", "glance", "hum", "antenna"]
+	if learner != null and not learner.examples.is_empty() and not celebrate:
+		acts.append_array(["polish", "polish"])
+	_act = acts.pick_random()
+	match _act:
+		"glance":
+			# Turns to a random side of the table and looks at the belt there, so every side sees its face.
+			_act_left = 1.8
+			_act_at = position + Vector2.from_angle(randf() * TAU) * 380.0
+			_face_target = (_act_at - position).angle() - PI / 2.0
+		"hum":
+			_act_left = 2.6
+		"antenna":
+			_act_left = 1.2
+		"polish":
+			_act_left = 1.8
+			_act_slot = randi() % learner.examples.size()
+
+
+## Where remembered example number i is drawn, relative to the robot.
+func memory_pos(i: int) -> Vector2:
+	var label: bool = learner.examples[i]["label"]
+	var rank := 0
+	var total := 0
+	for j in learner.examples.size():
+		if learner.examples[j]["label"] == label:
+			if j < i:
+				rank += 1
+			total += 1
+	return _slot_pos(label, rank, maxi(total, want_each))
+
+
+func _slot_pos(label: bool, rank: int, total: int) -> Vector2:
+	var centre_angle := PI if label else 0.0
+	var a := centre_angle + (rank - (total - 1) / 2.0) * SLOT_GAP
+	return Vector2.from_angle(a) * MEMORY_R
+
+
+func _draw() -> void:
+	_draw_memory()
+	var wiggle := 0.0
+	if _mood == "dance":
+		wiggle = sin(_t * 9.0) * 0.25
+	elif _mood == "giggle":
+		wiggle = sin(_t * 22.0) * 0.12
+	elif _mood in ["sleep", "stir"]:
+		wiggle = sin(_t * 1.2) * 0.04
+	elif _mood == "yawn":
+		wiggle = sin(_t * 3.0) * 0.08
+	elif _act == "hum":
+		wiggle = sin(_t * 4.0) * 0.07
+	elif _mood == "dizzy":
+		wiggle = sin(_t * 7.0) * 0.35 * minf(1.0, _mood_left)
+	elif _mood == "purr":
+		wiggle = sin(_t * 2.5) * 0.06
+	var squash := sin(_bounce * PI) * 0.12
+	draw_set_transform(Vector2.ZERO, _face + wiggle, Vector2(1.0 + squash, 1.0 - squash))
+	_draw_body(wiggle)
+	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+
+
+func _draw_memory() -> void:
+	if learner == null:
+		return
+	for label in [true, false]:
+		var n := learner.count(label)
+		for s in range(n, want_each):   # empty slots still to fill
+			var p := _slot_pos(label, s, want_each)
+			var pulse: bool = want_pulse[0 if label else 1]
+			var alpha := 0.35 + (0.3 * (0.5 + 0.5 * sin(_t * 5.0)) if pulse else 0.0)
+			draw_arc(p, 22, 0, TAU, 32, Color(_side_colour(label), alpha), 3.0)
+	for i in learner.examples.size():
+		var e: Dictionary = learner.examples[i]
+		var p := memory_pos(i)
+		if celebrate:
+			# Parade: the pictures circle the robot, each hopping a little after the one before.
+			p = p.rotated(_parade) * (1.0 + 0.08 * maxf(0.0, sin(_t * 8.0 - i * 0.7)))
+		var age: float = e.get("age", 0.0)
+		e["age"] = age + get_process_delta_time()
+		var pop := clampf(age / 0.3, 0.0, 1.0)
+		var poked := _t - float(e.get("poked", -9.0))
+		var hop := sin(poked / 0.4 * PI) * 0.3 if poked < 0.4 else 0.0
+		var r := 24.0 * (0.6 + 0.4 * pop) * (1.25 if i == highlight else 1.0) * (1.0 + hop)
+		draw_circle(p, r, Color("fffaf2"))
+		draw_arc(p, r, 0, TAU, 32, Color("f7d46b") if i == highlight else _side_colour(e["label"]), 5.0 if i == highlight else 3.0)
+		Items.draw(self, e["item"], p + Vector2(0, 1), r * 0.62)
+		if _act == "polish" and i == _act_slot:
+			# A twinkle moves across the picture the robot is polishing.
+			var k := clampf(1.0 - _act_left / 1.8, 0.0, 1.0)
+			_sparkle(p + Vector2(-r * 0.6 + k * r * 1.2, -r * 0.5), 9.0 + sin(_t * 14.0) * 3.0)
+
+
+## A four-pointed twinkle.
+func _sparkle(at: Vector2, size: float) -> void:
+	var pts := PackedVector2Array()
+	for j in 8:
+		pts.append(at + Vector2.from_angle(j * PI / 4.0 - PI / 2.0) * (size if j % 2 == 0 else size * 0.3))
+	draw_colored_polygon(pts, SUN)
+
+
+func _side_colour(label: bool) -> Color:
+	return Color("6fa866") if label else Color("e27d8c")
+
+
+## The pebble bot's colours (soft crayon palette, README section 3).
+const PEACH := Color("f6b48f")
+const PEACH_DARK := Color("e58f6a")
+const SCREEN := Color("4a3b33")
+const GLOW := Color("fff4e2")       # eyes and mouth, glowing on the screen
+const SCREEN_OFF := Color("6b5a50")
+const SUN := Color("f7d46b")
+const SKY := Color("9cc9e8")
+const CHEEK := Color("f28b82")
+const INK := Color(0.29, 0.23, 0.2)
+
+
+## The pebble bot (the mascot, README section 8): a round peach body with a dark screen face.
+## Its eyes and mouth glow cream on the screen and change with its mood. The crayon outlines come from
+## the crayon layer (crayon_layer.gd), so nothing here draws outlines.
+func _draw_body(wiggle: float) -> void:
+	# Arms and feet first, so the body covers where they join. Arms swing with the robot's wiggle.
+	var swing := wiggle * 2.5
+	if _act == "hum":
+		swing += sin(_t * 4.0) * 0.15
+	for sx in [-1.0, 1.0]:
+		Items._ellipse(self, Vector2(sx * BODY_R * 0.93, 12), 15, 24, PEACH_DARK, sx * (0.35 + swing))
+		Items._ellipse(self, Vector2(sx * 27, BODY_R * 0.97), 19, 12, PEACH_DARK)
+
+	var tip := Vector2(0, -BODY_R - 24)
+	if _act == "antenna":
+		tip.x += sin(_t * 18.0) * 9.0
+	draw_line(Vector2(0, -BODY_R + 6), tip, SCREEN, 5.0)
+	var bulb := SUN
+	if _mood == "think" and fmod(_t, 0.4) < 0.2:
+		bulb = PEACH
+	elif _mood in ["sleep", "stir", "yawn"]:
+		bulb = Color("cdb98f")
+	elif _act == "antenna":
+		bulb = [SUN, PEACH, SKY][int(_t * 8.0) % 3]
+	draw_circle(tip + Vector2(0, -4), 10.0, bulb)
+
+	Items._ellipse(self, Vector2.ZERO, BODY_R * 0.96, BODY_R, PEACH)   # a pebble: a little narrower than tall
+	_round_rect(Rect2(-48, -46, 96, 70), 26.0, SCREEN)
+	for sx in [-1.0, 1.0]:
+		draw_circle(Vector2(sx * 50, 34), 7.0, Color(CHEEK, 0.85))
+	draw_circle(Vector2(0, 54), 9.0, SUN if _mood == "think" and fmod(_t, 0.4) < 0.2 else SKY)   # belly light
+
+	# Eyes look toward look_at_pos (turned into the robot's own frame).
+	var look_target := look_at_pos
+	if _act == "glance":
+		look_target = _act_at
+	elif _act == "polish" and learner != null and _act_slot < learner.examples.size():
+		look_target = position + memory_pos(_act_slot)
+	var look := (look_target - position).rotated(-(_face + wiggle))
+	var pupil := look.normalized() * 5.0 if look.length() > 1.0 else Vector2.ZERO
+	if _mood == "think":
+		pupil = Vector2.from_angle(_t * 6.0) * 5.0
+	for sx in [-22.0, 22.0]:
+		var eye := Vector2(sx, -14)
+		if _mood in ["happy", "dance", "giggle", "purr"]:
+			draw_arc(eye + Vector2(0, 4), 9, PI * 1.1, PI * 1.9, 12, GLOW, 5.0)
+		elif _mood == "dizzy":
+			for j in 3:   # spinning spiral eyes
+				var a0 := _t * 9.0 * signf(sx) + j * 2.1
+				draw_arc(eye, 3.0 + j * 3.5, a0, a0 + PI * 1.2, 10, GLOW, 2.5)
+		elif _mood == "sleep" or (_mood == "stir" and sx < 0.0):
+			draw_arc(eye + Vector2(0, -4), 9, PI * 0.1, PI * 0.9, 12, GLOW, 4.0)
+		elif _mood == "yawn":
+			draw_line(eye + Vector2(-9, 0), eye + Vector2(9, 0), GLOW, 4.0)
+		elif _mood == "stir":
+			draw_circle(eye, 5.5, GLOW)   # one sleepy eye peeks open
+		elif _blink < 0.0:
+			draw_line(eye + Vector2(-9, 0), eye + Vector2(9, 0), GLOW, 4.0)
+		elif _mood == "oops":
+			Items._ellipse(self, eye + pupil * 0.6, 10.0, 13.0, GLOW)   # wide eyes
+		else:
+			Items._ellipse(self, eye + pupil * 0.8, 7.5, 10.0, GLOW)   # the eyes move to look at things
+
+	match _mood:
+		"happy", "dance", "giggle":
+			draw_arc(Vector2(0, 2), 15, PI * 0.15, PI * 0.85, 16, GLOW, 4.5)
+		"oops":
+			draw_circle(Vector2(0, 10), 6, GLOW)
+			Items._ellipse(self, Vector2(BODY_R * 0.62, -BODY_R * 0.55), 7, 11, SKY)
+		"sleep", "stir":
+			draw_circle(Vector2(0, 10), 3.5, GLOW)
+			# Zs float up out of the robot's head.
+			for i in 3:
+				var k := fmod(_t * 0.45 + i / 3.0, 1.0)
+				var zp := Vector2(BODY_R * 0.55 + k * 40.0, -BODY_R * 0.7 - k * 70.0)
+				draw_string(ThemeDB.fallback_font, zp, "z", HORIZONTAL_ALIGNMENT_LEFT, -1, int(22 + k * 18),
+					Color(INK, 0.85 * (1.0 - k)))
+		"yawn":
+			Items._ellipse(self, Vector2(0, 8), 12, 14, GLOW)
+			Items._ellipse(self, Vector2(0, 10), 7, 9, SCREEN)
+		"think":
+			for i in 3:
+				var on := int(_t * 3.0) % 3 >= i
+				draw_circle(Vector2(-12 + i * 12, 10), 4, GLOW if on else SCREEN_OFF)
+		"dizzy":
+			var wave := PackedVector2Array()
+			for i in 9:
+				wave.append(Vector2(-16 + i * 4, 8 + sin(i * 1.4 + _t * 10.0) * 3.0))
+			draw_polyline(wave, GLOW, 4.0)
+			# Little stars circle the robot's head.
+			for i in 3:
+				var a := _t * 3.0 + i * TAU / 3.0
+				_sparkle(Vector2(cos(a) * 46.0, -BODY_R - 8 + sin(a) * 12.0), 9.0)
+		"purr":
+			draw_arc(Vector2(0, 2), 11, PI * 0.2, PI * 0.8, 12, GLOW, 4.0)
+			_draw_hearts()
+		_:
+			if _act == "hum":
+				draw_circle(Vector2(0, 10), 5.0 + sin(_t * 8.0) * 1.5, GLOW)
+				_draw_notes()
+			else:
+				draw_arc(Vector2(0, 2), 12, PI * 0.25, PI * 0.75, 12, GLOW, 4.0)
+
+
+## A filled rectangle with round corners (the robot's screen).
+func _round_rect(r: Rect2, radius: float, col: Color) -> void:
+	var pts := PackedVector2Array()
+	var corners := [r.position + Vector2(r.size.x - radius, radius), r.position + r.size - Vector2(radius, radius),
+		r.position + Vector2(radius, r.size.y - radius), r.position + Vector2(radius, radius)]
+	for c in 4:
+		for j in 7:
+			var a := c * PI / 2.0 - PI / 2.0 + j * (PI / 2.0) / 6.0
+			pts.append(corners[c] + Vector2.from_angle(a) * radius)
+	draw_colored_polygon(pts, col)
+
+
+## Little hearts float up while a finger rests on the robot.
+func _draw_hearts() -> void:
+	for i in 3:
+		var k := fmod(_t * 0.5 + i / 3.0, 1.0)
+		var hp := Vector2(BODY_R * 0.45 + k * 30.0 + sin(k * 8.0 + i) * 8.0, -BODY_R * 0.6 - k * 75.0)
+		var col := Color(CHEEK, 1.0 - k)
+		var s := 6.0 + k * 3.0
+		draw_circle(hp + Vector2(-s * 0.5, 0), s * 0.6, col)
+		draw_circle(hp + Vector2(s * 0.5, 0), s * 0.6, col)
+		draw_colored_polygon(PackedVector2Array([hp + Vector2(-s * 1.05, s * 0.2), hp + Vector2(s * 1.05, s * 0.2),
+			hp + Vector2(0, s * 1.3)]), col)
+
+
+## Little music notes float up while the robot hums.
+func _draw_notes() -> void:
+	for i in 3:
+		var k := fmod(_t * 0.6 + i / 3.0, 1.0)
+		var np := Vector2(-BODY_R * 0.5 - k * 36.0 + sin(k * 9.0) * 8.0, -BODY_R * 0.6 - k * 72.0)
+		var col := Color(INK, 0.85 * (1.0 - k))
+		Items._ellipse(self, np, 7, 5.5, col)
+		draw_line(np + Vector2(6, 0), np + Vector2(6, -20), col, 3.0)
+		draw_line(np + Vector2(6, -20), np + Vector2(13, -14), col, 3.0)

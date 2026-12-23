@@ -1,0 +1,29 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 300 300" width="600" height="600">
+<defs><filter id="crayon" x="-5%" y="-5%" width="110%" height="110%">
+<feTurbulence type="turbulence" baseFrequency="0.035" numOctaves="2" seed="11" result="n"/>
+<feDisplacementMap in="SourceGraphic" in2="n" scale="5" xChannelSelector="R" yChannelSelector="G" result="w"/>
+<feTurbulence type="fractalNoise" baseFrequency="1.1" numOctaves="2" seed="21" result="g"/>
+<feColorMatrix in="g" type="matrix" values="0 0 0 0 1  0 0 0 0 0.99  0 0 0 0 0.96  1.6 0 0 0 -0.82" result="specks"/>
+<feComposite in="specks" in2="w" operator="in" result="tooth"/>
+<feMerge><feMergeNode in="w"/><feMergeNode in="tooth"/></feMerge>
+</filter></defs>
+<g filter="url(#crayon)">
+<ellipse cx="150" cy="272" rx="72" ry="10" fill="#4A3B33" opacity="0.12"/>
+<path d="M150 92 C150 70 148 56 150 40" fill="none" stroke="#6FA866" stroke-width="6" stroke-linecap="round"/>
+<path d="M150 58 C128 38 104 44 98 58 C114 72 138 70 150 58 Z" fill="#8CC084" stroke="#4A3B33" stroke-width="4" stroke-linejoin="round" stroke-linecap="round"/>
+<path d="M150 44 C168 22 196 24 202 38 C188 56 164 56 150 44 Z" fill="#8CC084" stroke="#4A3B33" stroke-width="4" stroke-linejoin="round" stroke-linecap="round"/>
+<circle cx="112" cy="258" r="16" fill="#4A3B33" stroke="#4A3B33" stroke-width="4" stroke-linejoin="round" stroke-linecap="round"/>
+<circle cx="188" cy="258" r="16" fill="#4A3B33" stroke="#4A3B33" stroke-width="4" stroke-linejoin="round" stroke-linecap="round"/>
+<circle cx="112" cy="258" r="6" fill="#F7D46B"/>
+<circle cx="188" cy="258" r="6" fill="#F7D46B"/>
+<rect x="56" y="150" width="34" height="56" rx="17" transform="rotate(14 73 178)" fill="#6FA866" stroke="#4A3B33" stroke-width="4" stroke-linejoin="round" stroke-linecap="round"/>
+<rect x="210" y="150" width="34" height="56" rx="17" transform="rotate(-14 227 178)" fill="#6FA866" stroke="#4A3B33" stroke-width="4" stroke-linejoin="round" stroke-linecap="round"/>
+<rect x="76" y="88" width="148" height="164" rx="44" fill="#FFF4E2" stroke="#4A3B33" stroke-width="4" stroke-linejoin="round" stroke-linecap="round"/>
+<rect x="98" y="114" width="104" height="72" rx="26" fill="#4A3B33"/>
+<ellipse cx="130" cy="146" rx="7.5" ry="10" fill="#8CC084"/>
+<ellipse cx="170" cy="146" rx="7.5" ry="10" fill="#8CC084"/>
+<path d="M134 166 Q150 177 166 166" fill="none" stroke="#8CC084" stroke-width="4.5" stroke-linecap="round"/>
+<circle cx="112" cy="204" r="7" fill="#F28B82" opacity="0.85"/>
+<circle cx="188" cy="204" r="7" fill="#F28B82" opacity="0.85"/>
+<rect x="126" y="206" width="48" height="22" rx="11" fill="#F6B48F" stroke="#4A3B33" stroke-width="4" stroke-linejoin="round" stroke-linecap="round"/>
+</g></svg>
