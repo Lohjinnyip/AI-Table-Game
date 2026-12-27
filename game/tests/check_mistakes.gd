@@ -98,7 +98,8 @@ func _initialize() -> void:
 	await tap(level.pick_pos(level.PETS.find("turtle")))
 	check(wrong_pets().is_empty() and not ("?" in level.tags), "every pet tagged right")
 	check(await wait_until(func(): return level.stage == "done"), "the game is done")
-	check(await wait_until(func(): return finished[0], 8000), "the game says it is finished")
+	check(await wait_until(func(): return level.top and level.stage == "play", 8000) and level.stage_no() == 4 and not finished[0],
+		"after the last level the top stage (stage 4) starts; the game never ends by itself")
 
 	level.restart()
 	await frames(5)

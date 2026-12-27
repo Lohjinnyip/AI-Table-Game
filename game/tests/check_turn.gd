@@ -82,13 +82,16 @@ func _initialize() -> void:
 	touch(1, at(rim + 2.0, rim_r), true)
 	await wait(0.6)
 	check(level.turners["board"] == 0 and not level.touches[1].has("turn"), "a second finger on the rim can't turn it too")
-	await swing(0, rim, 0.5, rim_r)
-	check(absf(level.board_turn - 0.5) < 0.02 and is_equal_approx(level.rotation, level.board_turn),
-		"dragging turns the whole game round the centre (%.2f of 0.5)" % level.board_turn)
-	touch(0, at(rim + 0.5, rim_r), false)
+	await swing(0, rim, 1.4, rim_r)
+	check(absf(level.board_turn - 1.4) < 0.02 and is_equal_approx(level.rotation, level.board_turn),
+		"dragging turns the whole game round the centre (%.2f of 1.4)" % level.board_turn)
+	touch(0, at(rim + 1.4, rim_r), false)
 	touch(1, at(rim + 2.0, rim_r), false)
 	await frames(2)
-	check(level.turners["board"] == -1, "letting go stops it (no gliding)")
+	check(level.turners["board"] == -1, "letting go stops the finger turning it")
+	await wait(0.6)
+	check(is_equal_approx(level.board_turn, PI / 2.0),
+		"then it eases square to the nearest quarter turn (%.2f of %.2f)" % [level.board_turn, PI / 2.0])
 
 	# The turned game still answers touches in the right place: grab a belt card where it is on screen.
 	await wait(0.5)
@@ -121,7 +124,7 @@ func _initialize() -> void:
 		if before.has(b) and b.state == "belt":
 			var own: float = BeltLevel.BELT_SPEED * (level.time - t0 + 0.0)
 			moved = moved and absf(b.belt_angle - before[b] - 0.6) < 0.12 + own
-	check(moved and is_equal_approx(level.board_turn, 0.5), "dragging turns the belt's cards with the finger, not the game")
+	check(moved and is_equal_approx(level.board_turn, PI / 2.0), "dragging turns the belt's cards with the finger, not the game")
 	touch(3, at(g + 0.6, BeltLevel.BELT_R), false)
 
 	# A small turn doesn't make the robot dizzy; the secret: half way round in one go does.
@@ -134,7 +137,19 @@ func _initialize() -> void:
 	await swing(4, rim + 1.0, 2.0, rim_r)
 	check(robot.mood() == "dizzy", "the secret: turning the game half way round in one go makes the robot dizzy")
 	touch(4, at(rim + 3.0, rim_r), false)
+	await wait(0.6)
+	check(is_equal_approx(level.board_turn, snappedf(level.board_turn, PI / 2.0)), "after any turn the game ends up square")
+
+	# With 2 or more players the rim never turns the game (it would carry every kid's slice away); belts still turn.
+	Players.setup(2, PI / 2.0)
+	var turn_before := level.board_turn
+	touch(5, at(rim, rim_r), true)
+	await wait(0.6)
+	await swing(5, rim, 0.6, rim_r)
+	check(level.turners["board"] == -1 and is_equal_approx(level.board_turn, turn_before), "with 2 players, resting on the rim doesn't turn the game")
+	touch(5, at(rim + 0.6, rim_r), false)
 	await frames(2)
+	Players.reset()
 
 	# The menu starts the next visitors unturned; a world keeps its turn from level to level.
 	check(is_equal_approx(BeltLevel.shared_turn, level.board_turn) and not is_zero_approx(level.board_turn),

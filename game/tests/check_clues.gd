@@ -109,9 +109,16 @@ func _initialize() -> void:
 		var mix := every_mix()
 		check(mix[0] < 8 and mix[1] < 8 and mix[2] > 0,
 			"round %d: all switches on gets some wrong (%d of 8), colour on never gets all 8, %d mixes do" % [r + 1, mix[0], mix[2]])
-		level.restart()
+		level._done()   # a finished round moves on (restart alone starts easy)
 		await frames(2)
-	# (back at round 1 after three restarts)
+	# After round 3 comes the top stage (stage 4): round 3's board again, and after it the top stage again.
+	check(level.top and level.round_i == 2, "after round 3: the top stage (stage 4)")
+	level._done()
+	await frames(2)
+	check(level.top and level.round_i == 2, "after the top stage: the top stage again")
+	level.restart()   # a table left alone (or a new visit) starts easy
+	await frames(2)
+	check(not level.top and level.round_i == 0, "a fresh start goes back to round 1")
 
 	check(level.learner.on == {"colour": true} and level.score() < 8, "the robot starts out looking only at colour")
 	var wrong_shown: int = level.bugs.filter(func(c): return c.question).size()
@@ -150,6 +157,11 @@ func _initialize() -> void:
 	await frames(3)
 	check(level.round_i == 1 and level.phase == Clues.Phase.SORT and level.learner.on == {"colour": true},
 		"tapping the robot starts the next round (bees), colour on again")
+
+	# A table left alone (or a fresh visit) always opens on the easy round.
+	level.restart()
+	await frames(2)
+	check(level.round_i == 0, "a restart that isn't a finished round starts easy again")
 
 	print("find-the-clues checks: %s" % ("all passed" if failed == 0 else "%d failed" % failed))
 	quit(1 if failed > 0 else 0)

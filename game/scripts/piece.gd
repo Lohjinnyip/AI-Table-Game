@@ -8,6 +8,15 @@ var home := Vector2.ZERO   # where it goes back to when it is let go somewhere i
 var slot := -1             # game-defined: e.g. the grid cell it sits on
 
 
+## The painter belongs to the game and may draw from the game's own state, so a piece redraws every frame unless
+## the game gives `look`: a Callable(piece) returning everything the painter reads (it then redraws when that changes).
+var look: Callable
+
+
+func _look() -> Variant:
+	return null if not look.is_valid() else super() + [lift, look.call(self)]
+
+
 func _draw() -> void:
 	var s := 1.0
 	if is_squishing():

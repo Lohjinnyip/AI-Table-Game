@@ -156,8 +156,9 @@ func _initialize() -> void:
 		for k in 4:
 			ok = ok and await grant()
 		ok = ok and await wait_until(func(): return level.stage == "done", 900)
-		ok = ok and await wait_until(func(): return finished[0], 6000)
-		check(ok, "random game %d: two hatchings, three wishes, then four wishes with hats: finished" % (play + 1))
+		ok = ok and await wait_until(func(): return level.top and level.stage == "play", 6000) and not finished[0]
+		ok = ok and level.lv["wishes"].size() == level.WISH_TOP
+		check(ok, "random game %d: two hatchings, three wishes, four wishes with hats, then the top stage: six" % (play + 1))
 		level.queue_free()
 		await frames(3)
 

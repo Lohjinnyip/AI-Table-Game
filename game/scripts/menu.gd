@@ -31,21 +31,21 @@ const WORLDS := [
 ]
 
 const TEXT := {
-	"en": {"rules": "Rules or learning?", "training": "Teach the robot", "clues": "Find the clues",
-		"missing": "Missing examples", "testing": "Test and fix",
-		"next": "What comes next?", "trying": "Learn by trying", "questions": "Yes or no?",
-		"helpers": "Tiny helpers", "mistakes": "Spot the mistakes", "groups": "Find the groups",
-		"draw": "Draw and guess", "make": "Make something new", "suggest": "You might like", "free": "Free play"},
-	"ms": {"rules": "Peraturan atau belajar?", "training": "Ajar robot", "clues": "Cari petunjuk",
-		"missing": "Contoh yang tiada", "testing": "Uji dan baiki",
-		"next": "Apa seterusnya?", "trying": "Belajar dengan mencuba", "questions": "Ya atau tidak?",
-		"helpers": "Pembantu kecil", "mistakes": "Cari kesilapan", "groups": "Cari kumpulan",
-		"draw": "Lukis dan teka", "make": "Cipta benda baru", "suggest": "Mungkin kamu suka", "free": "Main bebas"},
-	"zh": {"rules": "规则还是学习？", "training": "教机器人", "clues": "找线索",
-		"missing": "缺少的例子", "testing": "测试和修正",
-		"next": "接下来是什么？", "trying": "边试边学", "questions": "是还是不是？",
-		"helpers": "小帮手", "mistakes": "找错误", "groups": "找分组",
-		"draw": "画画猜猜", "make": "创造新东西", "suggest": "你可能喜欢", "free": "自由玩"},
+	"en": {"rules": "Two cooks", "training": "Fruit shop", "clues": "Bug hunt",
+		"missing": "Robot gardener", "testing": "Dress the doll",
+		"next": "Train ride", "trying": "Robot puppy", "questions": "Rock pool",
+		"helpers": "Busy road", "mistakes": "Pet show", "groups": "Flower meadow",
+		"draw": "Art table", "make": "Make a critter", "suggest": "Picnic", "free": "Toy room"},
+	"ms": {"rules": "Dua tukang masak", "training": "Kedai buah", "clues": "Cari serangga",
+		"missing": "Robot tukang kebun", "testing": "Pakaikan anak patung",
+		"next": "Naik kereta api", "trying": "Anak anjing robot", "questions": "Kolam batu",
+		"helpers": "Jalan sibuk", "mistakes": "Pertunjukan haiwan", "groups": "Padang bunga",
+		"draw": "Meja lukisan", "make": "Cipta makhluk", "suggest": "Berkelah", "free": "Bilik mainan"},
+	"zh": {"rules": "两个厨师", "training": "水果店", "clues": "找虫子",
+		"missing": "机器人园丁", "testing": "给娃娃穿衣服",
+		"next": "坐火车", "trying": "机器小狗", "questions": "海边水池",
+		"helpers": "热闹的马路", "mistakes": "宠物秀", "groups": "花草地",
+		"draw": "画画桌", "make": "做小动物", "suggest": "野餐", "free": "玩具房"},
 }
 
 const CENTRE := Vector2(540, 540)
@@ -78,7 +78,11 @@ const OUTER_TITLE_MIN := 14
 const START_DELAY := 0.35    # a chosen tile squishes this long before its world starts
 const PURR_AFTER := 0.8
 
-var lang := "en"
+## The language on the table: "en", "ms" or "zh" (picked with the gear buttons, SettingsButton). Static, so it stays
+## when the menu is made again (after a game, or when the table has been idle).
+static var lang := "en"
+static var _cjk_added := false
+var settings: SettingsButton
 var robot: Robot
 var _time := 0.0
 var _squish: Array[float] = []   # per tile: seconds of squish left
@@ -88,6 +92,11 @@ var _touches := {}               # index -> {pos, since}
 var _picked := -1
 var spin := 0.0                  # how far the rings have turned (radians)
 var spin_speed := SPIN_SPEED
+var _bg: Baked                   # what never changes (see the drawing section)
+var _rings: Baked                # the bubbles and titles, turned as one piece
+var _fx: Node2D                  # live bubbles and ripples, above the rings
+var _live: Array[int] = []       # bubbles drawn live (squishing or wobbling), so left out of _rings
+var _leaving := {}               # bubble -> frames it is still drawn live after it stopped (see _process)
 
 
 static func is_ready(i: int) -> bool:
@@ -101,10 +110,39 @@ func _ready() -> void:
 	for i in WORLDS.size():
 		_squish.append(0.0)
 		_wobble.append(0.0)
+	_bg = Baked.new(_paint_background)
+	_bg.ring = Vector2(0.0, 548.0)   # only the round table: the corners are off the round screen (GPU time)
+	_bg.show_behind_parent = true   # under the clouds and birds (the menu's own drawing)
+	add_child(_bg)
+	_rings = Baked.new(_paint_rings, Rect2(0, 0, 1080, 1080), CENTRE)
+	add_child(_rings)
+	_fx = Node2D.new()
+	_fx.draw.connect(func(): _draw_fx(_fx))
+	add_child(_fx)
 	robot = Robot.new()
 	robot.position = CENTRE
 	robot.look_at_pos = CENTRE + Vector2(0, 200)
 	add_child(robot)
+	add_chinese_font()
+	settings = SettingsButton.new()
+	settings.language_changed.connect(func(_l): _rings.rebake())
+	add_child(settings)   # last child: it gets touches before the menu
+
+
+## Chinese letters: the built-in font has none, so the system's Chinese font is added once as its fallback (Android
+## has Noto Sans CJK; Windows has Microsoft YaHei). Nothing is bundled. Every draw_string and draw_char with
+## ThemeDB.fallback_font then shows Chinese, in the menu and in the levels.
+static func add_chinese_font() -> void:
+	if _cjk_added:
+		return
+	_cjk_added = true
+	var cjk := SystemFont.new()
+	cjk.font_names = PackedStringArray(["Noto Sans CJK SC", "Noto Sans SC", "Source Han Sans SC", "Microsoft YaHei",
+		"PingFang SC", "sans-serif"])
+	var base := ThemeDB.fallback_font
+	var fb := base.fallbacks
+	fb.append(cjk)
+	base.fallbacks = fb
 
 
 ## Where tile `i` is when the rings have turned by `turn`.
@@ -230,7 +268,24 @@ func _process(delta: float) -> void:
 		if _time - t["since"] >= PURR_AFTER and (t["pos"] as Vector2).distance_to(CENTRE) <= Robot.BODY_R \
 				and robot.mood() in ["idle", "giggle", "purr", "happy"]:
 			robot.set_mood("purr", 0.3)
+	# Bubbles squishing or wobbling are drawn live; the rest stay in the turning picture (_rings).
+	var live: Array[int] = []
+	for i in WORLDS.size():
+		if _squish[i] > 0.0 or _wobble[i] > 0.0:
+			live.append(i)
+	if live != _live:
+		for i in _live:
+			if not live.has(i):
+				_leaving[i] = 2   # its baked copy shows from the next frame: draw it live till then, so it never blinks
+		_live = live
+		_rings.rebake()
+	for i in _leaving.keys():
+		_leaving[i] -= 1
+		if _leaving[i] < 0:
+			_leaving.erase(i)
+	_rings.rotation = spin
 	queue_redraw()
+	_fx.queue_redraw()
 
 
 # ---------------------------------------------------------------- drawing: a soft crayon "sky playground"
@@ -253,35 +308,61 @@ const SKY := Color("d8e9f2")
 const SKY_MIDDLE := Color("f8f1e6")
 
 
+# Speed (measured on the real table, 24 Dec 2026): drawing all of this every frame took ~90 ms of GDScript, so the
+# menu ran at 8 fps. Now the parts that don't change are drawn once into textures (Baked) and only moved:
+# - _bg: the sky, rim, bubble trails and the robot's cloud, which never change;
+# - _rings: every world bubble and title, drawn unturned; the whole picture turns with `spin` (the rings turn as
+#   one piece). A bubble that is squishing or wobbling is left out of it and drawn live (_draw_fx) until it stops.
+# Only the clouds and birds (_draw) and the live bubbles and ripples (_draw_fx) are drawn every frame.
+
+## The menu's own drawing, between the background and the rings: the drifting clouds and gliding birds.
 func _draw() -> void:
+	for c in CLOUDS:
+		_draw_cloud(self, c[0] + 4.0 * sin(_time * 0.4 + c[1] * 3.0), c[1] + _time * CLOUD_SPEED, c[2])
+	for b in BIRDS:
+		_draw_bird(self, b[0], b[1] + _time * BIRD_SPEED, b[1])
+
+
+## The parts that never change (baked once into _bg).
+func _paint_background(ci: CanvasItem) -> void:
 	# The sky: cream round the robot, fading to a soft blue at the edge.
 	for k in 20:
 		var t := k / 20.0
-		draw_circle(CENTRE, TABLE_R * (1.0 - t), SKY.lerp(SKY_MIDDLE, smoothstep(0.0, 0.8, t)))
+		ci.draw_circle(CENTRE, TABLE_R * (1.0 - t), SKY.lerp(SKY_MIDDLE, smoothstep(0.0, 0.8, t)))
 	for i in 48:   # the wooden rim, as in the levels
 		var a0 := i * TAU / 48.0
-		draw_arc(CENTRE, TABLE_R - 10.0, a0, a0 + TAU / 48.0 + 0.005, 6, Color("e0bf94") if i % 2 == 0 else Color("d8b488"), 20.0)
-	for c in CLOUDS:
-		_draw_cloud(c[0] + 4.0 * sin(_time * 0.4 + c[1] * 3.0), c[1] + _time * CLOUD_SPEED, c[2])
-	for b in BIRDS:
-		_draw_bird(b[0], b[1] + _time * BIRD_SPEED, b[1])
+		ci.draw_arc(CENTRE, TABLE_R - 10.0, a0, a0 + TAU / 48.0 + 0.005, 6, Color("e0bf94") if i % 2 == 0 else Color("d8b488"), 20.0)
 	# Trails of little bubbles along the two rings the worlds float round.
 	for ring in [[INNER_R, 60], [OUTER_R, 96]]:
 		for j in ring[1]:
-			draw_circle(CENTRE + Vector2.from_angle(j * TAU / ring[1]) * ring[0], 3.5, Color(1, 1, 1, 0.6))
+			ci.draw_circle(CENTRE + Vector2.from_angle(j * TAU / ring[1]) * ring[0], 3.5, Color(1, 1, 1, 0.6))
 	# The robot's cloud: a puffy ring it sits on.
-	draw_circle(CENTRE, 94.0, Color("fffaf2"))
+	ci.draw_circle(CENTRE, 94.0, Color("fffaf2"))
 	for j in 14:
-		draw_circle(CENTRE + Vector2.from_angle(j * TAU / 14.0) * 94.0, 20.0 + 3.0 * sin(j * 2.1), Color("fffaf2"))
+		ci.draw_circle(CENTRE + Vector2.from_angle(j * TAU / 14.0) * 94.0, 20.0 + 3.0 * sin(j * 2.1), Color("fffaf2"))
+
+
+## Every bubble and title that isn't moving on its own, unturned (baked into _rings, which turns them all).
+func _paint_rings(ci: CanvasItem) -> void:
 	for i in WORLDS.size():
-		_draw_tile(i)
+		if not _live.has(i):
+			_draw_tile(ci, i, 0.0)
+
+
+## Drawn every frame above the rings: bubbles squishing or wobbling, and tap ripples.
+func _draw_fx(ci: CanvasItem) -> void:
+	var tiles: Array = _live.duplicate()
+	tiles.append_array(_leaving.keys())
+	for i in tiles:
+		_draw_tile(ci, i, spin)
 	for r in _ripples:
 		var k: float = r[1] / 0.6
-		draw_arc(r[0], 20 + 50 * k, 0, TAU, 32, Color(1, 1, 1, 0.7 * (1.0 - k)), 4.0)
+		ci.draw_arc(r[0], 20 + 50 * k, 0, TAU, 32, Color(1, 1, 1, 0.7 * (1.0 - k)), 4.0)
 
 
-func _draw_tile(i: int) -> void:
-	var p := tile_pos(i)
+## Bubble `i` (and its title) as it is when the rings have turned by `turn`.
+func _draw_tile(ci: CanvasItem, i: int, turn: float) -> void:
+	var p := ring_pos(i, turn)
 	var rot := (p - CENTRE).angle() - PI / 2.0   # upright for the player at the nearest edge
 	rot += sin(_wobble[i] * 30.0) * 0.12 * _wobble[i]
 	var f := 0.0
@@ -291,28 +372,28 @@ func _draw_tile(i: int) -> void:
 	var r := tile_r(i)
 	var font := ThemeDB.fallback_font
 	if is_ready(i):   # a soft shadow below the bubble, towards the player
-		draw_circle(p + (p - CENTRE).normalized() * 7.0, r, Color(0.3, 0.35, 0.42, 0.12))
-	draw_set_transform(p, rot, Vector2(1.0 + f, 1.0 - f))
+		ci.draw_circle(p + (p - CENTRE).normalized() * 7.0, r, Color(0.3, 0.35, 0.42, 0.12))
+	ci.draw_set_transform(p, rot, Vector2(1.0 + f, 1.0 - f))
 	if is_ready(i):
 		# A world you can play: a cream bubble with a rim in its theme's colour, a shine and its picture.
 		var rim: Color = THEME_RIM.get(WORLDS[i]["id"], Color("9cc9e8"))
-		draw_circle(Vector2.ZERO, r, Color("fffaf2"))
-		draw_arc(Vector2.ZERO, r - 4, 0, TAU, 64, rim, 9.0)
-		draw_arc(Vector2.ZERO, r - 16, 0, TAU, 64, rim.lerp(Color("fffaf2"), 0.75), 4.0)
-		_draw_icon(WORLDS[i]["id"])
-		draw_arc(Vector2.ZERO, r - 15, -2.55, -1.75, 16, Color(1, 1, 1, 0.85), 5.0)   # shine
+		ci.draw_circle(Vector2.ZERO, r, Color("fffaf2"))
+		ci.draw_arc(Vector2.ZERO, r - 4, 0, TAU, 64, rim, 9.0)
+		ci.draw_arc(Vector2.ZERO, r - 16, 0, TAU, 64, rim.lerp(Color("fffaf2"), 0.75), 4.0)
+		_draw_icon(ci, WORLDS[i]["id"])
+		ci.draw_arc(Vector2.ZERO, r - 15, -2.55, -1.75, 16, Color(1, 1, 1, 0.85), 5.0)   # shine
 	else:
 		# An empty place for a world that isn't made yet: a see-through bubble with a dashed rim and its number.
-		draw_circle(Vector2.ZERO, r, Color(1, 1, 1, 0.3))
+		ci.draw_circle(Vector2.ZERO, r, Color(1, 1, 1, 0.3))
 		var dots := 24 if i < INNER_COUNT else 20
 		for j in dots:
 			var a := j * TAU / dots
-			draw_arc(Vector2.ZERO, r - 4, a, a + TAU / (dots * 2.0), 4, Color("b6cad6"), 5.0)
-		draw_arc(Vector2.ZERO, r - 14, -2.55, -1.85, 12, Color(1, 1, 1, 0.8), 4.0)   # shine
+			ci.draw_arc(Vector2.ZERO, r - 4, a, a + TAU / (dots * 2.0), 4, Color("b6cad6"), 5.0)
+		ci.draw_arc(Vector2.ZERO, r - 14, -2.55, -1.85, 12, Color(1, 1, 1, 0.8), 4.0)   # shine
 		var size := int(r * 0.55)
-		draw_string(font, Vector2(-r, size * 0.35), str(i + 1), HORIZONTAL_ALIGNMENT_CENTER, r * 2.0, size,
+		ci.draw_string(font, Vector2(-r, size * 0.35), str(i + 1), HORIZONTAL_ALIGNMENT_CENTER, r * 2.0, size,
 			Color("bfb1a2"))
-	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+	ci.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 	if TEXT[lang].has(WORLDS[i]["id"]):
 		var title: String = TEXT[lang][WORLDS[i]["id"]]
 		var inner := i < INNER_COUNT
@@ -322,182 +403,194 @@ func _draw_tile(i: int) -> void:
 		while size > least and font.get_string_size(title, HORIZONTAL_ALIGNMENT_LEFT, -1, size).x > widest:
 			size -= 1
 		var col := Color("4a3b33") if is_ready(i) else Color("a3958a")
-		_arc_text(title, TITLE_R if inner else OUTER_TITLE_R, (p - CENTRE).angle(), size, col)
+		_arc_text(ci, title, TITLE_R if inner else OUTER_TITLE_R, (p - CENTRE).angle(), size, col)
 
 
 ## `text` bent along the circle of `radius` around CENTRE, centred on `angle`, upright for the player at the
 ## nearest edge (as in the levels). The band between the rings is clear all the way round, so a long title
 ## curves past the outer bubbles instead of running into them.
-func _arc_text(text: String, radius: float, angle: float, size: int, col: Color) -> void:
+func _arc_text(ci: CanvasItem, text: String, radius: float, angle: float, size: int, col: Color) -> void:
 	var font := ThemeDB.fallback_font
 	var total := font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, size).x
 	var a := angle + total / radius / 2.0
 	for ch in text:
 		var w := font.get_string_size(ch, HORIZONTAL_ALIGNMENT_LEFT, -1, size).x
 		var mid := a - w / 2.0 / radius
-		draw_set_transform(CENTRE + Vector2.from_angle(mid) * radius, mid - PI / 2.0, Vector2.ONE)
-		draw_char(font, Vector2(-w / 2.0, 0), ch, size, col)
+		ci.draw_set_transform(CENTRE + Vector2.from_angle(mid) * radius, mid - PI / 2.0, Vector2.ONE)
+		ci.draw_char(font, Vector2(-w / 2.0, 0), ch, size, col)
 		a -= w / radius
-	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+	ci.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 
 
 ## A picture for each ready world, in the same style as the world itself.
-func _draw_icon(id: String) -> void:
+func _draw_icon(ci: CanvasItem, id: String) -> void:
 	match id:
 		"next":
 			# Game 6's train pattern: star, moon, star, and a "?" wagon for what comes next.
 			for k in 3:
 				var c := Vector2(-30 + 30 * k, 6)
-				draw_rect(Rect2(c + Vector2(-13, -11), Vector2(26, 22)), Color("df5454") if k < 2 else Color("9cc9e8"))
-				draw_circle(c + Vector2(-7, 13), 4.0, Color("4a3b33"))
-				draw_circle(c + Vector2(7, 13), 4.0, Color("4a3b33"))
-			Things.draw(self, Things.plain("star"), Vector2(-30, -10), 11.0)
-			Things.draw(self, Things.plain("moon"), Vector2(0, -10), 11.0)
-			draw_string(ThemeDB.fallback_font, Vector2(22, 14), "?", HORIZONTAL_ALIGNMENT_CENTER, 16, 20, Color("4a3b33"))
+				ci.draw_rect(Rect2(c + Vector2(-13, -11), Vector2(26, 22)), Color("df5454") if k < 2 else Color("9cc9e8"))
+				ci.draw_circle(c + Vector2(-7, 13), 4.0, Color("4a3b33"))
+				ci.draw_circle(c + Vector2(7, 13), 4.0, Color("4a3b33"))
+			Things.draw(ci, Things.plain("star"), Vector2(-30, -10), 11.0)
+			Things.draw(ci, Things.plain("moon"), Vector2(0, -10), 11.0)
+			ci.draw_string(ThemeDB.fallback_font, Vector2(22, 14), "?", HORIZONTAL_ALIGNMENT_CENTER, 16, 20, Color("4a3b33"))
 		"trying":
 			# Game 7's tiles: small arrows the pup learned, leading to the treat.
 			for k in 2:
 				var c := Vector2(-30 + 24 * k, 10 - 18 * k)
-				draw_line(c, c + Vector2(14, -8), Color("6b5a50"), 4.0)
-				draw_colored_polygon(PackedVector2Array([c + Vector2(19, -11), c + Vector2(8, -10), c + Vector2(14, -1)]), Color("6b5a50"))
-			draw_circle(Vector2(22, -16), 17.0, Color("e8b46a"))
-			draw_circle(Vector2(22, -16), 13.0, Color("efc685"))
+				ci.draw_line(c, c + Vector2(14, -8), Color("6b5a50"), 4.0)
+				ci.draw_colored_polygon(PackedVector2Array([c + Vector2(19, -11), c + Vector2(8, -10), c + Vector2(14, -1)]), Color("6b5a50"))
+			ci.draw_circle(Vector2(22, -16), 17.0, Color("e8b46a"))
+			ci.draw_circle(Vector2(22, -16), 13.0, Color("efc685"))
 			for d in [Vector2(17, -21), Vector2(27, -19), Vector2(21, -10)]:
-				draw_circle(d, 2.5, Color("8a5a3c"))
-			draw_circle(Vector2(-30, 22), 9.0, Color("eeb050"))   # the pup's start
+				ci.draw_circle(d, 2.5, Color("8a5a3c"))
+			ci.draw_circle(Vector2(-30, 22), 9.0, Color("eeb050"))   # the pup's start
 		"questions":
-			# Game 8's fork: a question stone (fins?) sends a fish one way and a crab the other.
-			draw_line(Vector2(0, -10), Vector2(-24, 14), Color("9ccfd8"), 6.0)
-			draw_line(Vector2(0, -10), Vector2(24, 14), Color("9ccfd8"), 6.0)
-			draw_circle(Vector2(0, -18), 13.0, Color("fffaf2"))
-			draw_arc(Vector2(0, -18), 13.0, 0, TAU, 24, Color("c9b8a4"), 2.0)
-			draw_colored_polygon(PackedVector2Array([Vector2(-6, -12), Vector2(0, -26), Vector2(6, -12)]), Color("6f8fc4"))
-			Things.draw(self, {"kind": "fish", "colour": Color("f2a649"), "size": 1.0}, Vector2(-26, 20), 12.0)
-			Things.draw(self, {"kind": "crab", "colour": Color("df5454"), "size": 1.0}, Vector2(26, 20), 12.0)
+			# Game 8's rock pool: teal water in a ring of round rocks, a fish and a crab in it, a starfish on a rock.
+			Items._ellipse(ci, Vector2(0, 4), 36.0, 28.0, Color("8fcfd8"))
+			Items._ellipse(ci, Vector2(-8, -6), 16.0, 7.0, Color("b5e0e6"))   # a shine on the water
+			for k in 12:
+				var a := k * TAU / 12.0 + 0.2
+				var rr := 8.0 + 2.0 * float(k % 3 == 0)
+				var c := Vector2(4, 4) + Vector2(cos(a) * 37.0, sin(a) * 29.0)
+				ci.draw_circle(c, rr, Color("cdc3b6") if k % 2 == 0 else Color("ddd5ca"))
+			Things.draw(ci, Things.plain("fish"), Vector2(-12, 6), 12.0)
+			Things.draw(ci, Things.plain("crab"), Vector2(14, 14), 11.0)
+			Things.draw(ci, Things.plain("starfish"), Vector2(30, -22), 9.0)
 		"helpers":
-			# Game 9's tiny network: three lamps wired to a helper that lights up.
-			for k in 3:
-				var c := Vector2(-26 + 26 * k, -20)
-				draw_line(c, Vector2(0, 18), Color("6fa866") if k != 2 else Color("e27d8c"), 6.0 if k == 0 else 3.5)
-			for k in 3:
-				var c := Vector2(-26 + 26 * k, -20)
-				draw_circle(c, 9.0, Color("f7d46b") if k < 2 else Color("fffaf2"))
-				draw_arc(c, 9.0, 0, TAU, 20, Color("c9b8a4"), 2.0)
-			draw_circle(Vector2(0, 18), 15.0, Color("f7d46b"))
-			draw_circle(Vector2(-5, 15), 2.5, Color("4a3b33"))
-			draw_circle(Vector2(5, 15), 2.5, Color("4a3b33"))
-			draw_arc(Vector2(0, 19), 5.0, 0.3, PI - 0.3, 8, Color("4a3b33"), 2.0)
+			# Game 9's road: a grey road with a yellow kerb and a dashed middle, a bus on it and a plane above.
+			var band := PackedVector2Array()
+			for y in [-2.0, 6.0, 14.0, 22.0, 28.0]:
+				band.append(Vector2(-sqrt(46.0 * 46.0 - y * y), y))
+			for y in [28.0, 22.0, 14.0, 6.0, -2.0]:
+				band.append(Vector2(sqrt(46.0 * 46.0 - y * y), y))
+			ci.draw_colored_polygon(band, Color("a9a29c"))
+			ci.draw_line(Vector2(-45, -2), Vector2(45, -2), Color("f5c242"), 4.0)
+			ci.draw_line(Vector2(-37, 28), Vector2(37, 28), Color("f5c242"), 4.0)
+			for k in 5:
+				ci.draw_line(Vector2(-38 + 17 * k, 13), Vector2(-30 + 17 * k, 13), Color("fffaf2"), 3.0)
+			Things.draw(ci, Things.plain("bus"), Vector2(-8, 4), 17.0)
+			Things.draw(ci, Things.plain("plane"), Vector2(22, -28), 11.0)
 		"mistakes":
 			# Game 10: a cat wearing a bunny tag, and the pink "!" of a mistake spotted.
-			Things.draw(self, {"kind": "cat", "colour": Color("b9b1c9"), "size": 1.0}, Vector2(-12, 6), 22.0)
-			draw_circle(Vector2(22, -14), 13.0, Color("fbf3e4"))
-			draw_arc(Vector2(22, -14), 13.0, 0, TAU, 24, Color("b8946a"), 2.0)
-			Things.draw(self, {"kind": "bunny", "colour": Color("dcc8b0"), "size": 1.0}, Vector2(22, -13), 9.0)
-			draw_circle(Vector2(26, 18), 10.0, Color("e27d8c"))
-			draw_line(Vector2(26, 12), Vector2(26, 19), Color.WHITE, 3.0)
-			draw_circle(Vector2(26, 23), 1.6, Color.WHITE)
+			Things.draw(ci, {"kind": "cat", "colour": Color("b9b1c9"), "size": 1.0}, Vector2(-12, 6), 22.0)
+			ci.draw_circle(Vector2(22, -14), 13.0, Color("fbf3e4"))
+			ci.draw_arc(Vector2(22, -14), 13.0, 0, TAU, 24, Color("b8946a"), 2.0)
+			Things.draw(ci, {"kind": "bunny", "colour": Color("dcc8b0"), "size": 1.0}, Vector2(22, -13), 9.0)
+			ci.draw_circle(Vector2(26, 18), 10.0, Color("e27d8c"))
+			ci.draw_line(Vector2(26, 12), Vector2(26, 19), Color.WHITE, 3.0)
+			ci.draw_circle(Vector2(26, 23), 1.6, Color.WHITE)
 		"free":
-			# Game 15's sandbox: two ducks in the robot's loop, one dancing (its badge), and a dance stone.
-			_draw_loop_icon(Vector2(-8, 4), 30.0, Color("6f8fc4"))
-			Things.draw(self, {"kind": "duck", "colour": Color("f7d46b"), "size": 1.0}, Vector2(-22, 8), 12.0)
-			Things.draw(self, {"kind": "duck", "colour": Color("f7d46b"), "size": 1.0}, Vector2(6, 0), 12.0)
-			draw_circle(Vector2(36, -22), 13.0, Color("e27d8c"))
-			draw_circle(Vector2(33, -17), 3.5, Color.WHITE)
-			draw_line(Vector2(36, -17), Vector2(36, -29), Color.WHITE, 2.5)
-			draw_line(Vector2(36, -29), Vector2(41, -26), Color.WHITE, 2.5)
+			# Game 15's toy room: stacked blocks, a ball, and a teddy peeking out of a wooden toy box.
+			ci.draw_rect(Rect2(-36, 14, 16, 16), Color("8fbfe0"))
+			ci.draw_rect(Rect2(-20, 14, 16, 16), Color("f2b7c6"))
+			ci.draw_rect(Rect2(-28, -2, 16, 16), Color("f7d46b"))
+			for b in [Rect2(-36, 14, 16, 16), Rect2(-20, 14, 16, 16), Rect2(-28, -2, 16, 16)]:
+				ci.draw_rect(b, Color("c9b8a4"), false, 2.0)
+			Things.draw(ci, Things.plain("teddy"), Vector2(18, -6), 15.0)
+			ci.draw_rect(Rect2(0, 4, 36, 26), Color("c98f58"))
+			ci.draw_rect(Rect2(0, 4, 36, 6), Color("e0aa72"))   # the box's lip
+			ci.draw_line(Vector2(2, 20), Vector2(34, 20), Color("a9795a"), 2.0)   # wooden planks
+			ci.draw_line(Vector2(18, 10), Vector2(18, 30), Color("a9795a"), 2.0)
+			ci.draw_circle(Vector2(-2, 30), 6.5, Color("e27d8c"))
+			ci.draw_arc(Vector2(-2, 30), 6.5, -1.2, 0.6, 8, Color("fffaf2"), 2.0)
 		"suggest":
 			# A picnic mat from game 14 with a rice ball on it, a heart, and the robot's suggestion beside it.
-			draw_circle(Vector2(-10, 4), 28.0, Color("fffaf2"))
-			draw_arc(Vector2(-10, 4), 28.0, 0, TAU, 32, Color("e27d8c"), 4.0)
-			Things.draw(self, {"kind": "riceball", "colour": Color("e6dccb"), "size": 1.0}, Vector2(-10, 6), 16.0)
-			Things.draw(self, {"kind": "noodles", "colour": Color("8fbfe0"), "size": 1.0}, Vector2(34, -14), 13.0)
-			draw_circle(Vector2(-16, -26), 5.0, Color("e27d8c"))
-			draw_circle(Vector2(-8, -26), 5.0, Color("e27d8c"))
-			draw_colored_polygon(PackedVector2Array([Vector2(-21, -24), Vector2(-3, -24), Vector2(-12, -15)]), Color("e27d8c"))
+			ci.draw_circle(Vector2(-10, 4), 28.0, Color("fffaf2"))
+			ci.draw_arc(Vector2(-10, 4), 28.0, 0, TAU, 32, Color("e27d8c"), 4.0)
+			Things.draw(ci, {"kind": "riceball", "colour": Color("e6dccb"), "size": 1.0}, Vector2(-10, 6), 16.0)
+			Things.draw(ci, {"kind": "noodles", "colour": Color("8fbfe0"), "size": 1.0}, Vector2(34, -14), 13.0)
+			ci.draw_circle(Vector2(-16, -26), 5.0, Color("e27d8c"))
+			ci.draw_circle(Vector2(-8, -26), 5.0, Color("e27d8c"))
+			ci.draw_colored_polygon(PackedVector2Array([Vector2(-21, -24), Vector2(-3, -24), Vector2(-12, -15)]), Color("e27d8c"))
 		"make":
 			# Two critters from game 13 and the new mix they hatch between them, in its egg.
-			Things.draw(self, {"kind": "blob", "colour": Color("f2b7c6"), "size": 1.0}, Vector2(-30, 10), 16.0)
-			Things.draw(self, {"kind": "spiky", "colour": Color("8fbfe0"), "size": 1.0}, Vector2(30, 10), 16.0)
-			Items._ellipse(self, Vector2(0, -2), 17.0, 21.0, Color("fbf6ea"))
-			Things.draw(self, {"kind": "spiky", "colour": Color("f2b7c6"), "size": 1.0}, Vector2(0, 0), 15.0)
+			Things.draw(ci, {"kind": "blob", "colour": Color("f2b7c6"), "size": 1.0}, Vector2(-30, 10), 16.0)
+			Things.draw(ci, {"kind": "spiky", "colour": Color("8fbfe0"), "size": 1.0}, Vector2(30, 10), 16.0)
+			Items._ellipse(ci, Vector2(0, -2), 17.0, 21.0, Color("fbf6ea"))
+			Things.draw(ci, {"kind": "spiky", "colour": Color("f2b7c6"), "size": 1.0}, Vector2(0, 0), 15.0)
 		"draw":
 			# A paper pad from game 12 with a crayon house drawn on it, and a crayon beside it.
-			draw_rect(Rect2(-30, -30, 52, 56), Color("fffaf2"))
-			draw_rect(Rect2(-30, -30, 52, 56), Color("c9b8a4"), false, 2.0)
-			draw_polyline(PackedVector2Array([Vector2(-18, 0), Vector2(-18, 18), Vector2(10, 18), Vector2(10, 0), Vector2(-18, 0),
+			ci.draw_rect(Rect2(-30, -30, 52, 56), Color("fffaf2"))
+			ci.draw_rect(Rect2(-30, -30, 52, 56), Color("c9b8a4"), false, 2.0)
+			ci.draw_polyline(PackedVector2Array([Vector2(-18, 0), Vector2(-18, 18), Vector2(10, 18), Vector2(10, 0), Vector2(-18, 0),
 				Vector2(-4, -16), Vector2(10, 0)]), Color("4a3b33"), 3.5)
-			draw_line(Vector2(32, 22), Vector2(40, -20), Color("df5454"), 8.0)
+			ci.draw_line(Vector2(32, 22), Vector2(40, -20), Color("df5454"), 8.0)
 		"groups":
 			# Game 11: a hand-drawn loop round two daisies; a leaf left outside it.
-			_draw_loop_icon(Vector2(-10, 0), 30.0, Color("e27d8c"))
-			Things.draw(self, {"kind": "daisy", "colour": Color("f2b7c6"), "size": 1.0}, Vector2(-22, 4), 15.0)
-			Things.draw(self, {"kind": "daisy", "colour": Color("f2b7c6"), "size": 1.0}, Vector2(2, -6), 15.0)
-			Things.draw(self, {"kind": "longleaf", "colour": Color("6fa866"), "size": 1.0}, Vector2(36, 18), 12.0)
+			_draw_loop_icon(ci, Vector2(-10, 0), 30.0, Color("e27d8c"))
+			Things.draw(ci, {"kind": "daisy", "colour": Color("f2b7c6"), "size": 1.0}, Vector2(-22, 4), 15.0)
+			Things.draw(ci, {"kind": "daisy", "colour": Color("f2b7c6"), "size": 1.0}, Vector2(2, -6), 15.0)
+			Things.draw(ci, {"kind": "longleaf", "colour": Color("6fa866"), "size": 1.0}, Vector2(36, 18), 12.0)
 		"rules":
 			# World 1's two cooks: a recipe card (three steps) beside the sandwich the robot learned to make.
-			draw_rect(Rect2(-40, -26, 30, 44), Color("fffaf2"))
-			draw_rect(Rect2(-40, -26, 30, 44), Color("c9b8a4"), false, 2.0)
+			ci.draw_rect(Rect2(-40, -26, 30, 44), Color("fffaf2"))
+			ci.draw_rect(Rect2(-40, -26, 30, 44), Color("c9b8a4"), false, 2.0)
 			for j in 3:
-				draw_circle(Vector2(-25, -14 + j * 13), 4.5, [Color("d9a866"), Color("8cc084"), Color("df5454")][j])
-			Items._ellipse(self, Vector2(20, 16), 24.0, 7.0, Color("d9a866"))
-			Items._ellipse(self, Vector2(20, 9), 25.0, 5.0, Color("df5454"))
-			Items._ellipse(self, Vector2(20, 3), 27.0, 5.0, Color("8cc084"))
-			Items._ellipse(self, Vector2(20, -5), 24.0, 9.0, Color("e8bf7d"))
+				ci.draw_circle(Vector2(-25, -14 + j * 13), 4.5, [Color("d9a866"), Color("8cc084"), Color("df5454")][j])
+			Items._ellipse(ci, Vector2(20, 16), 24.0, 7.0, Color("d9a866"))
+			Items._ellipse(ci, Vector2(20, 9), 25.0, 5.0, Color("df5454"))
+			Items._ellipse(ci, Vector2(20, 3), 27.0, 5.0, Color("8cc084"))
+			Items._ellipse(ci, Vector2(20, -5), 24.0, 9.0, Color("e8bf7d"))
 		"clues":
 			# Two clue switches from world 3's busy board: colour off (faded), stem on (green ring).
 			for k in 2:
 				var c := Vector2(-24 + 48 * k, 0)
-				draw_circle(c, 22.0, Color("fbf0dc"))
-				draw_arc(c, 20.0, 0, TAU, 28, Color("6fa866") if k == 1 else Color("cbb89f"), 4.0)
-			draw_circle(Vector2(-30, 2), 5.0, Color("df5454"))
-			draw_circle(Vector2(-18, 2), 5.0, Color("9cc9e8"))
-			draw_circle(Vector2(-24, -7), 5.0, Color("f7d46b"))
-			draw_line(Vector2(22, 10), Vector2(27, -10), Color("7a5236"), 5.0)
+				ci.draw_circle(c, 22.0, Color("fbf0dc"))
+				ci.draw_arc(c, 20.0, 0, TAU, 28, Color("6fa866") if k == 1 else Color("cbb89f"), 4.0)
+			ci.draw_circle(Vector2(-30, 2), 5.0, Color("df5454"))
+			ci.draw_circle(Vector2(-18, 2), 5.0, Color("9cc9e8"))
+			ci.draw_circle(Vector2(-24, -7), 5.0, Color("f7d46b"))
+			ci.draw_line(Vector2(22, 10), Vector2(27, -10), Color("7a5236"), 5.0)
 		"testing":
 			# World 5, dress for the weather: a snowy window over a little doll in a wool hat.
-			draw_rect(Rect2(-42, -40, 34, 34), Color("cfe3f2"))
-			draw_rect(Rect2(-42, -40, 34, 34), Color("a9795a"), false, 3.0)
-			Clothes.draw_weather(self, "snow", Vector2(-25, -23), 14.0)
-			Clothes.draw_doll(self, Vector2(14, 8), 30.0, {"head": Clothes.plain("woolhat")})
+			ci.draw_rect(Rect2(-42, -40, 34, 34), Color("cfe3f2"))
+			ci.draw_rect(Rect2(-42, -40, 34, 34), Color("a9795a"), false, 3.0)
+			Clothes.draw_weather(ci, "snow", Vector2(-25, -23), 14.0)
+			Clothes.draw_doll(ci, Vector2(14, 8), 30.0, {"head": Clothes.plain("woolhat")})
 		"training":
-			Items.draw(self, {"kind": "apple_red", "colour": Color("df5454"), "size": 1.0}, Vector2(-24, 6), 30.0)
-			Items.draw(self, {"kind": "pear", "colour": Color("bccb62"), "size": 1.0}, Vector2(28, 6), 30.0)
+			Items.draw(ci, {"kind": "apple_red", "colour": Color("df5454"), "size": 1.0}, Vector2(-24, 6), 30.0)
+			Items.draw(ci, {"kind": "pear", "colour": Color("bccb62"), "size": 1.0}, Vector2(28, 6), 30.0)
 		"missing":
 			# World 4, the robot gardener: a drooping plant in its pot and a watering can with a drop.
-			draw_colored_polygon(PackedVector2Array([Vector2(-36, 14), Vector2(-12, 14), Vector2(-16, 34), Vector2(-32, 34)]),
+			ci.draw_colored_polygon(PackedVector2Array([Vector2(-36, 14), Vector2(-12, 14), Vector2(-16, 34), Vector2(-32, 34)]),
 				Color("c98f58"))
-			draw_polyline(PackedVector2Array([Vector2(-24, 14), Vector2(-24, -6), Vector2(-18, -16), Vector2(-8, -14)]), Color("7fae76"), 4.0)
-			Items._ellipse(self, Vector2(-6, -8), 9.0, 5.0, Color("8cc084"), 1.1)
-			Items._ellipse(self, Vector2(-34, -2), 8.0, 4.5, Color("8cc084"), 0.6)
-			draw_rect(Rect2(8, -4, 30, 26), Color("8fa8e0"))
-			draw_line(Vector2(8, 4), Vector2(-4, -12), Color("8fa8e0"), 5.0)
-			draw_arc(Vector2(23, -4), 11.0, PI, TAU, 12, Color("6f8fc4"), 4.0)
-			Items._ellipse(self, Vector2(-8, -1), 3.0, 4.5, Color("9cc9e8"))
+			ci.draw_polyline(PackedVector2Array([Vector2(-24, 14), Vector2(-24, -6), Vector2(-18, -16), Vector2(-8, -14)]), Color("7fae76"), 4.0)
+			Items._ellipse(ci, Vector2(-6, -8), 9.0, 5.0, Color("8cc084"), 1.1)
+			Items._ellipse(ci, Vector2(-34, -2), 8.0, 4.5, Color("8cc084"), 0.6)
+			ci.draw_rect(Rect2(8, -4, 30, 26), Color("8fa8e0"))
+			ci.draw_line(Vector2(8, 4), Vector2(-4, -12), Color("8fa8e0"), 5.0)
+			ci.draw_arc(Vector2(23, -4), 11.0, PI, TAU, 12, Color("6f8fc4"), 4.0)
+			Items._ellipse(ci, Vector2(-8, -1), 3.0, 4.5, Color("9cc9e8"))
 
 ## A loop drawn by hand (games 11 and 15): a slightly uneven ring.
-func _draw_loop_icon(at: Vector2, r: float, col: Color) -> void:
+func _draw_loop_icon(ci: CanvasItem, at: Vector2, r: float, col: Color) -> void:
 	var pts := PackedVector2Array()
 	for i in 33:
 		var a := i * TAU / 32.0
 		pts.append(at + Vector2.from_angle(a) * r * (1.0 + 0.06 * sin(a * 3.0 + 1.0)))
-	draw_polyline(pts, col, 3.5, true)
+	ci.draw_polyline(pts, col, 3.5, true)
 
 
 ## A puffy cloud at `dist` from the centre and angle `a`, upright for the kids at the nearest edge.
-func _draw_cloud(dist: float, a: float, size: float) -> void:
+func _draw_cloud(ci: CanvasItem, dist: float, a: float, size: float) -> void:
 	var p := CENTRE + Vector2.from_angle(a) * dist
-	draw_set_transform(p, a - PI / 2.0, Vector2.ONE * size * 1.2)
+	Stamp.draw(ci, "menu cloud", Vector2(62, 46), _paint_cloud, p, a - PI / 2.0, Color.WHITE, Vector2.ONE * size * 1.2)
+
+
+## One cloud, centred on (0, 0) (drawn once, as a stamp, then moved round the table).
+func _paint_cloud(ci: CanvasItem) -> void:
 	var col := Color(1.0, 0.99, 0.96, 0.9)
-	Items._ellipse(self, Vector2(0, 16), 52, 9, Color(0.55, 0.65, 0.72, 0.12))   # a faint shadow under it
+	Items._ellipse(ci, Vector2(0, 16), 52, 9, Color(0.55, 0.65, 0.72, 0.12))   # a faint shadow under it
 	for b in [Vector3(-34, 4, 20), Vector3(-12, -8, 26), Vector3(16, -12, 30), Vector3(40, 2, 20), Vector3(4, 6, 24)]:
-		draw_circle(Vector2(b.x, b.y), b.z, col)
-	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+		ci.draw_circle(Vector2(b.x, b.y), b.z, col)
 
 
 ## A little bird gliding round the table, its wings beating slowly.
-func _draw_bird(dist: float, a: float, phase: float) -> void:
+func _draw_bird(ci: CanvasItem, dist: float, a: float, phase: float) -> void:
 	var p := CENTRE + Vector2.from_angle(a) * (dist + 6.0 * sin(_time * 0.6 + phase))
-	draw_set_transform(p, a - PI / 2.0, Vector2.ONE)   # upright for the kids at the nearest edge
+	ci.draw_set_transform(p, a - PI / 2.0, Vector2.ONE)   # upright for the kids at the nearest edge
 	var flap := 4.0 * sin(_time * 3.0 + phase * 2.0)   # the wing tips rise and fall a little
 	var col := Color("7d6e64")
 	# A doodled bird: two curved wings meeting in the middle, like a soft "m".
@@ -508,6 +601,6 @@ func _draw_bird(dist: float, a: float, phase: float) -> void:
 		var y := -sin(t * PI) * (10.0 + flap) + t * 4.0
 		left.append(Vector2(-24.0 + t * 24.0, y + (1.0 - t) * flap))
 		right.append(Vector2(24.0 - t * 24.0, y + (1.0 - t) * flap))
-	draw_polyline(left, col, 4.0)
-	draw_polyline(right, col, 4.0)
-	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+	ci.draw_polyline(left, col, 4.0)
+	ci.draw_polyline(right, col, 4.0)
+	ci.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)

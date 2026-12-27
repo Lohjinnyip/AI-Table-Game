@@ -33,6 +33,13 @@ const REACTION_COLOURS := {"dance": Color("e27d8c"), "nap": Color("8fa8e0"), "sp
 const LOOP_COLOURS := [Color("e27d8c"), Color("6f8fc4"), Color("eeb050"), Color("8cc084")]
 ## The playroom floor: one of these each run.
 const FLOORS := [Color("f1e9dc"), Color("e7eee6"), Color("ece6f2")]
+const THEME := Color("eeb07a")     # world 15's peach (the start menu's bubble)
+const RUG_R := 462.0               # the big round rug the things lie on; pale floorboards show between it and the rim
+const BOARDS := Color("ead8bf")
+## Toys put away by the wall, on the floorboards outside the rug (still, always in the same places):
+## [angle in degrees, what, colour]. They sit beyond FIELD_OUT, where things never lie.
+const TOYS := [[-62.0, "blocks", Color("9cc9e8")], [28.0, "ball", Color("e27d8c")], [118.0, "box", Color("8cc084")],
+	[208.0, "blocks", Color("f7d46b")], [252.0, "ball", Color("b39ddb")], [-12.0, "box", Color("f2a649")]]
 
 const TEXT := {
 	"en": {"learned": "We showed the robot a few things, and it guessed the rest by itself!"},
@@ -49,34 +56,51 @@ class ThingCard extends Card:
 	var guess_in := -1.0
 	var phase := 0.0
 
+	func _look() -> Variant:
+		return super() + [reaction, taught]
+
 	func _draw() -> void:
 		super()
 		if reaction == "":
 			return
-		var p := Vector2(SIZE / 2.0 - 10.0, -SIZE / 2.0 + 10.0)
+		# its reaction badge: one picture (Stamp), drawn every frame on the table even when the card doesn't redraw
+		Stamp.draw(self, "free badge %s %s" % [reaction, taught], Vector2(20, 20), _paint_badge,
+			Vector2(SIZE / 2.0 - 10.0, -SIZE / 2.0 + 10.0))
+
+	func _paint_badge(ci: CanvasItem) -> void:
 		var col: Color = REACTION_COLOURS[reaction]
-		draw_circle(p, 19.0, Color.WHITE)
-		draw_circle(p, 16.0, col if taught else col.lerp(Color.WHITE, 0.45))
+		ci.draw_circle(Vector2.ZERO, 19.0, Color.WHITE)
+		ci.draw_circle(Vector2.ZERO, 16.0, col if taught else col.lerp(Color.WHITE, 0.45))
 		if not taught:   # the robot's guess: a dotted ring
 			for k in 10:
-				draw_arc(p, 18.0, k * TAU / 10.0, k * TAU / 10.0 + TAU / 20.0, 3, col.darkened(0.2), 2.0)
-		Icons.draw(self, reaction, p, 10.0, Color.WHITE)
+				ci.draw_arc(Vector2.ZERO, 18.0, k * TAU / 10.0, k * TAU / 10.0 + TAU / 20.0, 3, col.darkened(0.2), 2.0)
+		Icons.draw(ci, reaction, Vector2.ZERO, 10.0, Color.WHITE)
 
 
 ## A reaction stone being carried to a thing.
 class StoneCard extends Card:
 	var reaction := ""
 
+	func _look() -> Variant:
+		return [lift, reaction]
+
 	func _draw() -> void:
-		var col: Color = REACTION_COLOURS[reaction]
 		draw_circle(Vector2(0, 4 + 10 * lift), STONE_SIZE, Color(0, 0, 0, 0.1 + 0.08 * lift))
-		draw_circle(Vector2.ZERO, STONE_SIZE, col)
-		draw_circle(Vector2(-8, -9), 6.0, Color(1, 1, 1, 0.3))
-		Icons.draw(self, reaction, Vector2.ZERO, 14.0, Color.WHITE)
+		Stamp.draw(self, "free stone %s" % reaction, Vector2.ONE * STONE_SIZE, Icons.stone.bind(reaction, false),
+			Vector2.ZERO)   # one picture (Stamp)
 
 
 ## The little pictures for the reactions.
 class Icons:
+	## A reaction stone centred on (0, 0): its shadow (if `shadow`), the stone, a shine and its picture.
+	static func stone(ci: CanvasItem, what: String, shadow: bool) -> void:
+		if shadow:
+			ci.draw_circle(Vector2(0, 4), STONE_SIZE, Color(0, 0, 0, 0.08))
+		ci.draw_circle(Vector2.ZERO, STONE_SIZE, REACTION_COLOURS[what])
+		ci.draw_circle(Vector2(-8, -9), 6.0, Color(1, 1, 1, 0.3))
+		draw(ci, what, Vector2.ZERO, 14.0, Color.WHITE)
+
+
 	## The little picture for each reaction: a music note, a "z", a turning arrow, a resting dot.
 	static func draw(ci: CanvasItem, what: String, at: Vector2, r: float, col: Color) -> void:
 		var w := maxf(2.0, r * 0.22)
@@ -118,6 +142,11 @@ func level_count() -> int:
 	return 1
 
 
+## A sandbox: no levels to climb, so no top stage.
+func has_top() -> bool:
+	return false
+
+
 func _start_level(_n: int) -> void:
 	stage = "play"
 	for ch in get_children():
@@ -133,15 +162,27 @@ func _start_level(_n: int) -> void:
 	var all: Array = Things.SETS.keys()
 	all.shuffle()
 	sets = all.slice(0, SETS_PER_RUN)
-	var kinds := []
+	var picked := []
 	for s in sets:
 		var ks: Array = Things.SETS[s].duplicate()
 		ks.shuffle()
-		for k in ks.slice(0, KINDS_PER_SET):
+		picked.append_array(ks.slice(0, KINDS_PER_SET))
+	picked.shuffle()
+	# 1 player: everything round the whole floor. 2 to 4: each kid gets their own kinds (both copies of each, so a
+	# loop can happen right in front of them), scattered in their own slice (docs/PLAYERS-PLAN.md).
+	var kinds := []
+	var spots := []
+	var share := Players.share(picked.size())
+	var at := 0
+	for seat in Players.count:
+		var mine := []
+		for k in picked.slice(at, at + share[seat]):
 			for c in COPIES:
-				kinds.append(k)
-	kinds.shuffle()
-	var spots := scatter(kinds.size())
+				mine.append(k)
+		at += share[seat]
+		mine.shuffle()
+		kinds.append_array(mine)
+		spots.append_array(scatter(mine.size(), seat if Players.count > 1 else -1, mine if Players.count > 1 else []))
 	for i in kinds.size():
 		var c := ThingCard.new()
 		c.item = Things.make(kinds[i])   # made once: a little tint of its own, never re-rolled
@@ -157,18 +198,38 @@ func _start_level(_n: int) -> void:
 	regroup_in = 0.0
 
 
-## `n` places round the playroom floor, apart from each other.
-func scatter(n: int) -> Array:
+## `n` places round the playroom floor, apart from each other: anywhere, or (seat >= 0) inside that kid's slice,
+## clear of its edges. Given the kinds that will lie there (in order), twins start apart if there is room, so the
+## robot's loop appears when a kid puts them together, not before.
+func scatter(n: int, seat := -1, kinds := []) -> Array:
 	var out := []
 	var guard := 0
 	while out.size() < n and guard < 8000:
 		guard += 1
-		var q := CENTRE + Vector2.from_angle(randf() * TAU) * sqrt(randf_range(FIELD_IN * FIELD_IN, FIELD_OUT * FIELD_OUT))
+		var a := randf() * TAU
+		if seat >= 0:
+			a = Players.seats[seat] + randf_range(-PI, PI) / Players.count
+		var q := CENTRE + Vector2.from_angle(a) * sqrt(randf_range(FIELD_IN * FIELD_IN, FIELD_OUT * FIELD_OUT))
+		if seat >= 0 and not in_slice(q, seat, THING_GAP * 0.5):
+			continue
+		if not kinds.is_empty() and guard < 6000 and range(out.size()).any(
+				func(j): return kinds[j] == kinds[out.size()] and out[j].distance_to(q) < LINK + 10.0):
+			continue
 		if out.all(func(o): return o.distance_to(q) >= THING_GAP):
 			out.append(q)
-	while out.size() < n:
-		out.append(CENTRE + Vector2.from_angle(out.size() * 2.4) * (FIELD_IN + FIELD_OUT) / 2.0)
+	while out.size() < n:   # (never needed in practice) a row across the middle of the field
+		var at := Players.seats[seat] if seat >= 0 else 0.0
+		var spread := 0.9 * TAU / maxi(Players.count, 1) if seat >= 0 else TAU
+		out.append(CENTRE + Vector2.from_angle(at + (out.size() + 0.5 - n / 2.0) * spread / n) * (FIELD_IN + FIELD_OUT) / 2.0)
 	return out
+
+
+## Is p inside kid `seat`'s slice, at least `pad` from its edges? (Always, with 1 player.)
+static func in_slice(p: Vector2, seat: int, pad: float) -> bool:
+	if Players.count == 1:
+		return true
+	var off := absf(angle_difference(Players.seats[seat], (p - CENTRE).angle()))
+	return off < PI / Players.count and p.distance_to(CENTRE) * sin(PI / Players.count - off) >= pad
 
 
 func stone_pos(i: int) -> Vector2:
@@ -281,6 +342,7 @@ func _drop(c: Card, _b: int) -> void:
 func teach(t: ThingCard, what: String) -> void:
 	t.reaction = what
 	t.taught = true
+	goal_reached()
 	t.next_reaction = ""
 	t.guess_in = -1.0
 	t.squish(1.2)
@@ -369,6 +431,38 @@ func _play_progress() -> bool:
 	return played
 
 
+## The sandbox has one level, so the tutorial hand helps until the kids have taught a reaction once: it carries the
+## nearest stone onto the nearest thing.
+func _tutorial_on() -> bool:
+	return super() and stage == "play" and not things.any(func(c): return c.taught)
+
+
+func _tutorial_move() -> Dictionary:
+	if not stones.is_empty():
+		return {}
+	var best := {}
+	var best_d := INF
+	for i in STONE_ANGLES.size():
+		for c in things:
+			if c.lifted or c.tweened:
+				continue
+			var d := stone_pos(i).distance_to(c.position)
+			if d < best_d:
+				best_d = d
+				best = {"from": stone_pos(i), "to": c.position, "carry": _tut_stone.bind(i)}
+	return best
+
+
+## A faded stone for the tutorial hand to carry (the same as the one a finger takes from stone `i`).
+func _tut_stone(i: int) -> Card:
+	var s := StoneCard.new()
+	s.reaction = stone_reaction(i)
+	s.item = {"kind": ""}
+	s.state = "stone"
+	s.snap_rotation(facing(stone_pos(i)))
+	return s
+
+
 func _play_step(delta: float) -> void:
 	for i in stone_wobble.size():
 		stone_wobble[i] = maxf(0.0, stone_wobble[i] - delta)
@@ -413,37 +507,107 @@ func _play_step(delta: float) -> void:
 
 # ---------------------------------------------------------------- drawing
 
-func _draw() -> void:
+## The still scenery, drawn once per look (BeltLevel.scenery): the table, the floorboards and toys, the rug and the
+## robot's cushion.
+func _paint_scenery() -> void:
 	draw_table(floor_col)
 	_draw_rug()
+
+
+## The scenery also follows the run's floor colour (picked again each time the sandbox starts over).
+func _scenery_key() -> Array:
+	return super() + [floor_col]
+
+
+## What moves, every frame, over the scenery: the robot's loops, the reaction stones (they wobble) and ripples.
+func _draw() -> void:
 	for key in loops_shown:
 		var lp: Dictionary = loops_shown[key]
-		_draw_soft_loop(lp["centre"], lp["radius"], Color(lp["colour"], 0.8 * float(lp["alpha"])), key.hash())
-	for i in STONE_ANGLES.size():
+		if lp["alpha"] > 0.0:
+			_draw_soft_loop(lp["centre"], lp["radius"], Color(lp["colour"], 0.8 * float(lp["alpha"])), key.hash())
+	for i in STONE_ANGLES.size():   # each stone one picture a frame (Stamp), wobbling as a whole
 		var p := stone_pos(i)
 		var what := stone_reaction(i)
 		var w := sin(stone_wobble[i] * 24.0) * 0.2 * minf(stone_wobble[i], 1.0)
-		draw_set_transform(p, facing(p) + w, Vector2.ONE)
-		draw_circle(Vector2(0, 4), STONE_SIZE, Color(0, 0, 0, 0.08))
-		draw_circle(Vector2.ZERO, STONE_SIZE, REACTION_COLOURS[what])
-		draw_circle(Vector2(-8, -9), 6.0, Color(1, 1, 1, 0.3))
-		Icons.draw(self, what, Vector2.ZERO, 14.0, Color.WHITE)
-		draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+		Stamp.draw(cv, "free stone shadow %s" % what, Vector2(STONE_SIZE, STONE_SIZE + 4.0),
+			Icons.stone.bind(what, true), p, facing(p) + w)
 	draw_ripples()
 
 
-## A round rug under the robot, and a soft stripe round the edge of the floor (fixed, never redrawn differently).
+## The playroom (crayon pass, 24 Dec 2026): pale floorboards round the edge with a few toys put away, a big round rug
+## in the run's floor colour with soft stitched bands, and a cool pale cushion under the robot so orange Telly stands
+## out. All still and fixed, so it is part of the baked scenery; the field stays plain enough that things read clearly.
 func _draw_rug() -> void:
-	draw_circle(CENTRE, STONE_R + 48.0, floor_col.darkened(0.04))
-	draw_arc(CENTRE, STONE_R + 48.0, 0, TAU, 96, floor_col.darkened(0.09), 5.0)
-	for k in 48:
-		var a := k * TAU / 48.0
-		draw_arc(CENTRE, FIELD_OUT + 58.0, a, a + TAU / 96.0, 4, floor_col.darkened(0.07), 6.0)
+	# Floorboards between the rug and the rim: plank seams that point at the centre, and the odd short joint.
+	cv.draw_arc(CENTRE, (RUG_R + TABLE_R - 20.0) / 2.0, 0, TAU, 160, BOARDS, TABLE_R - 20.0 - RUG_R + 2.0)
+	for k in 40:
+		var a := k * TAU / 40.0
+		cv.draw_line(CENTRE + Vector2.from_angle(a) * (RUG_R + 2.0), CENTRE + Vector2.from_angle(a) * (TABLE_R - 20.0), BOARDS.darkened(0.07), 2.0)
+		var rj := RUG_R + 18.0 + 22.0 * absf(sin(k * 2.7))
+		cv.draw_arc(CENTRE, rj, a, a + TAU / 40.0, 4, BOARDS.darkened(0.06), 2.0)
+	for t in TOYS:
+		_draw_toy(CENTRE + Vector2.from_angle(deg_to_rad(t[0])) * 493.0, deg_to_rad(t[0]), t[1], t[2])
+	cv.draw_arc(CENTRE, TABLE_R - 24.0, 0, TAU, 160, Color(THEME, 0.55), 4.0)   # world 15's peach, inside the rim
+	# The rug: a soft shadow, a darker border band with peach stitching on both sides, then faint inner bands.
+	cv.draw_circle(CENTRE + Vector2(0, 5), RUG_R, Color(0.35, 0.3, 0.2, 0.06))
+	cv.draw_circle(CENTRE, RUG_R, floor_col)
+	cv.draw_arc(CENTRE, RUG_R - 16.0, 0, TAU, 160, floor_col.darkened(0.06), 26.0)
+	_stitches(RUG_R - 4.0, 72, Color(THEME, 0.5))
+	_stitches(RUG_R - 28.0, 68, Color(THEME, 0.5))
+	cv.draw_arc(CENTRE, 318.0, 0, TAU, 160, floor_col.darkened(0.035), 16.0)
+	# The robot's cushion: cool and pale, with a stitched edge.
+	cv.draw_circle(CENTRE + Vector2(0, 5), STONE_R + 48.0, Color(0.35, 0.3, 0.2, 0.06))
+	cv.draw_circle(CENTRE, STONE_R + 48.0, Color("e2eaee"))
+	cv.draw_arc(CENTRE, STONE_R + 48.0, 0, TAU, 96, Color("c9d6dd"), 5.0)
+	_stitches(STONE_R + 36.0, 40, Color("aebfc9"))
+
+
+## Short dashes round the centre, like stitching on a rug.
+func _stitches(r: float, n: int, col: Color) -> void:
+	for k in n:
+		var a := k * TAU / n
+		cv.draw_arc(CENTRE, r, a, a + TAU / n * 0.5, 4, col, 2.5)
+
+
+## A toy put away by the wall, upright for whoever sits nearest: stacked blocks, a ball or a lidded toy box.
+## Pale (mixed with the boards) so it never looks like a thing to play with.
+func _draw_toy(p: Vector2, a: float, what: String, col: Color) -> void:
+	var c := col.lerp(BOARDS, 0.35)
+	var line := c.darkened(0.18)
+	cv.draw_set_transform(p, a + PI / 2.0, Vector2.ONE * 1.35)
+	match what:
+		"blocks":
+			for b in [[Vector2(-11, 4), 0.0, c], [Vector2(11, 4), 0.1, c.lerp(Color("f7d46b").lerp(BOARDS, 0.35), 0.6)],
+					[Vector2(0, -14), -0.12, c.lerp(Color("e27d8c").lerp(BOARDS, 0.35), 0.6)]]:
+				var at: Vector2 = b[0]
+				var pts := PackedVector2Array()
+				for q in [Vector2(-9, -9), Vector2(9, -9), Vector2(9, 9), Vector2(-9, 9)]:
+					pts.append(at + q.rotated(b[1]))
+				Things._soft_poly(cv, pts, 3.0, b[2])
+				cv.draw_circle(at, 3.0, Color(1, 1, 1, 0.35))
+		"ball":
+			cv.draw_circle(Vector2(0, 3), 14.0, Color(0.35, 0.3, 0.2, 0.08))
+			cv.draw_circle(Vector2.ZERO, 14.0, c)
+			cv.draw_arc(Vector2.ZERO, 14.0, 0.4, 2.7, 12, Color(1, 1, 1, 0.45), 4.0)
+			cv.draw_arc(Vector2.ZERO, 14.0, -2.4, -0.7, 12, line, 3.0)
+		"box":
+			Things._soft_poly(cv, PackedVector2Array([Vector2(-22, -10), Vector2(22, -10), Vector2(20, 13), Vector2(-20, 13)]), 4.0, c)
+			Things._soft_poly(cv, PackedVector2Array([Vector2(-24, -16), Vector2(24, -16), Vector2(24, -8), Vector2(-24, -8)]), 3.0, c.darkened(0.08))
+			cv.draw_line(Vector2(-14, 1), Vector2(14, 1), line, 2.0)   # a plank line on the box
+			cv.draw_circle(Vector2(0, -12), 3.0, Color(1, 1, 1, 0.55))   # the lid's knob
+	cv.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+
+
+var _loop_shapes := {}   # seed_no % 7 -> the loop's wobbly ring at radius 1 round (0, 0), made once
 
 
 func _draw_soft_loop(c: Vector2, r: float, col: Color, seed_no: int) -> void:
-	var pts := PackedVector2Array()
-	for i in 49:
-		var a := i * TAU / 48.0
-		pts.append(c + Vector2.from_angle(a) * r * (1.0 + 0.035 * sin(a * 3.0 + (seed_no % 7) * 1.3)))
-	draw_polyline(pts, col, 7.0, true)
+	var sn := seed_no % 7
+	if not _loop_shapes.has(sn):
+		var unit := PackedVector2Array()
+		for i in 49:
+			var a := i * TAU / 48.0
+			unit.append(Vector2.from_angle(a) * (1.0 + 0.035 * sin(a * 3.0 + sn * 1.3)))
+		_loop_shapes[sn] = unit
+	# moved and sized in one go (the line's width stays 7)
+	cv.draw_polyline(Transform2D(0.0, Vector2(r, r), 0.0, c) * (_loop_shapes[sn] as PackedVector2Array), col, 7.0, true)

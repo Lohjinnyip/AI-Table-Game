@@ -141,7 +141,29 @@ and they put things on it (drinks, bags, hands).
 5. Ask PETRONAS or the supplier for the spec sheet.
 
 **Decided (23 Dec 2026):**
-- It is a **special-order round Android table** with about **3 GB RAM**, so it is a modest device. Keep memory and textures small.
+- It is a **special-order round Android table**. **Read from the device (24 Dec 2026):** Rockchip RK3566 (model YF_028E),
+  4 cores at 2.0 GHz, Mali-G52 GPU, **8 GB RAM** (not 3 GB as first thought), Android 11, a **1280 × 1280** screen at 57 Hz,
+  ILITEK touch with **20 touches**. The GPU is modest: the game first ran at only ~8 fps there (see docs/DEVELOPMENT.md).
+- **Drawing rule (24 Dec 2026, from measuring on the table):** don't rebuild still scenery in `_draw` every frame.
+  Hundreds of draw calls or thousands of shapes per frame are too slow there. Draw still parts once with `Baked`
+  (`scripts/baked.gd`); a part that only moves or turns as one piece can be baked too, and the node moved or turned.
+  A small moving picture (a card face, a cart, a robot's body, an item) is a **stamp** (`scripts/stamp.gd`): drawn once
+  into a texture, then shown with one draw call wherever it goes (`Stamp.draw`, `BeltLevel.stamp()`, `Items.stamp`).
+  A card redraws only when its `_look()` changes. Redraw live only what really changes each frame.
+  **No stutter during play (the user, 25 Dec 2026: a hitch is fine while loading or changing stage, never in play):**
+  don't put anything that changes during play into `_scenery_key()` (redrawing the whole scenery is a slow frame);
+  and keep stamp keys to what really changes the picture. A new stamp costs a frame's spare time, so split a picture
+  whose part changes often (a card is a shared blank with its lift-step shadow plus a face that ignores lift).
+  What changes during play is drawn live and cheaply instead (stamps; one `draw_multiline` per colour, cached until
+  it changes). Pictures needed now and then in play (each lift step) are made when the level opens and kept
+  (`Stamp.keep`; see `Card._make_blanks`). A picture each new thing will need later (a card's lifted face: every card
+  has its own random colour) is made early on a quiet frame with `Stamp.warm` (see `Card._draw`). Costly game
+  logic asked again and again (the robot's guesses) is cached until what it depends on changes. How to check (log
+  scenery redraws; count slow frames on the table while a probe plays along): docs/DEVELOPMENT.md, "no stutter
+  during play".
+  The GPU is the other limit: every pixel drawn costs, even a see-through one. Show a big see-through picture only where
+  it has something (`Baked.ring`, `Stamp.draw_parts`). Keep per-pixel shader maths light. Each world now runs at
+  56–57 fps on the table (see docs/DEVELOPMENT.md, "speed on the real table, part 2").
 - It will be used in a **permanent museum**: running all day, every day, with staff nearby. Kiosk mode, attract mode and
   auto-reset are must-haves.
 
@@ -184,6 +206,12 @@ and they put things on it (drinks, bags, hands).
 
 **Whichever we pick:** build a tiny test app first that draws a circle, tracks 10 touches and shows the frame rate,
 and run it on the real table before building the game.
+
+**Building for the table (27 Dec 2026):** export the Android preset as a **release** build ("Export With Debug" off;
+or `godot --headless --path game --export-release Android ../builds/ai-table-game.apk`). It is signed with the key in
+`%APPDATA%\Godot\keystores\ai-table-game-release.keystore` (password in the .txt beside it; never in the repo; back
+it up). Install by uninstalling the old copy first, then installing the new APK (the user's standing request), and
+check the home-screen icon is still there. Measure speed on the table, not the PC: script time there is ~12× the PC's.
 
 ---
 

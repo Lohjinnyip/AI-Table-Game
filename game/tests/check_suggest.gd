@@ -76,7 +76,7 @@ func say_yes(i: int) -> String:
 func say_no(i: int) -> String:
 	var c: Card = await tip(i)
 	var k: String = c.item["kind"]
-	await carry(c, BeltLevel.CENTRE + Vector2.from_angle(deg_to_rad(level.MAT_ANGLES[i]) + 0.5) * 240.0)
+	await carry(c, BeltLevel.CENTRE + Vector2.from_angle(deg_to_rad(level.MAT_ANGLES[i]) + 0.5) * 40.0)   # handed back to the robot
 	return k
 
 
@@ -123,7 +123,7 @@ func _initialize() -> void:
 	var t: Card = await tip(0)
 	check(t != null and t.item["kind"] == "riceball", "the robot suggests the food most like noodles (a rice ball: %s)" % (t.item["kind"] if t else "none"))
 	var k := await say_no(0)
-	check(k in level.mats[0]["no"] and not level.kinds_on(0).has(k), "dragged away: no thanks, and the robot remembers")
+	check(k in level.mats[0]["no"] and not level.kinds_on(0).has(k), "handed back to the robot: no thanks, and the robot remembers")
 	var t2: Card = await tip(0)
 	check(t2 != null and t2.item["kind"] != k, "its next suggestion is something else (%s)" % t2.item["kind"])
 	await say_yes(0)
@@ -172,7 +172,8 @@ func _initialize() -> void:
 	await serve("sandwich", 2)
 	await say_yes(2)
 	check(await wait_until(func(): return level.stage == "done", 900), "three yeses, one after a no: the last level is done")
-	check(await wait_until(func(): return finished[0], 6000), "the game says it is finished")
+	check(await wait_until(func(): return level.top and level.stage == "play", 6000) and level.stage_no() == 4 and not finished[0],
+		"after the last level the top stage (stage 4) starts; the game never ends by itself")
 
 	level.restart()
 	await frames(5)

@@ -173,8 +173,8 @@ func _initialize() -> void:
 			await move(level.vehicle, level.home_pos(level.TRUE_HOME[kind]))
 			taught += 1
 		check(level.stage in ["level_done", "done"], "run %d: level 3 the robot learns (kids helped %d times)" % [run + 1, taught])
-		await wait_until(func(): return finished[0], 8000)
-		finished[0] = false
+		check(await wait_until(func(): return level.top and level.stage == "play", 8000) and level.parade.size() == level.PARADE_TOP
+			and not finished[0], "run %d: then the top stage, %d vehicles (never finished)" % [run + 1, level.PARADE_TOP])
 
 	print("game 9 random checks: %s" % ("all passed" if failed == 0 else "%d failed" % failed))
 	quit(1 if failed > 0 else 0)

@@ -162,7 +162,8 @@ func _initialize() -> void:
 		later.append("%s %s" % [kind, r[0]])
 	print("   level 3 later: %s" % [later])
 	check(await wait_until(func(): return level.stage == "done", 900), "once shown, it gets an umbrella and a cup right: the last level is done")
-	check(await wait_until(func(): return finished[0], 6000), "the game says it is finished")
+	check(await wait_until(func(): return level.top and level.stage == "play", 6000) and level.stage_no() == 4 and not finished[0],
+		"after the last level the top stage (stage 4) starts; the game never ends by itself")
 
 	level.restart()
 	await frames(5)

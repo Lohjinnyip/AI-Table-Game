@@ -167,7 +167,11 @@ func _initialize() -> void:
 		await move(example(way[i]), level.pools[i][0])
 	check(level.pools_chosen(), "kids put the four animals in the pools")
 	check(await wait_until(func(): return level.stage == "done"), "the robot's questions sort every animal: game done")
-	check(await wait_until(func(): return finished[0], 8000), "the game says it is finished")
+	check(await wait_until(func(): return level.top and level.stage == "play", 8000) and not finished[0],
+		"then the top stage (stage 4), never finished")
+	var hard_ways: int = level.ways_that_work(level.example_kinds)
+	check(hard_ways > 0 and hard_ways <= level.HARD_WAYS and level.swim_order.size() == 12,
+		"the top stage: animals the robot can sort only %d ways, each swimming three times" % hard_ways)
 
 	print("game 8 random checks: %s" % ("all passed" if failed == 0 else "%d failed" % failed))
 	quit(1 if failed > 0 else 0)

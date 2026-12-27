@@ -5,9 +5,14 @@ The game starts at the **menu**: tap a world to play it. Made so far: "Teach the
 and "Missing examples" (world 4, the garden hunt). The 5 core worlds sit on the inner ring and 10 more places on the
 outer ring (15 in all, no scrolling); the ones not made yet are empty places that only wiggle. The rings turn slowly
 and stop while a finger is down. In a world, **hold** a house button near the rim for 1 s to go
-back to the menu (Escape on a PC). After 60 s with no touches, the game goes back to the menu by itself.
-World 2 plays level 1, then 2, then 3, then back to level 1. On a PC, press **1**, **2** or **3** to jump straight to
-a level. To open world 2 without the menu, run `main.tscn`.
+back to the menu (Escape on a PC). After 10 minutes with no touches, the game goes back to the menu by itself.
+**Top stage:** after a game's last level comes one harder stage (stage 4; in world 2, stage 6), played again and again
+with fresh picks until the house button or 10 minutes with no touches. Games 6–14 mark it with `top` in
+`play_level.gd` (level_no stays at the last level; `stage_no()` gives 4); games 3, 4 and 5 with `top` on the level;
+game 1 with round 4 in `LEVELS`; world 2 with `hard` (world.gd, level_weather.gd). Game 15 (sandbox) has none.
+The pauses after a win are half what they were. `tests/check_top.gd` checks every top stage is harder.
+World 2 plays levels 1 to 5, then stage 6 (harder magic moves) again and again. On a PC, press **1** to **6** to jump
+straight to a level. To open world 2 without the menu, run `main.tscn`.
 
 ## Files
 - `game.tscn`, `scripts/game.gd`: the start scene: the menu, then the chosen world, and back to the menu.
@@ -15,6 +20,9 @@ a level. To open world 2 without the menu, run `main.tscn`.
   to add a world, give its entry a scene (and a title in `TEXT`, or it shows its number). The first
   `INNER_COUNT` entries go on the inner ring, the rest on the outer ring.
 - `scripts/home_button.gd`: the two hold-to-go-home house buttons shown during a world.
+- `scripts/settings_button.gd`: the two gear buttons on the menu's rim. A tap opens a panel to pick the language
+  (English, Bahasa Melayu, 中文); `Menu.lang` keeps it. Chinese letters come from the system's font, added once as a
+  fallback in `Menu.add_chinese_font()` (no font file in the project).
 - `scripts/world.gd` (`main.tscn`): world 2. Runs its levels in order, and goes back to level 1 after 60 s with no touches.
 - `scripts/belt_level.gd`: what every belt level shares: the table, the card belt, the baskets, multi-touch
   dragging, cups and elbows (touches that never move), and the idle reset.
@@ -25,22 +33,46 @@ a level. To open world 2 without the menu, run `main.tscn`.
   kids teach the other, then they race to serve customers (stars).
 - `scripts/level_shop_rule.gd`: world 2, level 3, "You pick the rule": drop a rule token (red, round, has a leaf)
   on the robot and customers ask for that; teach, then the robot serves, twice. `scripts/rule_token.gd` is the token.
-  `scripts/rule_token.gd` is the rule token (red, round, has a leaf).
 - `scripts/level_drive.gd`: world 2, level 4, "Copy me": kids drive a fruit cart round a road, then the robot
-  drives a new road copying how they drove (twice). `scripts/car.gd` is the cart; `scripts/copy_learner.gd` is the
+  drives a new road copying how they drove (three rounds: easy, medium, hard). `scripts/car.gd` is the cart; `scripts/copy_learner.gd` is the
   robot's driving memory. No belt or baskets: it draws its own table.
-- `scripts/level_weather.gd`: world 2, level 5, "Magic moves": kids teach a move for rain, sun and a rainbow (2
-  each), then draw moves to make weather; a move the robot doesn't know gets a "?" and kids teach it.
-  `scripts/move_learner.gd` is the robot's move memory (shape matching that works from every side of the table).
+- `scripts/level_weather.gd`: world 2, level 5, "Magic moves": kids teach moves for the weather (2
+  each), then draw moves to make weather; a move the robot doesn't know gets a "?" and kids teach it. Three rounds:
+  2 weathers, then 3, then 4 (rain, sun, a rainbow, snow), the robot keeping what it learned.
+  `scripts/move_learner.gd` is the robot's move memory (shape matching that works from every side of the table: it compares both where the points are and which way the finger heads, so a move never taught gets a "?").
+- Team play with 2 to 4 players: when a goal is split into one part per kid, the round only goes on once every
+  kid's part is in, shown by a small steady light at each seat (`Players.draw_part_lights`). Fruit shop: every kid's
+  customer served while teaching (each teaching stretch). Magic moves: every kid has made a weather from their side
+  in each round. Dress-up: every kid has dressed their own doll before the robot tests again. Copy me's one lap
+  already passes every kid, and the garden's missing colour is one shared find, so those stay as they are.
+- Every world goes easy, medium, hard, then easy again; only a finished round moves on, so a table left alone (or
+  new visitors) starts easy. In world 2 each new kind of game starts easy: the shop's levels 1–3 climb, and copy me
+  and magic moves each climb through their own three rounds.
+- World 2 is new every run and harder level by level. The shop's fruit (`make_stock`, tried out with the real
+  learner first) is clearly unlike apples in level 1, more apple-like in level 2's race, and level 3's round 2 tests
+  the look-alikes. The roads in level 4 are new each run (`make_roads`), wigglier each round. In level 5 the weather
+  pictures' places, their suggested moves and the teaching order change. `fixed = true` plays the old hand-picked
+  set-ups (the plain checks use it); the `_random` checks cover the random ones.
 - `scripts/level_garden.gd` (`world_missing.tscn`): world 4, "Missing examples", as a robot gardener: the robot
   waters the six plants it knows as the round's vegetable; the one colour it was never shown goes dry. Kids shake
   trees, bushes and crates for the missing example and show it to the robot, which then waters the dry plants.
-  Two rounds that take turns (only white mushrooms / only purple corn), each with its own look.
+  Three rounds, easy, medium, hard (1, 2, then 3 colours it never saw; only white mushrooms / only purple corn /
+  only green peppers when fixed), each with its own look. A vegetable let go on the open table stays there (still
+  its hiding place's one out), so kids can relay it through the middle; let go by its hiding place, it goes back.
 - `scripts/level_testfix.gd` (`world_testing.tscn`): world 5, "Test and fix", as dress for the weather: pull a lever
-  and the robot dresses five test dolls (the same five weather days every time) from what it remembers; kids
-  dress their own doll for sun, rain or snow to show it more, test again, and watch the rows of lamps go green
-  (round 1: never shown snow; round 2: never shown snow boots). The clothes, doll and weather pictures are in
-  `scripts/clothes.gd`.
+  and the robot dresses five test dolls (five weather days that stay the same all round: a fair test) from what it
+  remembers; kids dress their own doll for sun, rain or snow to show it more, test again, and watch the rows of
+  lamps go green. Each run is new: round 1, a whole weather it was never shown (three places wrong on its dolls);
+  round 2, harder, one piece it was never shown (one place wrong); round 3, hard, two pieces of two weathers.
+  `fixed = true` plays the hand-picked rounds (never shown snow, then snow boots, then the sun hat and wellies). The clothes, doll and weather pictures are in
+  `scripts/clothes.gd`. With 2 to 4 players ("same corner each", "a doll for each kid"): the five windows sit in a
+  ring round the robot, and every kid has the same corner at their seat, upright for them (CORNER_*): three clothes
+  nearer the middle, then three weather buttons, their own doll and their lever at their edge, and a part light.
+  Every doll teaches the same robot. After the first test, a lever only starts a test once every kid has dressed
+  their doll since the last one (their light is lit). No rug or wooden shelves with 2 to 4 players. A piece let go
+  on the open table stays there for anyone to carry on (at most 6, kept off the robot, levers, buttons, lights and
+  windows; its shelf place fills again); let go by the shelf, it goes back.
+  `scripts/rest_spot.gd` works out where a thing let go comes to rest (pushed just clear of the tap spots).
 - `scripts/level_clues.gd` (`world_clues.tscn`): world 3, "Find the clues": switch clues on and off and watch the
   robot re-sort eight bugs (the bug pieces in `things.gd`); colour misleads, so the right clue has to be found.
   `scripts/clue_learner.gd` is the robot that only looks at the clues switched on.
@@ -87,14 +119,27 @@ godot --headless --path . --script res://tests/check_learner.gd
 godot --headless --path . --script res://tests/check_shop.gd
 godot --headless --path . --script res://tests/check_shop_more.gd
 godot --headless --path . --script res://tests/check_shop_rule.gd
+godot --headless --path . --script res://tests/check_shop_random.gd
+godot --headless --path . --script res://tests/check_shop_players.gd
 godot --headless --path . --script res://tests/check_level4.gd
 godot --headless --path . --script res://tests/check_level5.gd
+godot --headless --path . --script res://tests/check_drive_random.gd
+godot --headless --path . --script res://tests/check_weather_random.gd
+godot --headless --path . --script res://tests/check_drive_players.gd
+godot --headless --path . --script res://tests/check_weather_players.gd
 godot --headless --path . --script res://tests/check_world.gd
 godot --headless --path . --script res://tests/check_feel.gd
 godot --headless --path . --script res://tests/check_play.gd
 godot --headless --path . --script res://tests/check_menu.gd
+godot --headless --path . --script res://tests/check_language.gd
+godot --headless --path . --script res://tests/check_top.gd
 godot --headless --path . --script res://tests/check_missing.gd
+godot --headless --path . --script res://tests/check_missing_random.gd
+godot --headless --path . --script res://tests/check_missing_players.gd
 godot --headless --path . --script res://tests/check_testing.gd
+godot --headless --path . --script res://tests/check_testing_random.gd
+godot --headless --path . --script res://tests/check_testing_players.gd
+godot --headless --path . --script res://tests/check_rest.gd
 godot --headless --path . --script res://tests/check_clues.gd
 godot --headless --path . --script res://tests/check_rules.gd
 godot --headless --path . --script res://tests/check_next.gd

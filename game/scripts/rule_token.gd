@@ -66,6 +66,11 @@ static func draw_icon(ci: CanvasItem, r: String, p: Vector2, s: float) -> void:
 			ci.draw_line(p + Vector2(-30, 0).rotated(rot) * s, p + Vector2(-41, 5).rotated(rot) * s, Color("7a5236"), 4 * s)
 
 
+## The shadow follows the lift smoothly.
+func _look() -> Variant:
+	return super() + [lift, rule]
+
+
 func _draw() -> void:
 	draw_circle(Vector2(0, 5 + 14 * lift), R, Color(0, 0, 0, 0.14 + 0.08 * lift))   # shadow grows as it is lifted
 	draw_circle(Vector2.ZERO, R, Color("fffaf2"))

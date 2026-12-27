@@ -50,6 +50,18 @@ func tap(i: int, p: Vector2) -> void:
 	await frames(2)
 
 
+## A finger picks up what lies at `from` and carries it to `to`.
+func carry(i: int, from: Vector2, to: Vector2) -> void:
+	touch(i, from, true)
+	await frames(2)
+	drag(i, from.lerp(to, 0.5))
+	await frames(2)
+	drag(i, to)
+	await frames(3)
+	touch(i, to, false)
+	await frames(4)
+
+
 ## Take `kind` from the pantry (the first bin holding it) and carry it to `to`.
 func bring(kind: String, to: Vector2) -> void:
 	var b: int = level.pantry.find(kind)
@@ -66,6 +78,72 @@ func bring(kind: String, to: Vector2) -> void:
 
 func roles(layers: Array) -> Array:
 	return layers.map(func(k): return Rules.INGREDIENTS[k]["role"])
+
+
+## The first pantry ingredient of `role` (bins in order).
+func first_of(role: String) -> String:
+	for k in level.pantry:
+		if Rules.INGREDIENTS[k]["role"] == role:
+			return k
+	return ""
+
+
+## Plays round `r`: write the card (bread, something green, a protein, bread), show the robot the sandwiches it needs,
+## then ring; each delivery takes away what the card names and the rule cook stops, until the card is fixed with
+## what came instead. `swaps`: how many fillings each delivery is expected to change.
+func play_round(r: int, swaps: Array) -> void:
+	var recipe := ["bread", first_of("green"), first_of("protein"), "bread"]
+	for i in Rules.LAYERS:
+		if level.card[i] == "":
+			await bring(recipe[i], level.step_pos(i))
+	check(level.card == recipe, "round %d: the card says %s" % [r + 1, str(recipe)])
+	for s in level.need_shown():
+		await show_sandwich(recipe)
+	check(level.all_set() and level.learner.shown.size() == level.need_shown(),
+		"round %d: with the card written and %d sandwich(es) shown, the bell is ready" % [r + 1, level.need_shown()])
+	for d in swaps.size():
+		var before: Array = level.pantry.duplicate()
+		await tap(0, BeltLevel.CENTRE)
+		var changed := 0
+		for i in before.size():
+			if before[i] != level.pantry[i]:
+				changed += 1
+				if Rules.INGREDIENTS[before[i]]["role"] != Rules.INGREDIENTS[level.pantry[i]]["role"]:
+					changed = -99
+		check(level.phase == Rules.Phase.COOK and changed == swaps[d],
+			"round %d, bell %d: the delivery changes %d filling(s) for another of the same kind (%s -> %s)" % [r + 1, d + 1, swaps[d], str(before), str(level.pantry)])
+		await wait_until(func(): return level.phase != Rules.Phase.COOK, 1500)
+		check(level.phase == Rules.Phase.RESULTS and level.rule_stuck >= 1 and level.rule_stuck <= 2,
+			"round %d, bell %d: the rule cook stops at an ingredient its card names that is gone" % [r + 1, d + 1])
+		check(roles(level.robot_plate) == ["bread", "green", "protein", "bread"],
+			"round %d, bell %d: the robot makes one in the kids' style with what there is (%s)" % [r + 1, d + 1, str(level.robot_plate)])
+		for i in Rules.LAYERS:   # fix the card: what came instead of each gone ingredient
+			if not level.card[i] in level.pantry:
+				await bring(level.swapped[level.card[i]], level.step_pos(i))
+	await tap(0, BeltLevel.CENTRE)
+	await wait_until(func(): return level.phase != Rules.Phase.COOK, 1500)
+	check(level.phase == Rules.Phase.DONE and roles(level.rule_plate) == ["bread", "green", "protein", "bread"] and level.robot.celebrate
+		and level.deliveries == swaps.size(),
+		"round %d: with the card fixed, both cooks make a sandwich: the round is done (%d bells)" % [r + 1, swaps.size() + 1])
+
+
+## The robot's style check from the first round, kept: it used what is like the gone green thing.
+func check_robot_style() -> void:
+	check(level.robot_plate.size() == 4 and Rules.INGREDIENTS[level.robot_plate[1]]["role"] == "green",
+		"the robot cooked with the new green thing it was never shown (%s)" % str(level.robot_plate))
+
+
+## The round is done: poke the robot to go on (as kids would), and wait for the next round to start.
+func next_round() -> void:
+	await wait_until(func(): return level.phase_time > 2.5, 400)
+	await tap(3, level.robot.position)
+	await frames(2)
+
+
+## Plays round `r` quickly (whatever it asks), then goes on.
+func next_round_from(r: int) -> void:
+	await play_round(r, Rules.LEVELS[r]["swaps"])
+	await next_round()
 
 
 func show_sandwich(layers: Array) -> void:
@@ -111,49 +189,62 @@ func _initialize() -> void:
 				print("   overlap: %s and %s" % [spots[i][0] - BeltLevel.CENTRE, spots[j][0] - BeltLevel.CENTRE])
 	check(clear, "nothing on the table overlaps, and everything is on it")
 
-	check(level.phase == Rules.Phase.SETUP and level.card == ["", "", "", ""] and level.learner.shown.is_empty(),
-		"round 1: an empty recipe card and a robot that hasn't seen a sandwich")
-	await tap(0, BeltLevel.CENTRE)
-	check(level.phase == Rules.Phase.SETUP and level.step_wobble[0] > 0.0 and level.show_wobble > 0.0,
-		"the bell waits until the card is written and the robot has seen sandwiches (what's missing wiggles)")
+	# Every round's pantry is dealt at random: bread on both sides (bins 0 and 4) and one green, one red, two proteins
+	# and two sweet things, shuffled.
+	var dealt := {}
+	var deal_ok := true
+	for k in 60:
+		var p: Array = Rules.deal_pantry()
+		dealt[str(p)] = true
+		var count := {}
+		for x in p:
+			var r: String = Rules.INGREDIENTS[x]["role"]
+			count[r] = count.get(r, 0) + 1
+		if p.size() != 8 or p[0] != "bread" or p[4] != "bread" or count != {"bread": 2, "green": 1, "red": 1, "protein": 2, "sweet": 2}:
+			deal_ok = false
+			print("   bad pantry: %s" % str(p))
+	check(deal_ok and dealt.size() > 20, "pantries are random (%d different in 60), always bread on both sides and every kind of filling" % dealt.size())
 
-	# Write the recipe card: drag ingredients onto its steps. A tap rubs a step out.
-	await bring("cheese", level.step_pos(0))
-	check(level.card[0] == "cheese", "an ingredient dropped on a step writes that step")
-	await tap(0, level.step_pos(0))
-	check(level.card[0] == "", "tapping a written step rubs it out")
-	var recipe := ["bread", "lettuce", "cheese", "bread"]
-	for i in Rules.LAYERS:
-		await bring(recipe[i], level.step_pos(i))
-	check(level.card == recipe, "the card says: bread, lettuce, cheese, bread")
-	await bring("jam", BeltLevel.CENTRE + Vector2(-60, 140))
+	# Round 1 is easy: bread already on the card's top and bottom, one sandwich to show, one change in the delivery.
+	check(level.round_i == 0 and level.phase == Rules.Phase.SETUP and level.card == ["bread", "", "", "bread"]
+		and level.learner.shown.is_empty() and level.need_shown() == 1,
+		"round 1 (easy): the bread is already on the card, and the robot needs one sandwich")
+	await tap(0, BeltLevel.CENTRE)
+	check(level.phase == Rules.Phase.SETUP and level.step_wobble[1] > 0.0 and level.show_wobble > 0.0,
+		"the bell waits until the card is written and the robot has seen a sandwich (what's missing wiggles)")
+	var green := first_of("green")
+	await bring(green, level.step_pos(1))
+	check(level.card[1] == green, "an ingredient dropped on a step writes that step")
+	await tap(0, level.step_pos(1))
+	check(level.card[1] == "", "tapping a written step rubs it out")
+	# Let go on the open table, an ingredient stays there: a teammate (another finger) carries it on (the user: small
+	# kids can't reach across the table). Near the bell it moves off it; let go on the pantry, it goes back.
+	var mid: Vector2 = BeltLevel.CENTRE + Vector2(-60, 140)
+	await bring(green, mid)
 	await frames(20)
-	check(level.loose.is_empty() and level.card == recipe and level.show_plate.is_empty(),
-		"an ingredient let go anywhere else goes back to the pantry")
-
-	# Show the robot two sandwiches in the same style.
-	await show_sandwich(recipe)
-	check(level.learner.shown.size() == 1 and level.show_plate.is_empty(), "four layers on the teaching plate: the robot keeps the sandwich")
-	await show_sandwich(recipe)
-	check(level.all_set(), "with the card written and two sandwiches shown, the bell is ready")
-
-	# Ring: the delivery has no lettuce or cheese today. The rule cook stops; the robot uses what is like them.
-	await tap(0, BeltLevel.CENTRE)
-	check(level.phase == Rules.Phase.COOK and not "lettuce" in level.pantry and "cucumber" in level.pantry
-		and not "cheese" in level.pantry and "egg" in level.pantry, "the bell: today's delivery has cucumber and egg instead of lettuce and cheese")
-	await wait_until(func(): return level.phase != Rules.Phase.COOK, 1500)
-	check(level.rule_stuck == 1 and level.rule_plate == ["bread"], "the rule cook follows its card and stops at the lettuce it can't find")
-	check(roles(level.robot_plate) == ["bread", "green", "protein", "bread"] and "cucumber" in level.robot_plate,
-		"the robot makes a sandwich in the kids' style with what there is: bread, something green, a filling, bread (%s)" % str(level.robot_plate))
-	check(level.phase == Rules.Phase.RESULTS, "then it waits: fix the card and ring again")
-
-	# Fix the card with the new ingredients and ring again: both cooks finish, and the round is done.
-	await bring("cucumber", level.step_pos(1))
-	await bring("egg", level.step_pos(2))
-	await tap(0, BeltLevel.CENTRE)
-	await wait_until(func(): return level.phase != Rules.Phase.COOK, 1500)
-	check(level.phase == Rules.Phase.DONE and level.rule_plate == ["bread", "cucumber", "egg", "bread"] and level.robot.celebrate,
-		"with the card fixed, both cooks make a sandwich: the round is done")
+	check(level.loose.is_empty() and level.resting.size() == 1 and level.resting[0].position.distance_to(mid) < 12.0
+		and level.card == ["bread", "", "", "bread"] and level.show_plate.is_empty(),
+		"an ingredient let go on the open table stays where it was put")
+	await carry(2, mid, level.step_pos(1))
+	check(level.card[1] == green and level.resting.is_empty(), "a teammate picks it up there and writes the step with it")
+	await tap(0, level.step_pos(1))
+	await bring(first_of("sweet"), BeltLevel.CENTRE + Vector2(10, 20))
+	await frames(30)
+	var r: Card = level.resting[0] if level.resting.size() == 1 else null
+	check(r != null and r.position.distance_to(BeltLevel.CENTRE) >= Rules.REST_CLEAR - 2.0, "let go on the bell, it moves off it (the bell keeps its taps)")
+	if r != null:
+		await carry(2, r.position, level.bin_pos(0))
+		await frames(20)
+	check(level.resting.is_empty() and level.loose.is_empty(), "let go on the pantry, it goes back")
+	for k in Rules.RESTING_MAX + 2:
+		await bring(first_of("sweet"), BeltLevel.CENTRE + Vector2.from_angle(k * 0.7) * 180.0)
+	await frames(30)
+	check(level.resting.size() == Rules.RESTING_MAX, "at most %d lie about (the oldest goes back)" % Rules.RESTING_MAX)
+	for c in level.resting.duplicate():
+		await carry(2, c.position, level.bin_pos(0))
+	check(level.resting.is_empty(), "(tidied up)")
+	await play_round(0, [1])
+	await check_robot_style()
 
 	# The robot really copies the style it was shown: a sweet style gives sweet sandwiches.
 	var l := Rules.SandwichLearner.new()
@@ -162,11 +253,25 @@ func _initialize() -> void:
 	check(roles(sweet) == ["bread", "sweet", "sweet", "bread"],
 		"shown jam and banana sandwiches, it makes sweet ones from honey and strawberries when that's what there is (%s)" % str(sweet))
 
-	# Round 2: another pantry and look, an empty card, a robot that starts over.
-	await wait_until(func(): return level.phase_time > 2.5, 400)
-	await tap(3, level.robot.position)
-	check(level.round_i == 1 and level.look == 1 and level.card == ["", "", "", ""] and level.learner.shown.is_empty()
-		and "honey" in level.pantry, "round 2: a new pantry and look, an empty card, a robot that starts over")
+	# Round 2 is medium: an empty card, two sandwiches, two changes at once. Round 3 is hard: two changes, then one
+	# more on the next bell (the rule cook gets stuck twice).
+	await next_round()
+	check(level.round_i == 1 and level.look == (level.look_base + 1) % (Rules.LOOKS.size() - 1) and level.card == ["", "", "", ""]
+		and level.learner.shown.is_empty() and level.need_shown() == 2,
+		"round 2 (medium): a new pantry and look, an empty card, a robot that starts over and needs two sandwiches")
+	await play_round(1, [2])
+	await next_round()
+	check(level.round_i == 2 and level.card == ["", "", "", ""] and level.need_shown() == 2, "round 3 (hard): an empty card again")
+	await play_round(2, [2, 1])
 
+	# After the hard round, the top stage (stage 4: three deliveries, each taking both fillings), again and again;
+	# a table left alone starts easy (a new kid may have walked up).
+	await next_round()
+	check(level.round_i == 3 and level.card == ["", "", "", ""], "after round 3, the top stage (stage 4)")
+	await play_round(3, [2, 2, 2])
+	await next_round()
+	check(level.round_i == 3, "after the top stage, the top stage again")
+	level.restart()
+	check(level.round_i == 0 and level.card == ["bread", "", "", "bread"], "a table left alone (restart) starts easy again")
 	print("rules-or-learning checks: %s" % ("all passed" if failed == 0 else "%d failed" % failed))
 	quit(1 if failed > 0 else 0)

@@ -103,7 +103,8 @@ func _initialize() -> void:
 	check(await wait_until(func(): return level.all_forks_full()), "the robot chooses its questions again")
 	check(level.forks["root"]["stone"].kind == "legs" and level.forks["a"]["stone"].kind == "fins", "it asks \"legs?\" first, then \"fins?\"")
 	check(await wait_until(func(): return level.stage == "done"), "every animal reaches its pool: the game is done")
-	check(await wait_until(func(): return finished[0], 8000), "the game says it is finished")
+	check(await wait_until(func(): return level.top and level.stage == "play", 8000) and level.stage_no() == 4 and not finished[0],
+		"after the last level the top stage (stage 4) starts; the game never ends by itself")
 
 	level.restart()
 	await frames(5)

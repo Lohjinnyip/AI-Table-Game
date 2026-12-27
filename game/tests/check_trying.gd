@@ -115,7 +115,8 @@ func _initialize() -> void:
 			old_way = true
 	check(old_way, "out of habit, the pup first heads for the old place")
 	check(await wait_until(func(): return level.stage == "done"), "then it learns the new way, and the game is done")
-	check(await wait_until(func(): return finished[0], 20000), "the game says it is finished")
+	check(await wait_until(func(): return level.top and level.stage == "play", 20000) and level.stage_no() == 4 and not finished[0],
+		"after the last level the top stage (stage 4) starts; the game never ends by itself")
 
 	level.restart()
 	await frames(5)

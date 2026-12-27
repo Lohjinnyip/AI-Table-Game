@@ -12,9 +12,19 @@ extends "res://scripts/play_level.gd"
 ##          things it knows), but it learns from that drawing. Once it gets both right: done.
 ##
 ## Each run picks its own doodles (the user, 23 Dec 2026: "make each level randomize ... and increase their difficulty by
-## level"): three known ones from the easy-to-trace outlines (TRACE_OK), and two new ones for level 3 that look a bit
+## level"): three known ones from the easy-to-trace outlines (TRACE_OK), and two new ones for level 3 (three, new
+## each time, in the top stage: pick_new_top) that look a bit
 ## like a known one (the nearest outlines, so the robot's wrong first guess makes sense). Pads take them in a shuffled
 ## order. `fixed = true` plays the old run (house, tree, kite; umbrella, cup; in that order), for the checks.
+##
+## Players (docs/PLAYERS-PLAN.md): with 1 player the four pads lie round the robot as always. With 2 to 4 players each
+## kid gets one pad, right in front of their seat and upright for them (pad i is seat i); the art things sit in the
+## gaps between the pads. The levels are the same: the pads take the doodles in turn, so any number of pads plays
+## through. Level 1's tutorial hand traces the next line of an outline that isn't drawn yet.
+## Every kid finishes their part (the user, 24 Dec 2026: a level moved on before every kid was done): with 2 to 4
+## players each pad needs its own success too (a trace in level 1, a right guess in levels 2 and 3, `wins`), shown
+## by a light just past the pad (Players.draw_part_lights, LIGHT_R); the level ends only when every light is on.
+## Anyone can still draw on anyone's pad to help.
 
 const DoodleLearner := preload("res://scripts/doodle_learner.gd")
 
@@ -39,10 +49,12 @@ const FIXED_NEW := ["umbrella", "cup"]
 const TRACE_OK := ["house", "tree", "kite", "cup", "umbrella", "key", "hat", "sock", "book"]
 const KNOWN_COUNT := 3
 const NEW_COUNT := 2
+const NEW_COUNT_TOP := 3          # the top stage (stage 4, again and again): three new doodles, each new to the robot
 const NEAR_PICK := 4               # level 3's new doodles come from this many outlines nearest a known one
 const MIN_APART := 2.5             # doodles picked together must be at least this far apart to the robot's eyes
 const RIGHT_TO_WIN := 3
-const PAPERS := [Color("dcecf6"), Color("fbe3d6"), Color("e6def2")]   # the table cloth, by level
+const LIGHT_R := 500.0             # each seat's light: past its pad and its crayons, at the kid's edge
+const PAPERS := [Color("dcecf6"), Color("fbe3d6"), Color("e6def2"), Color("e2f1e6")]   # the table cloth, by level (the last: top stage)
 
 ## The doodles' outlines, in a pad's upright frame (y down; the pad is PAD_HALF * 2 wide). Level 1 shows the known
 ## three as dotted lines to trace; the check also uses them to draw.
@@ -96,6 +108,7 @@ var known: Array = []              # this run's three known doodles (levels 1 an
 var new_kinds: Array = []          # this run's two new doodles (level 3)
 var order: Array = []              # this level's doodles, in the order the pads take them
 var pads: Array[Dictionary] = []   # per pad: strokes, target, wait, result, show, guess, wobble
+var pad_angles: Array = []         # this level's pad places (degrees): PAD_ANGLES, or one per player at their seat
 var live := {}                     # touch index -> {pad, points}
 var next_target := 0
 var traced := 0                    # level 1: outlines traced
@@ -103,6 +116,8 @@ var right := 0                     # level 2: right guesses
 var new_right := {}                # level 3: which new doodles the robot has got right
 var idle_time := 0.0
 var hint_time := 0.0
+var _sheets: Array[Baked] = []     # per pad: its paper, finished drawing and result, drawn once (see _update_sheets)
+var _sheet_was: Array = []         # per pad: what its sheet was last drawn from
 
 
 func _ready() -> void:
@@ -130,12 +145,18 @@ func _start_level(n: int) -> void:
 		pick_doodles()
 	elif known.is_empty():
 		pick_doodles()
+	if top and n == 3:
+		pick_new_top()
 	order = _targets().duplicate()
 	if not fixed:
 		order.shuffle()
+	pad_angles = PAD_ANGLES.duplicate()
+	if Players.count > 1:   # one pad each, at the kid's own seat
+		pad_angles = Players.seats.map(func(a): return rad_to_deg(a))
 	pads.clear()
-	for i in PAD_ANGLES.size():
-		pads.append({"strokes": [], "target": "", "wait": -1.0, "result": "", "show": 0.0, "guess": "", "wobble": 0.0})
+	for i in pad_angles.size():
+		pads.append({"strokes": [], "target": "", "wait": -1.0, "result": "", "show": 0.0, "guess": "", "wobble": 0.0,
+			"wins": 0})
 		_new_target(i)
 
 
@@ -169,6 +190,27 @@ func pick_doodles() -> void:
 			break
 
 
+## The top stage: three doodles the robot doesn't know yet, from those that look most like a known one (the hardest
+## to tell apart). When fewer than three are left, the robot forgets all but the known three and starts again.
+func pick_new_top() -> void:
+	var pics := {}
+	for k in OUTLINES:
+		pics[k] = DoodleLearner.picture(OUTLINES[k])
+	var unknown: Array = OUTLINES.keys().filter(func(k): return not (k in known) and not memory.knows(k))
+	if unknown.size() < NEW_COUNT_TOP:
+		memory.clear()
+		for k in known:
+			memory.add(OUTLINES[k], k)
+		unknown = OUTLINES.keys().filter(func(k): return not (k in known))
+	unknown.sort_custom(func(a, b): return _near_known(a, pics) < _near_known(b, pics))
+	var close: Array = unknown.slice(0, NEW_COUNT_TOP + 2)
+	for tries in 50:
+		close.shuffle()
+		new_kinds = close.slice(0, NEW_COUNT_TOP)
+		if _apart(new_kinds, pics):
+			break
+
+
 func _apart(kinds: Array, pics: Dictionary) -> bool:
 	for a in kinds.size():
 		for b in range(a + 1, kinds.size()):
@@ -198,7 +240,26 @@ func _new_target(i: int) -> void:
 # ---------------------------------------------------------------- places
 
 func pad_pos(i: int) -> Vector2:
-	return CENTRE + Vector2.from_angle(deg_to_rad(PAD_ANGLES[i])) * PAD_R
+	var angles: Array = pad_angles if not pad_angles.is_empty() else PAD_ANGLES
+	return CENTRE + Vector2.from_angle(deg_to_rad(angles[i])) * PAD_R
+
+
+## Where the art things lie (radians): the four gaps between the four pads, or with 2 to 4 players the gaps between
+## the kids' pads (two things in each of the two wide gaps for 2 players, one in each gap for 3 or 4).
+func desk_angles() -> Array:
+	if pad_angles.size() <= 1 or Players.count == 1:
+		return [PI / 4.0, PI * 0.75, PI * 1.25, PI * 1.75]
+	var out := []
+	var n := pad_angles.size()
+	for i in n:
+		var a := deg_to_rad(pad_angles[i])
+		var mid := a + PI / n   # half way to the next seat (seats go round evenly)
+		if n == 2:
+			out.append(mid - 0.6)
+			out.append(mid + 0.6)
+		else:
+			out.append(mid)
+	return out
 
 
 ## From the table to pad `i`'s own upright frame, and back.
@@ -323,6 +384,7 @@ func _check_trace(i: int) -> void:
 		var label: String = pads[i]["target"]
 		memory.add(pads[i]["strokes"], label)
 		traced += 1
+		pads[i]["wins"] += 1
 		_show(i, "right", label)
 		robot.set_mood("happy", 0.8)
 
@@ -334,6 +396,7 @@ func guess_pad(i: int) -> void:
 	var ok: bool = g["label"] == target
 	if ok:
 		right += 1
+		pads[i]["wins"] += 1
 		if level_no == 3:
 			new_right[target] = true
 		robot.set_mood("happy", 0.8)
@@ -347,6 +410,7 @@ func _show(i: int, result: String, guess: String) -> void:
 	pads[i]["result"] = result
 	pads[i]["guess"] = guess
 	pads[i]["show"] = SHOW_SECONDS
+	goal_reached()   # a pad done: the tutorial hand waits again
 	pads[i]["wait"] = -1.0
 	Sfx.play("happy" if result == "right" else "oops", 0.8)
 	for idx in live.keys():
@@ -355,6 +419,8 @@ func _show(i: int, result: String, guess: String) -> void:
 
 
 func _won() -> bool:
+	if Players.count > 1 and not range(pads.size()).all(part_done):
+		return false   # every kid's own pad too
 	match level_no:
 		1:
 			return known.all(func(k): return memory.knows(k)) and traced >= known.size()
@@ -362,6 +428,15 @@ func _won() -> bool:
 			return right >= RIGHT_TO_WIN
 		_:
 			return new_right.size() >= new_kinds.size()
+
+
+## 2 to 4 players: pad i's part is done (a trace in level 1, a right guess in levels 2 and 3, on that pad).
+func part_done(i: int) -> bool:
+	return pads[i]["wins"] >= 1
+
+
+func part_lights() -> Array:
+	return range(pads.size()).map(part_done)
 
 
 # ---------------------------------------------------------------- the frame
@@ -400,6 +475,42 @@ func _play_step(delta: float) -> void:
 				d["wobble"] = 0.8   # the picture to draw wiggles
 
 
+## The tutorial hand (level 1): trace the first line of an outline that isn't drawn yet, on the first pad with one.
+## Nothing while a finger is drawing.
+func _tutorial_move() -> Dictionary:
+	if level_no != 1 or stage != "play" or not live.is_empty():
+		return {}
+	var which: Array = range(pads.size())
+	if Players.count > 1:   # kids whose own pad isn't done yet come first (every pad needs its own trace)
+		which = which.filter(func(i): return not part_done(i)) + which.filter(func(i): return part_done(i))
+	for i in which:
+		var d: Dictionary = pads[i]
+		if d["result"] != "" or d["target"] == "":
+			continue
+		for line in OUTLINES[d["target"]]:
+			if not _line_traced(i, line):
+				var path := []
+				for q in line:
+					path.append(from_pad(i, q))
+				return {"path": path}
+	return {}
+
+
+## Has most of one line of pad `i`'s outline been drawn over?
+func _line_traced(i: int, line: Array) -> bool:
+	var hit := 0
+	var total := 0
+	for k in range(line.size() - 1):
+		var a: Vector2 = line[k]
+		var b: Vector2 = line[k + 1]
+		var steps := maxi(1, int(a.distance_to(b) / 10.0))
+		for j in steps:
+			total += 1
+			if _near_ink(i, a.lerp(b, float(j) / steps)):
+				hit += 1
+	return hit >= total * 0.8
+
+
 func _drawing_on(i: int) -> bool:
 	for s in live.values():
 		if s["pad"] == i:
@@ -414,28 +525,100 @@ func _drawing_on(i: int) -> bool:
 
 const ACCENT := Color("8fbfe0")
 const CRAYONS := [Color("df5454"), Color("6f8fc4"), Color("f5c242")]
-const DESK := [["palette", "splat", "palette", "splat"], ["jar", "roll", "jar", "roll"], ["stickers", "jar", "stickers", "splat"]]
+const DESK := [["palette", "splat", "palette", "splat"], ["jar", "roll", "jar", "roll"], ["stickers", "jar", "stickers", "splat"],
+	["roll", "palette", "stickers", "jar"]]
 const DESK_R := 318.0
 
 
-func _draw() -> void:
-	var cloth: Color = PAPERS[(level_no - 1) % PAPERS.size()]
+## The scenery also follows where the pads lie (set each level: four places, or one at each kid's seat).
+func _scenery_key() -> Array:
+	return super() + [pad_angles.duplicate()]
+
+
+## The still scenery, drawn once per look (BeltLevel.scenery): the cloth and its dotted grid, the art things between
+## the pads, and under each pad its crayons, shadow and card back.
+func _paint_scenery() -> void:
+	var cloth: Color = PAPERS[look_index(PAPERS.size())]
 	draw_table(cloth)
 	# A soft dotted grid on the cloth, like a craft mat.
 	for k in range(-6, 7):
 		var o := k * 80.0
 		var half := sqrt(maxf(0.0, 500.0 * 500.0 - o * o))
-		draw_line(CENTRE + Vector2(o, -half), CENTRE + Vector2(o, half), Color(cloth.darkened(0.05), 0.6), 2.0)
-		draw_line(CENTRE + Vector2(-half, o), CENTRE + Vector2(half, o), Color(cloth.darkened(0.05), 0.6), 2.0)
-	var desk: Array = DESK[(level_no - 1) % DESK.size()]
-	for k in 4:
-		var q := CENTRE + Vector2.from_angle(PI / 4.0 + k * PI / 2.0) * DESK_R
-		draw_set_transform(q, facing(q), Vector2.ONE)
+		cv.draw_line(CENTRE + Vector2(o, -half), CENTRE + Vector2(o, half), Color(cloth.darkened(0.05), 0.6), 2.0)
+		cv.draw_line(CENTRE + Vector2(-half, o), CENTRE + Vector2(half, o), Color(cloth.darkened(0.05), 0.6), 2.0)
+	var desk: Array = DESK[look_index(DESK.size())]
+	var spots := desk_angles()
+	for k in spots.size():
+		var q := CENTRE + Vector2.from_angle(spots[k]) * DESK_R
+		cv.draw_set_transform(q, facing(q), Vector2.ONE)
 		_draw_desk_thing(desk[k], k)
-		draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+		cv.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 	for i in pads.size():
-		_draw_pad(i)
-	draw_level_dots()
+		_draw_pad_base(i)
+
+
+func _process(delta: float) -> void:
+	super(delta)
+	_update_sheets()
+
+
+## Each pad's paper, spiral, outline to trace, finished strokes and result only change on events (a stroke ends, a
+## result shows, a new thing to draw), so each pad has its own baked sheet (a Baked over the scenery, under the live
+## drawing) that is drawn again only when one of those changes: one draw call a frame instead of hundreds.
+func _update_sheets() -> void:
+	while _sheets.size() < pads.size():
+		var k := _sheets.size()
+		var b := Baked.new(_paint_sheet.bind(k), _sheet_area(k))
+		b.show_behind_parent = true   # over the scenery (added after it), under the level's own drawing
+		add_child(b)
+		_sheets.append(b)
+		_sheet_was.append(null)
+	for k in _sheets.size():
+		_sheets[k].visible = k < pads.size()
+		if k >= pads.size():
+			continue
+		var d: Dictionary = pads[k]
+		var st: Array = d["strokes"]
+		var key := [_sheet_area(k), d["result"], d["guess"], d["target"], level_no, st.size(),
+			st[-1][0] if not st.is_empty() else Vector2.INF]
+		if key != _sheet_was[k]:
+			_sheet_was[k] = key
+			_sheets[k].area = key[0]
+			_sheets[k].rebake()
+
+
+## The part of the table pad k's sheet keeps: the pad and the guess bubble above it, however it is turned. Its corner
+## sits on a whole screen pixel (the scale as Baked works it out), so the sheet's pixels line up with the screen's
+## and its straight edges stay as crisp as when drawn live.
+func _sheet_area(k: int) -> Rect2:
+	var px := maxf(0.25, minf(get_window().size.x / get_viewport_rect().size.x,
+		get_window().size.y / get_viewport_rect().size.y))
+	var at := ((pad_pos(k) - Vector2(200, 200)) * px).round() / px
+	return Rect2(at, Vector2(400, 400))
+
+
+func _paint_sheet(ci: CanvasItem, k: int) -> void:
+	if k >= pads.size():
+		return
+	cv = ci
+	_draw_pad(k, true)
+	cv = self
+	ci.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+
+
+## What moves, every frame, over the scenery and the pads' sheets: the lines being drawn, the badges, the kids'
+## lights, the level dots and ripples.
+func _draw() -> void:
+	for i in pads.size():
+		_draw_pad(i, false)
+	if Players.count > 1:
+		var lit := part_lights()
+		for k in Players.count:   # the kids' lights, as Players.draw_part_lights draws them: one picture a frame each
+			var on: bool = k < lit.size() and lit[k]
+			stamp("draw light %s" % on, Vector2(30, 30), _paint_light.bind(on), Players.light_pos(k, LIGHT_R))
+	var key := "draw dots %d %d %s %s %s" % [level_count() + (1 if has_top() else 0), stage_no(),
+		stage in ["level_done", "done"], has_top(), top]
+	stamp(key, Vector2(48, 148), draw_level_dots.bind(132.0, Vector2.ZERO), CENTRE)   # one picture a frame (Stamp)
 	draw_ripples()
 
 
@@ -443,81 +626,105 @@ func _draw() -> void:
 func _draw_desk_thing(kind: String, k: int) -> void:
 	match kind:
 		"palette":
-			Items._ellipse(self, Vector2(0, 5), 50.0, 36.0, Color(0, 0, 0, 0.06))
-			Items._ellipse(self, Vector2.ZERO, 50.0, 36.0, Color("e8cfa6"))
-			draw_circle(Vector2(26, 10), 9.0, PAPERS[(level_no - 1) % PAPERS.size()])   # the thumb hole
+			Items._ellipse(cv, Vector2(0, 5), 50.0, 36.0, Color(0, 0, 0, 0.06))
+			Items._ellipse(cv, Vector2.ZERO, 50.0, 36.0, Color("e8cfa6"))
+			cv.draw_circle(Vector2(26, 10), 9.0, PAPERS[look_index(PAPERS.size())])   # the thumb hole
 			var blobs := [Color("df5454"), Color("f5c242"), Color("6f8fc4"), Color("8cc084"), Color("f2b7c6")]
 			for m in blobs.size():
-				draw_circle(Vector2.from_angle(PI * 0.75 + m * 0.62) * 26.0 + Vector2(4, -2), 8.0, blobs[m])
+				cv.draw_circle(Vector2.from_angle(PI * 0.75 + m * 0.62) * 26.0 + Vector2(4, -2), 8.0, blobs[m])
 		"splat":
 			var col: Color = [ACCENT, Color("f2b7c6"), Color("f5c242"), Color("8cc084")][k]
-			draw_circle(Vector2.ZERO, 22.0, Color(col, 0.55))
+			cv.draw_circle(Vector2.ZERO, 22.0, Color(col, 0.55))
 			for m in 6:
-				draw_circle(Vector2.from_angle(m * 1.1 + k) * (26.0 + 6.0 * (m % 3)), 5.0 + (m % 2) * 3.0, Color(col, 0.55))
+				cv.draw_circle(Vector2.from_angle(m * 1.1 + k) * (26.0 + 6.0 * (m % 3)), 5.0 + (m % 2) * 3.0, Color(col, 0.55))
 		"jar":
 			for m in 4:   # crayons standing in the jar, seen from above as their tips round the rim
 				var c := Vector2.from_angle(m * TAU / 4.0 + 0.4) * 14.0
-				draw_circle(c, 9.0, CRAYONS[m % CRAYONS.size()] if m < 3 else Color("8cc084"))
-				draw_circle(c, 4.0, (CRAYONS[m % CRAYONS.size()] if m < 3 else Color("8cc084")).darkened(0.2))
-			draw_circle(Vector2(0, 4), 34.0, Color(0, 0, 0, 0.06))
-			draw_arc(Vector2.ZERO, 31.0, 0, TAU, 40, ACCENT, 7.0)
-			draw_arc(Vector2.ZERO, 31.0, PI * 1.1, PI * 1.5, 12, Color(1, 1, 1, 0.6), 3.0)
+				cv.draw_circle(c, 9.0, CRAYONS[m % CRAYONS.size()] if m < 3 else Color("8cc084"))
+				cv.draw_circle(c, 4.0, (CRAYONS[m % CRAYONS.size()] if m < 3 else Color("8cc084")).darkened(0.2))
+			cv.draw_circle(Vector2(0, 4), 34.0, Color(0, 0, 0, 0.06))
+			cv.draw_arc(Vector2.ZERO, 31.0, 0, TAU, 40, ACCENT, 7.0)
+			cv.draw_arc(Vector2.ZERO, 31.0, PI * 1.1, PI * 1.5, 12, Color(1, 1, 1, 0.6), 3.0)
 		"roll":
-			Things._soft_poly(self, PackedVector2Array([Vector2(-48, -12), Vector2(48, -12), Vector2(48, 12), Vector2(-48, 12)]),
+			Things._soft_poly(cv, PackedVector2Array([Vector2(-48, -12), Vector2(48, -12), Vector2(48, 12), Vector2(-48, 12)]),
 				10.0, Color(0, 0, 0, 0.05))
-			Things._soft_poly(self, PackedVector2Array([Vector2(-48, -16), Vector2(48, -16), Vector2(48, 10), Vector2(-48, 10)]),
+			Things._soft_poly(cv, PackedVector2Array([Vector2(-48, -16), Vector2(48, -16), Vector2(48, 10), Vector2(-48, 10)]),
 				10.0, Color("fffaf2"))
-			Items._ellipse(self, Vector2(48, -3), 8.0, 13.0, Color("efe4d4"))
-			draw_line(Vector2(-30, -16), Vector2(-30, 10), Color(ACCENT, 0.8), 4.0)   # a ribbon round the roll
+			Items._ellipse(cv, Vector2(48, -3), 8.0, 13.0, Color("efe4d4"))
+			cv.draw_line(Vector2(-30, -16), Vector2(-30, 10), Color(ACCENT, 0.8), 4.0)   # a ribbon round the roll
 		"stickers":
-			Things._soft_poly(self, PackedVector2Array([Vector2(-40, -34), Vector2(40, -34), Vector2(40, 38), Vector2(-40, 38)]),
+			Things._soft_poly(cv, PackedVector2Array([Vector2(-40, -34), Vector2(40, -34), Vector2(40, 38), Vector2(-40, 38)]),
 				8.0, Color(0, 0, 0, 0.06))
-			Things._soft_poly(self, PackedVector2Array([Vector2(-40, -38), Vector2(40, -38), Vector2(40, 34), Vector2(-40, 34)]),
+			Things._soft_poly(cv, PackedVector2Array([Vector2(-40, -38), Vector2(40, -38), Vector2(40, 34), Vector2(-40, 34)]),
 				8.0, Color("fffaf2"))
 			var kinds := ["star", "heart", "moon", "star"]
 			var cols := [Color("f5c242"), Color("f2a7b5"), ACCENT, Color("8cc084")]
 			for m in 4:
 				var c := Vector2(-18 + (m % 2) * 36, -14 + (m / 2) * 32)
-				Things.draw(self, {"kind": kinds[m], "colour": cols[m], "size": 1.0}, c, 13.0)
+				Things.draw(cv, {"kind": kinds[m], "colour": cols[m], "size": 1.0}, c, 13.0)
 
 
 ## A crayon lying on the table: a rounded body, a paper wrapper and a cone tip, pointing +x.
 func _draw_crayon(at: Vector2, col: Color) -> void:
-	Things._soft_poly(self, PackedVector2Array([at + Vector2(-22, -2), at + Vector2(16, -2), at + Vector2(16, 10),
+	Things._soft_poly(cv, PackedVector2Array([at + Vector2(-22, -2), at + Vector2(16, -2), at + Vector2(16, 10),
 		at + Vector2(-22, 10)]), 4.0, Color(0, 0, 0, 0.07))
-	Things._soft_poly(self, PackedVector2Array([at + Vector2(-22, -6), at + Vector2(16, -6), at + Vector2(16, 6),
+	Things._soft_poly(cv, PackedVector2Array([at + Vector2(-22, -6), at + Vector2(16, -6), at + Vector2(16, 6),
 		at + Vector2(-22, 6)]), 4.0, col)
-	draw_line(at + Vector2(-10, -6), at + Vector2(-10, 6), Color(1, 1, 1, 0.5), 3.0)   # the paper wrapper's edges
-	draw_line(at + Vector2(6, -6), at + Vector2(6, 6), Color(1, 1, 1, 0.5), 3.0)
-	draw_line(at + Vector2(-20, -3), at + Vector2(12, -3), Color(1, 1, 1, 0.3), 2.0)
-	draw_colored_polygon(PackedVector2Array([at + Vector2(16, -5), at + Vector2(27, 0), at + Vector2(16, 5)]), col.darkened(0.15))
+	cv.draw_line(at + Vector2(-10, -6), at + Vector2(-10, 6), Color(1, 1, 1, 0.5), 3.0)   # the paper wrapper's edges
+	cv.draw_line(at + Vector2(6, -6), at + Vector2(6, 6), Color(1, 1, 1, 0.5), 3.0)
+	cv.draw_line(at + Vector2(-20, -3), at + Vector2(12, -3), Color(1, 1, 1, 0.3), 2.0)
+	cv.draw_colored_polygon(PackedVector2Array([at + Vector2(16, -5), at + Vector2(27, 0), at + Vector2(16, 5)]), col.darkened(0.15))
 
 
-func _draw_pad(i: int) -> void:
-	var d: Dictionary = pads[i]
+## The still part of pad `i` (scenery): the crayons lying beside it and the sketch pad's soft shadow and card back.
+func _draw_pad_base(i: int) -> void:
 	var p := pad_pos(i)
-	draw_set_transform(p, facing(p), Vector2.ONE)
+	cv.draw_set_transform(p, facing(p), Vector2.ONE)
 	# Crayons lying beside the pad (towards the edge of the table).
 	for k in 3:
 		_draw_crayon(Vector2(-50.0 + k * 50.0 - 4.0, PAD_HALF + 30), CRAYONS[k])
-	# The sketch pad: a soft shadow, the paper, and a blue spiral binding along its top.
+	var shadow := PackedVector2Array()
+	for c in [Vector2(-PAD_HALF, -PAD_HALF), Vector2(PAD_HALF, -PAD_HALF), Vector2(PAD_HALF, PAD_HALF), Vector2(-PAD_HALF, PAD_HALF)]:
+		shadow.append(c + Vector2(4, 7))
+	Things._soft_poly(cv, shadow, 8.0, Color(0, 0, 0, 0.08))
+	Things._soft_poly(cv, PackedVector2Array([Vector2(-PAD_HALF - 4, -PAD_HALF - 4), Vector2(PAD_HALF + 4, -PAD_HALF - 4),
+		Vector2(PAD_HALF + 4, PAD_HALF + 4), Vector2(-PAD_HALF - 4, PAD_HALF + 4)]), 10.0, ACCENT.lightened(0.25))   # card back
+	cv.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+
+
+## Pad `i` over its base, in this order: the paper (coloured by the result), the spiral binding along its top (it
+## overlaps the paper's edge), the outline to trace, the drawing, any line being drawn, the badge and the result.
+## `sheet` true: the parts that change only on events (its baked sheet: all but the lines being drawn and the badge);
+## false: only those two, every frame. The badge sits in a corner and the result's picture and bubble keep clear of
+## it, and a pad shows no line being drawn while it has a result, so the order on screen stays the same.
+func _draw_pad(i: int, sheet: bool) -> void:
+	var d: Dictionary = pads[i]
+	var p := pad_pos(i)
+	if not sheet:
+		for st in live.values():
+			if st["pad"] == i:
+				cv.draw_set_transform(p, facing(p), Vector2.ONE)
+				_crayon_line(st["points"], Color("4a3b33"))
+				cv.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+		# What to draw (levels 2 and 3): a little picture badge in the corner (it wobbles: one picture a frame).
+		if level_no >= 2:
+			var w: float = d["wobble"]
+			var c := Vector2(-PAD_HALF + 26, -PAD_HALF + 30)
+			stamp("draw badge %s" % d["target"], Vector2(32, 32), _paint_badge.bind(d["target"]), p + c.rotated(facing(p)),
+				facing(p) + sin(w * 24.0) * 0.25 * minf(w, 1.0))
+		return
+	cv.draw_set_transform(p, facing(p), Vector2.ONE)
 	var corners := PackedVector2Array([Vector2(-PAD_HALF, -PAD_HALF), Vector2(PAD_HALF, -PAD_HALF),
 		Vector2(PAD_HALF, PAD_HALF), Vector2(-PAD_HALF, PAD_HALF)])
-	var shadow := PackedVector2Array()
-	for c in corners:
-		shadow.append(c + Vector2(4, 7))
-	Things._soft_poly(self, shadow, 8.0, Color(0, 0, 0, 0.08))
-	Things._soft_poly(self, PackedVector2Array([Vector2(-PAD_HALF - 4, -PAD_HALF - 4), Vector2(PAD_HALF + 4, -PAD_HALF - 4),
-		Vector2(PAD_HALF + 4, PAD_HALF + 4), Vector2(-PAD_HALF - 4, PAD_HALF + 4)]), 10.0, ACCENT.lightened(0.25))   # card back
 	var paper := Color("fffaf2")
 	if d["result"] == "right":
 		paper = Color("eef6e6")
 	elif d["result"] == "wrong":
 		paper = Color("fbeedd")
-	Things._soft_poly(self, corners, 6.0, paper)
+	Things._soft_poly(cv, corners, 6.0, paper)
 	for k in 9:
 		var x := -PAD_HALF + 20.0 + k * 20.0
-		draw_arc(Vector2(x, -PAD_HALF - 2.0), 6.0, PI * 0.95, PI * 2.05, 8, Color("8a7a6e"), 3.0)
+		cv.draw_arc(Vector2(x, -PAD_HALF - 2.0), 6.0, PI * 0.95, PI * 2.05, 8, Color("8a7a6e"), 3.0)
 	# Level 1: the dotted outline to trace.
 	if level_no == 1 and d["result"] == "":
 		for line in OUTLINES[d["target"]]:
@@ -526,35 +733,37 @@ func _draw_pad(i: int) -> void:
 	var ink := Color("4a3b33")
 	for st in d["strokes"]:
 		_crayon_line(st, ink)
-	for st in live.values():
-		if st["pad"] == i:
-			_crayon_line(st["points"], ink)
-	# What to draw (levels 2 and 3): a little picture badge in the corner.
-	if level_no >= 2:
-		var w: float = d["wobble"]
-		var c := Vector2(-PAD_HALF + 26, -PAD_HALF + 30)
-		draw_set_transform(p + c.rotated(facing(p)), facing(p) + sin(w * 24.0) * 0.25 * minf(w, 1.0), Vector2.ONE)
-		draw_circle(Vector2(0, 3), 24.0, Color(0, 0, 0, 0.07))
-		draw_circle(Vector2.ZERO, 24.0, ACCENT)
-		draw_circle(Vector2.ZERO, 20.0, Color("f3eadf"))
-		Things.draw(self, _plain(d["target"]), Vector2.ZERO, 16.0)
-		draw_set_transform(p, facing(p), Vector2.ONE)
 	# The result: in level 1 the outline comes alive in colour; later, the robot's guess in a thought bubble.
 	if d["result"] != "":
 		if level_no == 1:
-			Things.draw(self, _plain(d["target"]), Vector2.ZERO, 70.0)
+			Things.draw(cv, _plain(d["target"]), Vector2.ZERO, 70.0)
 		else:
 			var b := Vector2(0, -PAD_HALF - 40.0)
 			var ring := Color("6fa866") if d["result"] == "right" else Color("eeb050")
 			for k in 2:
-				draw_circle(b + Vector2(18 + k * 10, -30 - k * 12), 4.0 + k * 2.0, Color("fffaf2"))
-			draw_circle(b + Vector2(0, 3), 35.0, Color(0, 0, 0, 0.07))
-			draw_circle(b, 35.0, ring)
-			draw_circle(b, 30.0, Color("fffaf2"))
-			draw_arc(b, 24.0, PI * 1.1, PI * 1.45, 8, Color(ACCENT, 0.7), 4.0)
+				cv.draw_circle(b + Vector2(18 + k * 10, -30 - k * 12), 4.0 + k * 2.0, Color("fffaf2"))
+			cv.draw_circle(b + Vector2(0, 3), 35.0, Color(0, 0, 0, 0.07))
+			cv.draw_circle(b, 35.0, ring)
+			cv.draw_circle(b, 30.0, Color("fffaf2"))
+			cv.draw_arc(b, 24.0, PI * 1.1, PI * 1.45, 8, Color(ACCENT, 0.7), 4.0)
 			if d["guess"] != "":
-				Things.draw(self, _plain(d["guess"]), b, 23.0)
-	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+				Things.draw(cv, _plain(d["guess"]), b, 23.0)
+	cv.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+
+
+func _paint_light(on: bool) -> void:
+	if on:
+		cv.draw_circle(Vector2.ZERO, Players.LIGHT_R * 1.9, Color(Players.LIGHT_ON, 0.25))
+	cv.draw_circle(Vector2.ZERO, Players.LIGHT_R, Players.LIGHT_ON if on else Players.LIGHT_OFF)
+	cv.draw_arc(Vector2.ZERO, Players.LIGHT_R, 0.0, TAU, 32, Players.LIGHT_RIM, 3.0, true)
+
+
+## The badge showing what to draw (a stamp; its shadow turns with it, as it always did).
+func _paint_badge(kind: String) -> void:
+	cv.draw_circle(Vector2(0, 3), 24.0, Color(0, 0, 0, 0.07))
+	cv.draw_circle(Vector2.ZERO, 24.0, ACCENT)
+	cv.draw_circle(Vector2.ZERO, 20.0, Color("f3eadf"))
+	Things.draw(cv, _plain(kind), Vector2.ZERO, 16.0)
 
 
 static func _plain(kind: String) -> Dictionary:
@@ -563,10 +772,10 @@ static func _plain(kind: String) -> Dictionary:
 
 func _crayon_line(pts: PackedVector2Array, col: Color) -> void:
 	if pts.size() >= 2:
-		draw_polyline(pts, col, 7.0)
+		cv.draw_polyline(pts, col, 7.0)
 	for k in [0, pts.size() - 1]:
 		if pts.size() > 0:
-			draw_circle(pts[k], 3.5, col)
+			cv.draw_circle(pts[k], 3.5, col)
 
 
 func _dotted(line: Array) -> void:
@@ -575,4 +784,4 @@ func _dotted(line: Array) -> void:
 		var b: Vector2 = line[k + 1]
 		var n := maxi(1, int(a.distance_to(b) / 14.0))
 		for j in n:
-			draw_circle(a.lerp(b, float(j) / n), 3.0, ACCENT.darkened(0.12))
+			cv.draw_circle(a.lerp(b, float(j) / n), 3.0, ACCENT.darkened(0.12))

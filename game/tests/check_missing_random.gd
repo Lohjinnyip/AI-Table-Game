@@ -43,8 +43,8 @@ func play_setup(g, r: Dictionary, n: int) -> String:
 		return "watered none of its own"
 	if dry.is_empty():
 		return "nothing went dry"
-	if n > 0 and colours.size() < 2:
-		return "round 2: only one colour went dry"
+	if colours.size() < [1, 2, 3][n]:
+		return "too few colours went dry"
 	# Kids show what they find, in any order: each time, the first hidden vegetable that helps.
 	var pool: Array = r["garden"].duplicate()
 	pool.shuffle()
@@ -131,7 +131,7 @@ func play_round() -> bool:
 	for pl in level.plants:
 		if pl["state"] == "watered":
 			only_target = only_target and pl["item"]["apple"]
-	var ok: bool = only_target and level.results.count("right") >= 1 and (n == 0 or colours.size() >= 2)
+	var ok: bool = only_target and level.results.count("right") >= 1 and colours.size() >= [1, 2, 3][n]
 	var shows := 0
 	var guard := 0
 	while level.phase == level.Phase.FIND and guard < 40:
@@ -166,7 +166,7 @@ func play_round() -> bool:
 
 func _initialize() -> void:
 	var g = Garden.new()
-	for n in 2:
+	for n in 3:
 		var bad := 0
 		var targets := {}
 		var why := {}
@@ -179,7 +179,7 @@ func _initialize() -> void:
 				why[w] = why.get(w, 0) + 1
 		# Played again here with fresh cards; a rare miss is the cards' colour noise (restart re-checks the real cards).
 		check(bad <= 2, "round %d: 50 random set-ups play right with fresh cards (%d missed: %s)" % [n + 1, bad, why])
-		check(targets.size() >= 4, "round %d: different vegetables from run to run (%d kinds)" % [n + 1, targets.size()])
+		check(targets.size() >= (4 if n < 2 else 2), "round %d: different vegetables from run to run (%d kinds)" % [n + 1, targets.size()])
 	var a: Dictionary = g.make_round(0, "corn")
 	check(a["target"] != "corn", "a new round is never about the last round's vegetable")
 	g.free()
@@ -193,8 +193,10 @@ func _initialize() -> void:
 	for k in 8:
 		if k > 0:
 			last = level.target()
-			level.restart()
+			level._done()   # a finished round moves on: easy, medium, hard, then the top stage again and again
 			await frames(5)
+			check(level.variant == mini(k, 2) and level.top == (k >= 3),
+				"round %d of the visit is %s" % [k + 1, "the top stage (stage 4)" if k >= 3 else "round %d" % (k + 1)])
 			check(level.target() != last, "next round: a different vegetable (%s after %s)" % [level.target(), last])
 		if not await play_round():
 			break

@@ -132,6 +132,7 @@ func dress(weather: String, kinds: Array) -> bool:
 func _initialize() -> void:
 	Engine.time_scale = 8.0
 	level = load("res://scripts/level_testfix.gd").new()
+	level.fixed = true   # the hand-picked rounds (VARIANTS); random rounds are checked in check_testing_random
 	root.add_child(level)
 	await frames(5)
 
@@ -174,6 +175,8 @@ func _initialize() -> void:
 	check(level.outfit("snow").is_empty(), "the robot has nothing it thinks is for snow")
 	var helpful := shelf_cards().filter(func(c): return level.helps(c.item))
 	check(helpful.size() >= 2, "the shelf holds at least two pieces that would help (%d)" % helpful.size())
+	check(level._tutorial_on() and level._tutorial_move() == {"at": level.lever_pos(0)},
+		"tutorial hand, round 1: first it shows pulling the lever")
 
 	# A test run: the robot dresses each day, snow dolls stay empty, a row of lamps.
 	tap(3, level.lever_pos(0))
@@ -193,9 +196,13 @@ func _initialize() -> void:
 	check(Clothes.feel_for(level.dressed[0], "sun") == "" and level.dressed[0].size() == 3,
 		"the sun doll wears three sun pieces")
 
+	check(level._tutorial_move() == {"at": level.button_pos("snow")}, "tutorial hand: after a run, it taps the snow button")
 	# Dressing the kids' doll: pick snow, put on a hat and a coat; the robot remembers them for snow.
 	tap(2, level.button_pos("snow"))
 	check(level.doll_weather == "snow", "tapping the snow button sets the kids' doll's weather")
+	var hand: Dictionary = level._tutorial_move()
+	check(hand.has("card") and level.helps(hand["card"].item) and hand["to"].distance_to(TestFix.DOLL) < TestFix.DOLL_HIT,
+		"tutorial hand: then it drags a helpful piece onto the doll")
 	var ok := await dress("snow", ["woolhat"])
 	check(ok and level.worn.has("head") and memory_of("snow") == ["woolhat"], "a wool hat on the snow doll: the robot remembers it for snow")
 	check(level.outfit("snow").has("head") and not level.outfit("snow").has("body"), "now the robot has a snow hat but no snow coat")
@@ -211,15 +218,41 @@ func _initialize() -> void:
 	check(last_score() == 5 and level.runs.size() == 3, "run 3: all five dolls dressed right " + str(level.runs))
 	check(level.phase == TestFix.Phase.DONE and level.robot.celebrate, "the round is done: the robot dances")
 
-	# Round 2: snow boots missing.
-	level.restart()
+	# Round 2 (medium): snow boots missing. Only a finished round moves on.
+	level._done()
 	await frames(3)
+	check(level.variant == 1, "a finished round moves on to round 2")
 	check(level.score_now() == 3 and level.outfit("snow").has("head") and not level.outfit("snow").has("feet"),
 		"round 2 starts at 3 of 5: no snow boots")
+	check(not level._tutorial_on(), "no tutorial hand in round 2")
 	ok = await dress("snow", ["snowboots"])
 	check(ok, "snow boots came to the shelf")
 	await run_test()
 	check(last_score() == 5 and level.phase == TestFix.Phase.DONE, "round 2: snow boots fix it " + str(level.runs))
+
+	# Round 3 (hard): the sun hat and the wellies missing, two subtle misses on two kinds of day.
+	level._done()
+	await frames(3)
+	check(level.variant == 2 and level.score_now() == 2 and not level.outfit("sun").has("head")
+		and not level.outfit("rain").has("feet") and level.outfit("rain").has("body"),
+		"round 3 starts at 2 of 5: no sun hat, no wellies")
+	ok = await dress("sun", ["sunhat"])
+	check(ok, "a sun hat came to the shelf")
+	await run_test()
+	check(last_score() == 3, "the sun hat fixes the sun day only: 3 of 5")
+	ok = await dress("rain", ["wellies"])
+	check(ok, "wellies came to the shelf")
+	await run_test()
+	check(last_score() == 5 and level.phase == TestFix.Phase.DONE, "round 3: the wellies too, all five right " + str(level.runs))
+	level._done()
+	await frames(3)
+	check(level.top and level.variant == 2, "after the hard round, the top stage (stage 4)")
+	level._done()
+	await frames(3)
+	check(level.top and level.variant == 2, "after the top stage, the top stage again")
+	level.restart()   # what a table left alone does
+	await frames(3)
+	check(level.variant == 0, "a table left alone starts easy again (not one round harder)")
 
 	# The robot keeps only two per weather and place; a mistake is learned like anything else.
 	level.restart()

@@ -18,14 +18,37 @@ extends "res://scripts/play_level.gd"
 ## way through (checked), and each level is harder than the one before:
 ##   level 1: no puddles, the treat 4 to 6 steps away;
 ##   level 2: 3 or 4 puddles on or beside the short way, so the pup has to go round (6 to 8 steps, plus the way round);
-##   level 3: 4 or 5 puddles, and once the pup knows the way the treat rolls to a far new tile.
+##   level 3: 4 or 5 puddles, and once the pup knows the way the treat rolls to a far new tile;
+##   top stage (stage 4, again and again): level 3 with the treat further off (7 to 9 steps) and 5 or 6 puddles.
 ## `fixed = true` (set before the level is added) plays the old hand-made layout; check_trying uses it.
+##
+## 1 to 4 players (docs/PLAYERS-PLAN.md): with 1 player everything is as it always was (the kid drags the treat and,
+## in level 2, the puddles, and the pup learns again). With 2 to 4 players the kids build the pup's world together
+## (the user, 24 Dec 2026: teamwork, "both": pass to each other, and everyone has a part):
+## - Each level starts with the treat and puddles off the rug, dealt to the kids' trays: one tray right at each kid's
+##   seat, all the same (two slots, the kid's light between them), on a slightly smaller rug (CELL_TEAM) so every tray
+##   fits. Faint outlines on the rug show where each piece goes. A piece starts in the tray of the kid farthest from
+##   its outline, so it has to be passed across the table (let go on the rug or the floor it stays there, for anyone to
+##   carry on). Level 1 has extra puddles off the pup's way, so every kid has a part.
+## - A piece let go on a matching outline clicks in and stays. A kid's light turns on when all their pieces are in.
+##   The pup waits on its cushion until every light is on, then tries and learns as before; so the level can only end
+##   once every kid's part is done, never from one fast kid alone.
+## - Decorations (the toys by the rim) are left out with 3 to 4 players, and kept away from the trays with 2.
+##
+## Stays put (the user, 24 Dec 2026: small kids can't reach across the table, so they relay things through the middle):
+## - 1 player: the treat and the puddles always sit on a tile (the pup's world). Let go on a free tile they go there,
+##   on a taken tile (the start, another piece, the robot) they go back as before, and let go off the rug, on the
+##   floor, they go to the free tile nearest where they were let go, not back across the table.
+## - 2 to 4 players: a piece not yet in let go on a free rug tile lies there, and on the floor it stays where it was
+##   let go; let go by its tray slot it goes home; on a taken tile or the wrong kind of outline it goes back to where
+##   it was.
 
 const PieceScript := preload("res://scripts/piece.gd")
 
 const GRID := 7
 const CELL := 96.0
 const ORIGIN := Vector2(540, 540) - Vector2(GRID * CELL / 2.0, GRID * CELL / 2.0)
+const CELL_TEAM := 78.0     # 2 to 4 players: a slightly smaller rug, so every kid's tray fits right at their seat
 const MIDDLE := Vector2i(3, 3)        # the big robot sits here: no tile
 const START := Vector2i(0, 3)
 const TREAT_AT := Vector2i(6, 3)
@@ -33,6 +56,7 @@ const TREAT_MOVED := Vector2i(3, 6)   # level 3: where the treat rolls to
 const PUDDLES_2: Array[Vector2i] = [Vector2i(5, 2), Vector2i(5, 3), Vector2i(5, 4)]
 ## Random layouts, per level: [fewest steps from start to treat with no puddles (min, max), puddles (min, max)].
 const LAYOUT := {1: [4, 6, 0, 0], 2: [6, 8, 3, 4], 3: [6, 8, 4, 5]}
+const LAYOUT_TOP := [7, 9, 5, 6]
 const DETOUR_MAX := 4     # puddles may make the way at most this many steps longer
 const MOVE_FAR := 4       # level 3: the treat rolls at least this far (tiles across plus down) from where it was
 const DIRS: Array[Vector2i] = [Vector2i(1, 0), Vector2i(0, 1), Vector2i(-1, 0), Vector2i(0, -1)]
@@ -72,6 +96,15 @@ var last_result := ""             # treat, splash, tired
 var result_at := -9.0
 var moved := false                # level 3: the treat has moved
 var first_after_move: Array[Vector2i] = []   # level 3: where the first try after the move went
+var _tut_target := {}                 # tutorial: treat tile -> the tile the hand suggests
+var cell := CELL                      # this level's tile size (CELL, or CELL_TEAM with 2 to 4 players)
+var origin := ORIGIN                  # the rug's top left tile corner
+var parts: Array[PieceScript] = []    # 2 to 4 players: the pieces the kids put on the rug (the treat, puddles)
+var part_seat := {}                   # part -> the seat whose tray it starts in
+var part_home := {}                   # part -> its slot in that tray
+var placed := {}                      # part -> true once it sits on a matching outline (then it stays)
+var outlines: Array = []              # [cell, kind]: where the parts go (faint outlines on the rug)
+var _where := {}                      # part (not yet in) -> ["home"], ["tile", cell] or ["floor", where]
 
 
 func level_count() -> int:
@@ -92,7 +125,19 @@ func _start_level(n: int) -> void:
 	first_after_move.clear()
 	for p in puddles:
 		p.queue_free()
+	for p in parts:
+		if p != treat and not p in puddles and is_instance_valid(p):
+			p.queue_free()
 	puddles.clear()
+	parts.clear()
+	part_seat.clear()
+	part_home.clear()
+	placed.clear()
+	outlines.clear()
+	_where.clear()
+	cell = CELL_TEAM if team() else CELL
+	robot.scale = Vector2.ONE * (cell / CELL)   # the big robot fits its smaller middle tile too
+	origin = CENTRE - Vector2(GRID * cell / 2.0, GRID * cell / 2.0)
 	var lay := make_layout(n)
 	start_cell = lay["start"]
 	moved_to = lay["moved"]
@@ -106,9 +151,240 @@ func _start_level(n: int) -> void:
 		p.position = cell_pos(c)
 		puddles.append(p)
 	if not fixed:
-		_toys.erase(n)      # new toys by the rim each run
-	_backdrop_level = 0     # draw the backdrop again (new toys, or the same level started again)
+		_toys.clear()       # new toys by the rim each run
+	_runs += 1              # draw the scenery again (new toys, or the same level started again)
+	_tut_target.clear()
+	_deal_parts()
 	_new_try()
+
+
+# ---------------------------------------------------------------- 2 to 4 players: build the pup's world together
+
+const TRAY_R := 452.0       # each kid's tray: this far from the middle, right at their seat (the same for everyone)
+const TRAY_SLOT := 56.0     # its two slots sit this far either side of the kid's light (in the tray's middle)
+const SLOT_R := 34.0
+const PART_SCALE := 0.8     # a part waiting in a tray, lying about, or on the floor
+const PARTS_EACH := 2       # at most this many parts per kid (any more puddles are on the rug from the start)
+const HOME_NEAR := 60.0     # let go this close to its tray slot, a part goes home
+
+
+func team() -> bool:
+	return Players.count >= 2
+
+
+## Seat `seat`'s tray slot k (0 or 1), either side of the kid's light at TRAY_R.
+func tray_slot(seat: int, k: int) -> Vector2:
+	var a: float = Players.seats[seat]
+	return CENTRE + Vector2.from_angle(a) * TRAY_R + Vector2.from_angle(a + PI / 2.0) * TRAY_SLOT * (1.0 if k == 0 else -1.0)
+
+
+## How far a point is from the rug (its border included); 0 on the rug.
+func rug_gap(p: Vector2) -> float:
+	var half := GRID * cell / 2.0 + RUG_PAD
+	return Vector2(maxf(absf(p.x - CENTRE.x) - half, 0.0), maxf(absf(p.y - CENTRE.y) - half, 0.0)).length()
+
+
+## 2 to 4 players: the treat and puddles of this level's layout go to the kids' trays (at most PARTS_EACH each; the
+## treat first, then the puddles; any more puddles stay on the rug). Each piece goes to the kid farthest from where it
+## belongs, so it has to be passed. Level 1 (no puddles) gets extra puddles off the pup's way, so every kid has a part.
+func _deal_parts() -> void:
+	if not team():
+		return
+	var pool: Array[PieceScript] = [treat]
+	pool.append_array(puddles)
+	if pool.size() < Players.count:
+		var none: Array[Vector2i] = []
+		var near := {}
+		for c in way_between(start_cell, treat_cell(), none):
+			for d in [Vector2i.ZERO] + DIRS:
+				near[c + d] = true
+		var free: Array[Vector2i] = []
+		for y in GRID:
+			for x in GRID:
+				var c := Vector2i(x, y)
+				if on_rug(c) and not near.has(c) and not c in puddle_cells():
+					free.append(c)
+		free.shuffle()
+		while pool.size() < Players.count and not free.is_empty():
+			var c: Vector2i = free.pop_back()
+			var pd := _piece("puddle", _paint_puddle)
+			pd.slot = idx(c)
+			pd.position = cell_pos(c)
+			puddles.append(pd)
+			pool.append(pd)
+	pool = pool.slice(0, mini(pool.size(), PARTS_EACH * Players.count))
+	var left := Players.share(pool.size())
+	var used: Array[int] = []
+	used.resize(Players.count)
+	used.fill(0)
+	for p in pool:
+		var at := cell_pos(cell_of(p.slot))
+		var best := 0
+		var best_d := -1.0
+		for s in Players.count:
+			var d := at.distance_to(CENTRE + Vector2.from_angle(Players.seats[s]) * TABLE_R)
+			if left[s] > 0 and d > best_d:
+				best_d = d
+				best = s
+		left[best] -= 1
+		outlines.append([cell_of(p.slot), p.kind])
+		if p != treat:
+			puddles.erase(p)
+		part_seat[p] = best
+		part_home[p] = tray_slot(best, used[best])
+		used[best] += 1
+		p.slot = -1
+		p.home = part_home[p]
+		p.position = p.home
+		p.state = "belt"
+		p.scale = Vector2.ONE * PART_SCALE
+		p.target_scale = PART_SCALE
+		p.rotation = Players.facing(best)
+		p.target_rot = p.rotation
+		_where[p] = ["home"]
+		parts.append(p)
+
+
+## Is seat s's part done (all their pieces in)?
+func seat_done(s: int) -> bool:
+	for p in parts:
+		if part_seat[p] == s and not placed.has(p):
+			return false
+	return true
+
+
+## Each kid's light, in seat order.
+func lights() -> Array:
+	var out := []
+	for s in Players.count:
+		out.append(seat_done(s))
+	return out
+
+
+## 2 to 4 players and not every piece is in yet: the pup waits on its cushion.
+func waiting() -> bool:
+	return team() and parts.any(func(p): return not placed.has(p))
+
+
+## Is something (other than `me`) on tile c: the start, the treat, a puddle, a piece lying there?
+func _taken(c: Vector2i, me: PieceScript) -> bool:
+	if c == start_cell:
+		return true
+	for q in [treat] + puddles + parts:
+		if q != me and q != null and q.slot >= 0 and cell_of(q.slot) == c:
+			return true
+	return false
+
+
+## The outline of `kind` on tile c that is still open (nothing in it), or false.
+func _open_outline(c: Vector2i, kind: String) -> bool:
+	for o in outlines:
+		if o[0] == c and o[1] == kind:
+			return true
+	return false
+
+
+func _any_open_outline(c: Vector2i) -> bool:
+	return _open_outline(c, "treat") or _open_outline(c, "puddle")
+
+
+## A piece not yet in is let go at `at`.
+func _drop_part(p: PieceScript, at: Vector2) -> void:
+	p.state = "belt"
+	var c := cell_at(at)
+	if c != Vector2i(-1, -1) and rug_gap(at) <= 0.0:
+		if _open_outline(c, p.kind) and not _taken(c, p):
+			_place(p, c)
+		elif not _taken(c, p) and not _any_open_outline(c):
+			p.slot = idx(c)            # lies on the rug, for anyone to carry on
+			_where[p] = ["tile", c]
+			Sfx.play("drop")
+		else:
+			_back(p)                   # a taken tile, or the wrong kind of outline
+		return
+	if at.distance_to(part_home[p]) <= HOME_NEAR or at.distance_to(CENTRE) > RIM_IN:
+		p.slot = -1                    # back in its tray
+		_where[p] = ["home"]
+		return
+	p.slot = -1                        # on the floor: it stays where it was let go
+	p.state = "rest"
+	p.target_pos = _floor_spot(at)
+	p.target_rot = facing(p.target_pos)
+	p.target_scale = PART_SCALE
+	_where[p] = ["floor", p.target_pos]
+	Sfx.play("drop")
+
+
+## Back to where it was before it was picked up.
+func _back(p: PieceScript) -> void:
+	var w: Array = _where.get(p, ["home"])
+	match w[0]:
+		"tile":
+			p.slot = idx(w[1])
+		"floor":
+			p.slot = -1
+			p.state = "rest"
+			p.target_pos = w[1]
+		_:
+			p.slot = -1
+
+
+## A piece clicks into its outline: it stays there, and its kid's light may turn on. All in: the pup starts.
+func _place(p: PieceScript, c: Vector2i) -> void:
+	p.slot = idx(c)
+	placed[p] = true
+	_where.erase(p)
+	for k in outlines.size():
+		if outlines[k][0] == c and outlines[k][1] == p.kind:
+			outlines.remove_at(k)
+			break
+	if p.kind == "puddle":
+		puddles.append(p)
+	p.target_scale = 1.0
+	p.squish(0.6)
+	Sfx.play("pop")
+	goal_reached()
+	if not waiting():
+		robot.set_mood("happy", 0.8)
+		resting = REST
+		_new_try()
+
+
+## Where a piece let go on the floor lies: off the rug, inside the rim and off the house buttons.
+func _floor_spot(at: Vector2) -> Vector2:
+	var cap := RIM_IN - SLOT_R - 4.0
+	for k in 3:
+		var off := at - CENTRE
+		if off.length() > cap:
+			at = CENTRE + off.normalized() * cap
+		if rug_gap(at) < SLOT_R + 4.0:
+			# push it out from the rug, straight away from the rug's nearest edge
+			var half := GRID * cell / 2.0 + RUG_PAD + SLOT_R + 4.0
+			var d := at - CENTRE
+			if absf(d.x) - half > absf(d.y) - half:
+				at.x = CENTRE.x + signf(d.x) * half
+			else:
+				at.y = CENTRE.y + signf(d.y) * half
+		for a in HomeButton.SPOT_ANGLES:
+			var hb: Vector2 = CENTRE + Vector2.from_angle(a) * HomeButton.SPOT_R
+			var keep := HomeButton.R + SLOT_R + 4.0
+			if at.distance_to(hb) < keep:
+				var away := at - hb
+				at = hb + (away.normalized() if away.length() > 1.0 else (CENTRE - hb).normalized()) * keep
+	return at
+
+
+## The nearest open outline a piece fits (for the tutorial hand); (-1, -1) if none.
+func outline_for(p: PieceScript) -> Vector2i:
+	var best := Vector2i(-1, -1)
+	var best_d := INF
+	for o in outlines:
+		if o[1] == p.kind and not _taken(o[0], p):
+			var d := cell_pos(o[0]).distance_to(p.position)
+			if d < best_d:
+				best_d = d
+				best = o[0]
+	return best
 
 
 ## Where things go for level n: {"start", "treat", "puddles", "moved"} (moved: level 3's new treat tile).
@@ -119,7 +395,7 @@ func make_layout(n: int) -> Dictionary:
 		if n == 2:
 			pf.assign(PUDDLES_2)
 		return {"start": START, "treat": TREAT_AT, "puddles": pf, "moved": TREAT_MOVED}
-	var spec: Array = LAYOUT[clampi(n, 1, 3)]
+	var spec: Array = LAYOUT_TOP if top and n == 3 else LAYOUT[clampi(n, 1, 3)]
 	var all: Array[Vector2i] = []
 	var rim: Array[Vector2i] = []
 	for y in GRID:
@@ -189,6 +465,7 @@ func _piece(kind: String, painter: Callable) -> PieceScript:
 	var p := PieceScript.new()
 	p.kind = kind
 	p.painter = painter
+	p.look = func(q: PieceScript): return _stamp_ready(_piece_key(q))   # redraws only when its picture changes
 	p.target_pos = Vector2.ZERO
 	add_child(p)
 	return p
@@ -205,11 +482,11 @@ func cell_of(i: int) -> Vector2i:
 
 
 func cell_pos(c: Vector2i) -> Vector2:
-	return ORIGIN + (Vector2(c) + Vector2(0.5, 0.5)) * CELL
+	return origin + (Vector2(c) + Vector2(0.5, 0.5)) * cell
 
 
 func cell_at(p: Vector2) -> Vector2i:
-	var c := Vector2i(floori((p.x - ORIGIN.x) / CELL), floori((p.y - ORIGIN.y) / CELL))
+	var c := Vector2i(floori((p.x - origin.x) / cell), floori((p.y - origin.y) / cell))
 	return c if on_rug(c) else Vector2i(-1, -1)
 
 
@@ -372,12 +649,22 @@ func _move_treat() -> void:
 
 func _play_step(delta: float) -> void:
 	# Pieces sit on their tiles unless a finger holds them.
-	for p in [treat] + puddles:
-		if p != null and p.state == "belt":
+	for p in [treat] + puddles + parts:
+		if p == null or p.state != "belt":
+			continue
+		if p.slot >= 0:
 			p.target_pos = cell_pos(cell_of(p.slot))
 			p.target_rot = 0.0
+			if p in parts and not placed.has(p):
+				p.target_scale = PART_SCALE
+		elif p in parts:
+			p.target_pos = part_home[p]
+			p.target_rot = Players.facing(part_seat[p])
+			p.target_scale = PART_SCALE
 	pup_pos = pup_pos.lerp(cell_pos(pup_cell), 1.0 - exp(-14.0 * delta))
 	robot.look_at_pos = pup_pos
+	if waiting():
+		return   # 2 to 4 players: the pup waits on its cushion until every kid's part is in
 	if resting > 0.0:
 		resting -= delta
 		return
@@ -393,6 +680,11 @@ func _grabbable() -> Array[Card]:
 	var out: Array[Card] = []
 	if stage != "play":
 		return out
+	if team():
+		for p in parts:
+			if not placed.has(p):
+				out.append(p)
+		return out
 	if treat != null and not (level_no == 3 and moved):
 		out.append(treat)
 	if level_no == 2:
@@ -402,14 +694,61 @@ func _grabbable() -> Array[Card]:
 
 
 func _drop(c: Card, _b: int) -> void:
+	var p := c as PieceScript
+	var at := c.target_pos
+	if p in parts:
+		_drop_part(p, at)
+		return
+	var tile := cell_at(at)
 	c.state = "belt"
-	var cell := cell_at(c.target_pos)
-	var taken := [start_cell, treat_cell()] + puddle_cells()
-	if cell == Vector2i(-1, -1) or cell in taken:
-		return   # back to its tile
-	(c as PieceScript).slot = idx(cell)
+	if rug_gap(at) > 0.0:
+		tile = _free_tile_near(at, p)   # let go on the floor: the free tile nearest where it was let go
+		if tile == Vector2i(-1, -1) or idx(tile) == p.slot:
+			return
+	else:
+		var taken := [start_cell, treat_cell()] + puddle_cells()
+		if tile == Vector2i(-1, -1) or tile in taken:
+			return   # back to its tile
+		if p.kind == "puddle":
+			var pud := puddle_cells()
+			pud.erase(cell_of(p.slot))
+			pud.append(tile)
+			if steps_between(start_cell, treat_cell(), pud) < 0:
+				return   # it would block the only way: back to its tile
+	p.slot = idx(tile)
 	streak = 0
 	Sfx.play("drop")
+	goal_reached()
+
+
+## The free tile nearest `at` that piece `me` (the treat or a puddle) may go on: not the start, not another piece, and
+## the pup still has a way to the treat. (-1, -1) if none.
+func _free_tile_near(at: Vector2, me: PieceScript) -> Vector2i:
+	var others: Array[Vector2i] = []
+	for q in [treat] + puddles:
+		if q != me and q != null:
+			others.append(cell_of(q.slot))
+	var best := Vector2i(-1, -1)
+	var best_d := INF
+	for y in GRID:
+		for x in GRID:
+			var c := Vector2i(x, y)
+			if not on_rug(c) or c == start_cell or c in others:
+				continue
+			var d := cell_pos(c).distance_to(at)
+			if d >= best_d:
+				continue
+			var pud := puddle_cells()
+			if me.kind == "puddle":
+				pud.erase(cell_of(me.slot))
+				pud.append(c)
+				if steps_between(start_cell, treat_cell(), pud) < 0:
+					continue
+			elif steps_between(start_cell, c, pud) < 0:
+				continue
+			best_d = d
+			best = c
+	return best
 
 
 func _play_tap(p: Vector2) -> bool:
@@ -421,6 +760,53 @@ func _play_tap(p: Vector2) -> bool:
 
 func _play_progress() -> bool:
 	return tries > 0
+
+
+## Level 1: the kids' part is done once the treat is TUT_NEAR steps or less from the start (what the hand shows). From
+## then on the pup finishes the level by itself: by learning the short way, or after MAX_TRIES tries.
+func kids_part_done() -> bool:
+	if team():
+		return level_no == 1 and not parts.is_empty() and not waiting()
+	return level_no == 1 and treat != null and steps_between(start_cell, treat_cell(), puddle_cells()) <= TUT_NEAR
+
+
+## The tutorial hand (level 1): drag the treat closer, to a tile TUT_NEAR steps from the pup's start (the one nearest
+## where it is now). The pup then learns its way quickly. Nothing once the treat is that close, or while a piece is held.
+const TUT_NEAR := 3
+
+func _tutorial_move() -> Dictionary:
+	if team():
+		# 2 to 4 players: carry a piece into its outline (one at a time); nothing once all are in.
+		if stage != "play" or level_no != 1 or _any_held():
+			return {}
+		for p in parts:
+			if placed.has(p) or not p.state in ["belt", "rest"]:
+				continue
+			var to := outline_for(p)
+			if to != Vector2i(-1, -1):
+				return {"from": p.position, "to": cell_pos(to), "card": p}
+		return {}
+	if stage != "play" or level_no != 1 or treat == null or treat.state != "belt" or _any_held():
+		return {}
+	var tc := treat_cell()
+	if not _tut_target.has(tc):
+		var best := Vector2i(-1, -1)
+		if steps_between(start_cell, tc, puddle_cells()) > TUT_NEAR:
+			var best_d := INF
+			for y in GRID:
+				for x in GRID:
+					var c := Vector2i(x, y)
+					if on_rug(c) and c != start_cell and not c in puddle_cells() \
+							and steps_between(start_cell, c, puddle_cells()) == TUT_NEAR:
+						var dd := Vector2(c - tc).length()
+						if dd < best_d:
+							best_d = dd
+							best = c
+		_tut_target[tc] = best
+	var to: Vector2i = _tut_target[tc]
+	if to == Vector2i(-1, -1):
+		return {}
+	return {"from": treat.position, "to": cell_pos(to), "card": treat}
 
 
 # ---------------------------------------------------------------- drawing
@@ -437,6 +823,9 @@ const LOOKS := [
 		"tiles": [Color("f3f7f6"), Color("e4eef0")], "toys": ["duck", "rocket", "kite", "top", "car", "teddy", "duck", "blocks"]},
 	{"floor": Color("e9d8bf"), "plank": Color("dac6a6"), "stripe": Color("8cc084"),
 		"tiles": [Color("f5f8ec"), Color("e8efd9")], "toys": ["rocket", "teddy", "top", "kite", "blocks", "duck", "car", "rocket"]},
+	# The top stage: a lilac rug.
+	{"floor": Color("e8d5bd"), "plank": Color("dac4a5"), "stripe": Color("b39ddb"),
+		"tiles": [Color("f7f3fb"), Color("ece6f4")], "toys": ["balloon", "drum", "yoyo", "teddy", "jigsaw", "duck", "rockinghorse", "balloon"]},
 ]
 const RUG_PAD := 18.0         # the rug's border round the tiles
 const TOY_R := 448.0
@@ -444,23 +833,16 @@ const TOY_ANGLES := [-0.3, 0.3, 1.27, 1.87, 2.84, 3.44, 4.41, 5.01]   # beside e
 const ARROW := Color("9c7b62")
 
 var _toys := {}    # per level: the toys by the rim, made once so their small random tints stay put
-var _backdrop: Node2D          # the floor, toys and rug, drawn once per level (not every frame)
-var _backdrop_level := 0
-
-
-## Draws the parts that never move behind the level, and only again when the level changes.
-class Backdrop extends Node2D:
-	var game
-	func _draw() -> void:
-		game._paint_backdrop(self)
+var _runs := 0     # levels started: each start may pick new toys, so the scenery is drawn again (see _scenery_key)
 
 
 func _look() -> Dictionary:
-	return LOOKS[clampi(level_no - 1, 0, LOOKS.size() - 1)]
+	return LOOKS[look_index(LOOKS.size())]
 
 
 func _toy_items() -> Array:
-	if not _toys.has(level_no):
+	var key := look_index(LOOKS.size())
+	if not _toys.has(key):
 		var out := []
 		var names: Array = _look()["toys"]
 		if not fixed:
@@ -472,123 +854,247 @@ func _toy_items() -> Array:
 				names.append(pool[i % pool.size()])
 		for k in names:
 			out.append(Things.make(k))
-		_toys[level_no] = out
-	return _toys[level_no]
+		_toys[key] = out
+	return _toys[key]
 
 
 func _box_poly(a: Vector2, b: Vector2) -> PackedVector2Array:
 	return PackedVector2Array([a, Vector2(b.x, a.y), b, Vector2(a.x, b.y)])
 
 
-func _tile(ci: CanvasItem, c: Vector2i, inset: float, col: Color) -> void:
-	var p := ORIGIN + Vector2(c) * CELL
-	Things._soft_poly(ci, _box_poly(p + Vector2(inset, inset), p + Vector2(CELL - inset, CELL - inset)), 10.0, col)
+func _tile(c: Vector2i, inset: float, col: Color) -> void:
+	var p := origin + Vector2(c) * cell
+	Things._soft_poly(cv, _box_poly(p + Vector2(inset, inset), p + Vector2(cell - inset, cell - inset)), 10.0, col)
 
 
-func _make_backdrop() -> void:
-	_backdrop = Backdrop.new()
-	_backdrop.game = self
-	_backdrop.show_behind_parent = true
-	add_child(_backdrop)
-	move_child(_backdrop, 0)
+## The scenery follows the level start too (new toys each run, and the rug's size with 1 or 2 to 4 players).
+func _scenery_key() -> Array:
+	return super() + [_runs]
 
 
-## The floor, the toys, the rug and its plain tiles (on the backdrop node).
-func _paint_backdrop(ci: CanvasItem) -> void:
+## The still scenery, drawn once per look (BeltLevel.scenery): the floor, the toys, the rug and its plain tiles,
+## and the wooden rim.
+func _paint_scenery() -> void:
 	var lk := _look()
-	ci.draw_circle(CENTRE, TABLE_R, lk["floor"])
+	cv.draw_circle(CENTRE, TABLE_R, lk["floor"])
 	# Floor planks: long boards across the table, with a joint here and there.
 	for k in range(-8, 9):
 		var y := 540.0 + k * 64.0
 		var half := sqrt(maxf(0.0, 525.0 * 525.0 - (y - 540.0) * (y - 540.0)))
 		if half > 20.0:
-			ci.draw_line(Vector2(540 - half, y), Vector2(540 + half, y), lk["plank"], 3.0)
+			cv.draw_line(Vector2(540 - half, y), Vector2(540 + half, y), lk["plank"], 3.0)
 			var jx := 540.0 + (190.0 if k % 2 == 0 else -150.0) + (k % 3) * 70.0
 			if absf(jx - 540.0) < half - 20.0:
-				ci.draw_line(Vector2(jx, y), Vector2(jx, y + 64.0), lk["plank"], 3.0)
+				cv.draw_line(Vector2(jx, y), Vector2(jx, y + 64.0), lk["plank"], 3.0)
 	# Toys lying by the rim, upright for the nearest side.
 	var toys := _toy_items()
 	for k in toys.size():
+		if Players.count >= 3:
+			break   # decorations are left out with 3 to 4 players
+		if team() and range(Players.count).any(func(st): return absf(angle_difference(TOY_ANGLES[k], Players.seats[st])) < 0.5):
+			continue   # 2 players: no toys by the trays
 		var tp: Vector2 = CENTRE + Vector2.from_angle(TOY_ANGLES[k]) * TOY_R
-		ci.draw_set_transform(tp, facing(tp), Vector2.ONE)
-		Things.draw(ci, toys[k], Vector2.ZERO, 34.0)
-		ci.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+		cv.draw_set_transform(tp, facing(tp), Vector2.ONE)
+		Things.draw(cv, toys[k], Vector2.ZERO, 34.0)
+		cv.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 	# The rug: a fringe at the top and bottom, a soft shadow, the amber border with a stripe, then the tiles.
-	var size := GRID * CELL
-	var r0 := ORIGIN - Vector2(RUG_PAD, RUG_PAD)
-	var r1 := ORIGIN + Vector2(size, size) + Vector2(RUG_PAD, RUG_PAD)
+	var size := GRID * cell
+	var r0 := origin - Vector2(RUG_PAD, RUG_PAD)
+	var r1 := origin + Vector2(size, size) + Vector2(RUG_PAD, RUG_PAD)
 	for f in range(int(r0.x) + 12, int(r1.x) - 6, 14):
-		ci.draw_line(Vector2(f, r0.y + 2), Vector2(f, r0.y - 13), AMBER.lightened(0.25), 3.0)
-		ci.draw_line(Vector2(f, r1.y - 2), Vector2(f, r1.y + 13), AMBER.lightened(0.25), 3.0)
-	Things._soft_poly(ci, _box_poly(r0 + Vector2(0, 7), r1 + Vector2(0, 7)), 18.0, Color(0, 0, 0, 0.07))
-	Things._soft_poly(ci, _box_poly(r0, r1), 18.0, AMBER)
-	Things._soft_poly(ci, _box_poly(r0 + Vector2(7, 7), r1 - Vector2(7, 7)), 12.0, lk["stripe"])
-	Things._soft_poly(ci, _box_poly(r0 + Vector2(11, 11), r1 - Vector2(11, 11)), 10.0, AMBER.lightened(0.55))
+		cv.draw_line(Vector2(f, r0.y + 2), Vector2(f, r0.y - 13), AMBER.lightened(0.25), 3.0)
+		cv.draw_line(Vector2(f, r1.y - 2), Vector2(f, r1.y + 13), AMBER.lightened(0.25), 3.0)
+	Things._soft_poly(cv, _box_poly(r0 + Vector2(0, 7), r1 + Vector2(0, 7)), 18.0, Color(0, 0, 0, 0.07))
+	Things._soft_poly(cv, _box_poly(r0, r1), 18.0, AMBER)
+	Things._soft_poly(cv, _box_poly(r0 + Vector2(7, 7), r1 - Vector2(7, 7)), 12.0, lk["stripe"])
+	Things._soft_poly(cv, _box_poly(r0 + Vector2(11, 11), r1 - Vector2(11, 11)), 10.0, AMBER.lightened(0.55))
 	for y in GRID:
 		for x in GRID:
 			var c := Vector2i(x, y)
 			if c != MIDDLE:
-				_tile(ci, c, 4.0, lk["tiles"][(x + y) % 2])
+				_tile(c, 4.0, lk["tiles"][(x + y) % 2])
 	# The wooden rim, as draw_table draws it.
 	for i in 48:
 		var a0 := i * TAU / 48.0
-		ci.draw_arc(CENTRE, TABLE_R - 10.0, a0, a0 + TAU / 48.0 + 0.005, 6, Color("e0bf94") if i % 2 == 0 else Color("d8b488"), 20.0)
+		cv.draw_arc(CENTRE, TABLE_R - 10.0, a0, a0 + TAU / 48.0 + 0.005, 6, Color("e0bf94") if i % 2 == 0 else Color("d8b488"), 20.0)
+	# 2 to 4 players: each kid's tray (out by the rim, clear of the rug, so nothing drawn live lies under it).
+	if team():
+		for st in Players.count:
+			_draw_tray(st)
+		# (the kids' lights on their trays are drawn live, first thing in _draw: they go on during play)
 
 
+## What moves, every frame, over the scenery: the glow where the pup expects a treat, its arrows, the start cushion
+## (on top of the glow, so it stays live), the open outlines, tracks and the pup. First, the kids' lights (stamps).
+## Speed: the glow and arrows are one draw call, and so are the tracks (see Batch); the rest are stamps.
 func _draw() -> void:
-	if _backdrop == null:
-		_make_backdrop.call_deferred()
-		draw_table(_look()["floor"])   # just for the first frame
-	elif _backdrop_level != level_no:
-		_backdrop_level = level_no
-		_backdrop.queue_redraw()
-	# What changes: the glow where the pup expects a treat, its arrows, the start cushion, tracks and the pup.
-	var show_best := stage != "done"
-	for y in GRID:
-		for x in GRID:
-			var c := Vector2i(x, y)
-			if c == MIDDLE:
-				continue
-			var v := best_value(idx(c))
-			if v > 0.0:
-				# One rounded shape (not _tile, whose overlapping parts would show darker edges when see-through).
-				Mascots._rrect(self, Rect2(ORIGIN + Vector2(c) * CELL + Vector2(4, 4), Vector2(CELL - 8, CELL - 8)), 10.0,
-					Color(Robot.SUN, 0.55 * clampf(v, 0.0, 1.0)))
-			if show_best and v > 0.02 and c != treat_cell():
-				_draw_arrow(idx(c))
-	# The start: a pale round mat with an amber ring and an amber dot (the pup's start dot on the start map).
-	var sp := cell_pos(start_cell)
-	draw_circle(sp + Vector2(0, 4), 41.0, Color(0, 0, 0, 0.06))
-	draw_circle(sp, 40.0, AMBER.lightened(0.62))
-	draw_arc(sp, 36.0, 0, TAU, 40, AMBER, 6.0)
-	for k in 16:
-		var a := k * TAU / 16.0
-		draw_arc(sp, 27.0, a, a + TAU / 32.0, 4, Color(AMBER, 0.55), 2.5)
-	draw_circle(sp, 9.0, AMBER)
-	draw_circle(sp + Vector2(-3, -3), 2.5, Color(1, 1, 1, 0.55))
-	# Tracks of this try: little pairs of wheel marks, fading towards the start.
-	for i in path.size():
-		var k := float(i) / maxf(path.size(), 1.0)
-		var tp2 := cell_pos(path[i]) + Vector2(sin(i * 2.1), cos(i * 1.7)) * 12.0
-		for sx in [-5.0, 5.0]:
-			draw_circle(tp2 + Vector2(sx, 0), 3.5, Color(0.42, 0.35, 0.31, 0.1 + 0.22 * k))
+	if team():
+		Players.stamp_part_lights(cv, lights(), TRAY_R)   # first: they were the last thing in the scenery
+	_draw_glow()
+	# The start: a pale round mat with an amber ring and an amber dot (one picture a frame: Stamp).
+	var ks := cell / CELL   # 1 with 1 player; a little smaller on the team rug
+	stamp("trying start %.3f" % ks, Vector2(44, 48), _paint_start.bind(ks), cell_pos(start_cell))
+	# 2 to 4 players: the outlines still open.
+	if team():
+		for o in outlines:
+			stamp("trying outline %s %.1f" % [o[1], cell], Vector2.ONE * (cell * 0.36 + 3.0), _paint_outline.bind(o[1]),
+				cell_pos(o[0]))
+	_draw_tracks()
 	_draw_pup()
-	draw_level_dots(150.0)
+	var n := level_count() + (1 if has_top() else 0)   # the level dots, one picture (they change only between levels)
+	stamp("trying dots %d %d %s %s" % [n, stage_no(), stage in ["level_done", "done"], top], Vector2(66, 164),
+		draw_level_dots.bind(150.0, Vector2.ZERO), CENTRE)
 	draw_ripples()
 
 
-## The way the pup would go from this tile: a short line with a filled head, as on the start map.
-func _draw_arrow(s: int) -> void:
-	var a := 0
-	for k in range(1, 4):
-		if q[s * 4 + k] > q[s * 4 + a]:
-			a = k
-	var c := cell_pos(cell_of(s))
-	var d := Vector2(DIRS[a])
-	var side := d.orthogonal()
-	draw_line(c - d * 13, c + d * 3, Color(ARROW, 0.85), 4.0)
-	draw_circle(c - d * 13, 2.0, Color(ARROW, 0.85))
-	draw_colored_polygon(PackedVector2Array([c + d * 14, c + d * 1 + side * 8, c + d * 1 - side * 8]), Color(ARROW, 0.85))
+## Many small shapes drawn with ONE draw call (a list of triangles): the glowing tiles and their arrows, and the
+## tracks, which change as the pup learns and moves, so they can't be still pictures. Built again only on a change.
+class Batch:
+	var pts := PackedVector2Array()
+	var cols := PackedColorArray()
+
+	func clear() -> void:
+		pts.clear()
+		cols.clear()
+
+	## A shape given as triangles (see `tris`), moved by `at`.
+	func add(shape: PackedVector2Array, col: Color, at := Vector2.ZERO) -> void:
+		pts.append_array(Transform2D(0.0, at) * shape)
+		var c := PackedColorArray()
+		c.resize(shape.size())
+		c.fill(col)
+		cols.append_array(c)
+
+	func draw(ci: CanvasItem) -> void:
+		if not pts.is_empty():
+			RenderingServer.canvas_item_add_triangle_array(ci.get_canvas_item(), PackedInt32Array(), pts, cols)
+
+
+## A convex shape (its corners in order) as triangles, fanned from its first corner.
+static func tris(convex: PackedVector2Array) -> PackedVector2Array:
+	var out := PackedVector2Array()
+	for k in range(1, convex.size() - 1):
+		out.append(convex[0])
+		out.append(convex[k])
+		out.append(convex[k + 1])
+	return out
+
+
+var _glow := Batch.new()
+var _glow_was := []      # what _glow shows: [q, the treat's tile, arrows shown, tile size]
+var _tracks := Batch.new()
+var _tracks_was := []    # what _tracks shows: [path, tile size]
+var _shapes := {}        # shapes as triangles, made once: a glowing tile, the arrow each way, a track dot
+
+
+## The glow on each tile where the pup expects a treat, and the arrow that way, as one draw call (each glow one
+## rounded shape, as Mascots._rrect draws it; each arrow a short line with a filled head, as on the start map).
+func _draw_glow() -> void:
+	var show_best := stage != "done"
+	var tc := treat_cell()
+	if [q, tc, show_best, cell] != _glow_was:
+		_glow_was = [q.duplicate(), tc, show_best, cell]
+		_glow.clear()
+		var key := "glow %.1f" % cell
+		if not _shapes.has(key):
+			var r := Rect2(Vector2(4, 4), Vector2(cell - 8, cell - 8))
+			var corners := [r.position + Vector2(r.size.x - 10.0, 10.0), r.position + r.size - Vector2(10.0, 10.0),
+				r.position + Vector2(10.0, r.size.y - 10.0), r.position + Vector2(10.0, 10.0)]
+			var pts := PackedVector2Array()
+			for c in 4:
+				for j in 7:
+					pts.append(corners[c] + Vector2.from_angle(c * PI / 2.0 - PI / 2.0 + j * (PI / 2.0) / 6.0) * 10.0)
+			_shapes[key] = tris(pts)
+		if not _shapes.has("arrow 0"):
+			for a in 4:   # round its tile's middle: the line, a round tail and a filled head
+				var d := Vector2(DIRS[a])
+				var side := d.orthogonal()
+				var arrow := tris(PackedVector2Array([-d * 13 + side * 2, d * 3 + side * 2, d * 3 - side * 2, -d * 13 - side * 2]))
+				var tail := PackedVector2Array()
+				for i in 8:
+					tail.append(-d * 13 + Vector2.from_angle(i * TAU / 8.0) * 2.0)
+				arrow.append_array(tris(tail))
+				arrow.append_array(tris(PackedVector2Array([d * 14, d * 1 + side * 8, d * 1 - side * 8])))
+				_shapes["arrow %d" % a] = arrow
+		var tile: PackedVector2Array = _shapes[key]
+		var arrows := []
+		for y in GRID:
+			for x in GRID:
+				var c := Vector2i(x, y)
+				if c == MIDDLE:
+					continue
+				var v := best_value(idx(c))
+				if v > 0.0:
+					_glow.add(tile, Color(Robot.SUN, 0.55 * clampf(v, 0.0, 1.0)), origin + Vector2(c) * cell)
+				if show_best and v > 0.02 and c != tc:
+					arrows.append(idx(c))
+		# The arrows after every glow: each sits inside its own tile, so it still lies over its own glow only.
+		for s in arrows:
+			var a := 0
+			for k in range(1, 4):
+				if q[s * 4 + k] > q[s * 4 + a]:
+					a = k
+			_glow.add(_shapes["arrow %d" % a], Color(ARROW, 0.85), cell_pos(cell_of(s)))
+	_glow.draw(cv)
+
+
+## Tracks of this try: little pairs of wheel marks, fading towards the start (one draw call).
+func _draw_tracks() -> void:
+	if [path, cell] != _tracks_was:
+		_tracks_was = [path.duplicate(), cell]
+		_tracks.clear()
+		if not _shapes.has("dot"):
+			var ring := PackedVector2Array()
+			for i in 12:
+				ring.append(Vector2.from_angle(i * TAU / 12.0) * 3.5)
+			_shapes["dot"] = tris(ring)
+		var dot: PackedVector2Array = _shapes["dot"]
+		for i in path.size():
+			var k := float(i) / maxf(path.size(), 1.0)
+			var tp2 := cell_pos(path[i]) + Vector2(sin(i * 2.1), cos(i * 1.7)) * 12.0
+			for sx in [-5.0, 5.0]:
+				_tracks.add(dot, Color(0.42, 0.35, 0.31, 0.1 + 0.22 * k), tp2 + Vector2(sx, 0))
+	_tracks.draw(cv)
+
+
+## The start mat, centred on (0, 0) (drawn once, as a stamp).
+func _paint_start(ks: float) -> void:
+	cv.draw_circle(Vector2(0, 4), 41.0 * ks, Color(0, 0, 0, 0.06))
+	cv.draw_circle(Vector2.ZERO, 40.0 * ks, AMBER.lightened(0.62))
+	cv.draw_arc(Vector2.ZERO, 36.0 * ks, 0, TAU, 40, AMBER, 6.0)
+	for k in 16:
+		var a := k * TAU / 16.0
+		cv.draw_arc(Vector2.ZERO, 27.0 * ks, a, a + TAU / 32.0, 4, Color(AMBER, 0.55), 2.5)
+	cv.draw_circle(Vector2.ZERO, 9.0, AMBER)
+	cv.draw_circle(Vector2(-3, -3), 2.5, Color(1, 1, 1, 0.55))
+
+
+## A kid's tray (2 to 4 players): a cream mat with an amber rim at their seat, upright for them, with two slots.
+func _draw_tray(seat: int) -> void:
+	var a: float = Players.seats[seat]
+	var c := CENTRE + Vector2.from_angle(a) * TRAY_R
+	var w := 2.0 * (TRAY_SLOT + SLOT_R) + 14.0
+	var h := 2.0 * SLOT_R + 12.0
+	cv.draw_set_transform(c, Players.facing(seat), Vector2.ONE)
+	Mascots._rrect(cv, Rect2(Vector2(-w / 2.0, -h / 2.0 + 5.0), Vector2(w, h)), 24.0, Color(0, 0, 0, 0.06))
+	Mascots._rrect(cv, Rect2(Vector2(-w / 2.0, -h / 2.0), Vector2(w, h)), 24.0, AMBER)
+	Mascots._rrect(cv, Rect2(Vector2(-w / 2.0 + 5.0, -h / 2.0 + 5.0), Vector2(w - 10.0, h - 10.0)), 20.0, Color("fffaf2"))
+	for sx in [-TRAY_SLOT, TRAY_SLOT]:
+		for k in 14:
+			var t := k * TAU / 14.0
+			cv.draw_arc(Vector2(sx, 0), SLOT_R - 4.0, t, t + TAU / 28.0, 4, Color(AMBER, 0.6), 2.5)
+	cv.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+
+
+## Where a piece goes (2 to 4 players): a faint dashed outline on its tile, amber for the treat, blue for a puddle.
+## Centred on (0, 0) (drawn once, as a stamp).
+func _paint_outline(kind: String) -> void:
+	var p := Vector2.ZERO
+	var col := AMBER if kind == "treat" else Color("7fb0d6")
+	cv.draw_circle(p, cell * 0.36, Color(col, 0.16))
+	for k in 16:
+		var t := k * TAU / 16.0
+		cv.draw_arc(p, cell * 0.36, t, t + TAU / 32.0, 4, Color(col, 0.75), 3.0)
 
 
 ## The robot pup: a small peach robot (not a pet: the README says the AI is not alive), with a screen face, two
@@ -598,36 +1104,76 @@ func _draw_pup() -> void:
 	var since := time - result_at
 	if last_result == "splash" and since < 0.8:
 		for k in 2:
-			draw_arc(p, 20.0 + since * 60.0 + k * 14.0, 0, TAU, 32, Color(0.61, 0.79, 0.91, 0.8 * (1.0 - since / 0.8)), 4.0)
-	draw_circle(p + Vector2(0, 6), 31.0, Color(0, 0, 0, 0.08))
-	for sx in [-1.0, 1.0]:
-		draw_circle(p + Vector2(sx * 17, 26), 8.0, Color("6b5a50"))          # wheels
-		draw_circle(p + Vector2(sx * 17, 26), 3.0, Color("a8968a"))
-		Items._ellipse(self, p + Vector2(sx * 27, -20), 7.0, 10.0, Robot.PEACH_DARK, sx * 0.5)   # bolt ears
-	draw_line(p + Vector2(0, -28), p + Vector2(0, -42), Robot.SCREEN, 3.0)
-	draw_circle(p + Vector2(0, -44), 5.0, Robot.SUN)
-	draw_circle(p, 30.0, Robot.PEACH)
-	Mascots._rrect(self, Rect2(p + Vector2(-19, -14), Vector2(38, 25)), 9.0, Robot.SCREEN)
+			cv.draw_arc(p, 20.0 + since * 60.0 + k * 14.0, 0, TAU, 32, Color(0.61, 0.79, 0.91, 0.8 * (1.0 - since / 0.8)), 4.0)
 	var glad := last_result == "treat" and since < 1.0
+	stamp("trying pup %s" % glad, Vector2(40, 50), _paint_pup.bind(glad), p)   # one picture a frame (Stamp)
+	if glad:
+		for k in 3:   # hearts floating up, fading (one picture each)
+			stamp("trying heart", Vector2(8, 8), _paint_heart, p + Vector2(-20 + k * 20, -54 - since * 30.0), 0.0,
+				Color(1, 1, 1, 1.0 - since))
+
+
+## The pup's body, centred on (0, 0) (drawn once for each face, as a stamp).
+func _paint_pup(glad: bool) -> void:
+	cv.draw_circle(Vector2(0, 6), 31.0, Color(0, 0, 0, 0.08))
+	for sx in [-1.0, 1.0]:
+		cv.draw_circle(Vector2(sx * 17, 26), 8.0, Color("6b5a50"))          # wheels
+		cv.draw_circle(Vector2(sx * 17, 26), 3.0, Color("a8968a"))
+		Items._ellipse(cv, Vector2(sx * 27, -20), 7.0, 10.0, Robot.PEACH_DARK, sx * 0.5)   # bolt ears
+	cv.draw_line(Vector2(0, -28), Vector2(0, -42), Robot.SCREEN, 3.0)
+	cv.draw_circle(Vector2(0, -44), 5.0, Robot.SUN)
+	cv.draw_circle(Vector2.ZERO, 30.0, Robot.PEACH)
+	Mascots._rrect(cv, Rect2(Vector2(-19, -14), Vector2(38, 25)), 9.0, Robot.SCREEN)
 	for sx in [-8.0, 8.0]:
 		if glad:
-			draw_arc(p + Vector2(sx, 0), 4.0, PI * 1.1, PI * 1.9, 8, Robot.GLOW, 2.5)
+			cv.draw_arc(Vector2(sx, 0), 4.0, PI * 1.1, PI * 1.9, 8, Robot.GLOW, 2.5)
 		else:
-			draw_circle(p + Vector2(sx, -2), 4.0, Robot.GLOW)
-	draw_circle(p + Vector2(-17, -18), 4.0, Color(1, 1, 1, 0.35))   # a shine
+			cv.draw_circle(Vector2(sx, -2), 4.0, Robot.GLOW)
+	cv.draw_circle(Vector2(-17, -18), 4.0, Color(1, 1, 1, 0.35))   # a shine
 	for sx in [-1.0, 1.0]:
-		draw_circle(p + Vector2(sx * 22, 12), 4.0, Color(Robot.CHEEK, 0.8))
-	if glad:
-		for k in 3:
-			var h := p + Vector2(-20 + k * 20, -54 - since * 30.0)
-			var col := Color(Robot.CHEEK, 1.0 - since)
-			draw_circle(h + Vector2(-3, 0), 4.0, col)
-			draw_circle(h + Vector2(3, 0), 4.0, col)
-			draw_colored_polygon(PackedVector2Array([h + Vector2(-7, 1), h + Vector2(7, 1), h + Vector2(0, 8)]), col)
+		cv.draw_circle(Vector2(sx * 22, 12), 4.0, Color(Robot.CHEEK, 0.8))
 
 
-## The treat: a round biscuit with chocolate chips, as on the start map.
-func _paint_treat(ci: CanvasItem, lift: float) -> void:
+## A little heart, centred on (0, 0) (a stamp, faded by its tint).
+func _paint_heart() -> void:
+	cv.draw_circle(Vector2(-3, 0), 4.0, Robot.CHEEK)
+	cv.draw_circle(Vector2(3, 0), 4.0, Robot.CHEEK)
+	cv.draw_colored_polygon(PackedVector2Array([Vector2(-7, 1), Vector2(7, 1), Vector2(0, 8)]), Robot.CHEEK)
+
+
+## The stamp a piece shows (its picture for each lift step).
+func _piece_key(p: PieceScript) -> String:
+	return "trying treat %d" % roundi(p.lift * Card.LIFT_STEPS) if p.kind == "treat" else "trying puddle"
+
+
+## True once stamp `key` is a finished picture. A piece only redraws when its look changes, so until then it keeps
+## redrawing (otherwise it would stay drawn shape by shape, as on its first frame).
+func _stamp_ready(key: String) -> bool:
+	var e = Stamp._cache.get(key)
+	return e != null and Engine.get_frames_drawn() - e.made_at >= Stamp.READY_AFTER
+
+
+## How much a piece is squashed right now (as piece.gd squashes it; a stamp sets its own size).
+func _squash(p: PieceScript) -> Vector2:
+	return Vector2.ONE * (1.0 + 0.08 * sin(p._t * 30.0) if p.is_squishing() else 1.0)
+
+
+## The treat: a round biscuit with chocolate chips, as on the start map (one picture: Stamp).
+func _paint_treat(ci: CanvasItem, _lift: float) -> void:
+	var p := ci as PieceScript
+	var lift := roundi(p.lift * Card.LIFT_STEPS) / float(Card.LIFT_STEPS)
+	# Every lift step's picture is made when the first treat shows, and kept: made on a pick-up (and again after a
+	# pause, once unused ones were freed) they were a small stutter on the table. See-through while being made.
+	for step in Card.LIFT_STEPS + 1:
+		var key := "trying treat %d" % step
+		if not Stamp.has(key):
+			Stamp.keep(key)
+			Stamp.draw(ci, key, Vector2(31, 44), _treat_pic.bind(step / float(Card.LIFT_STEPS)), Vector2.ZERO, 0.0,
+				Color(1, 1, 1, 0))
+	Stamp.draw(ci, _piece_key(p), Vector2(31, 44), _treat_pic.bind(lift), Vector2.ZERO, 0.0, Color.WHITE, _squash(p))
+
+
+func _treat_pic(ci: CanvasItem, lift: float) -> void:
 	ci.draw_circle(Vector2(0, 5 + 8 * lift), 30.0, Color(0, 0, 0, 0.08))
 	ci.draw_circle(Vector2.ZERO, 30.0, Color("e8b46a"))
 	ci.draw_circle(Vector2.ZERO, 24.0, Color("efc685"))
@@ -636,8 +1182,13 @@ func _paint_treat(ci: CanvasItem, lift: float) -> void:
 	ci.draw_circle(Vector2(-12, -14), 4.0, Color(1, 1, 1, 0.45))
 
 
-## A puddle: soft blobs with a darker edge, a lighter middle and a shine.
+## A puddle: soft blobs with a darker edge, a lighter middle and a shine (one picture: Stamp).
 func _paint_puddle(ci: CanvasItem, _lift: float) -> void:
+	var p := ci as PieceScript
+	Stamp.draw(ci, _piece_key(p), Vector2(40, 38), _puddle_pic, Vector2.ZERO, 0.0, Color.WHITE, _squash(p))
+
+
+func _puddle_pic(ci: CanvasItem) -> void:
 	var col := Color("9cc9e8")
 	var blobs := [[Vector2(-10, 2), 26.0], [Vector2(12, -6), 22.0], [Vector2(8, 14), 18.0]]
 	for b in blobs:

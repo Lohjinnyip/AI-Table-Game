@@ -43,6 +43,9 @@ var celebrate := false
 var _parade := 0.0
 ## Which mascot this robot is (scripts/mascots.gd). "" = chosen in _ready from the level it belongs to.
 var design := ""
+var _squash := Vector2.ONE   # this frame's squash and turn, for the body stamp
+var _turn := 0.0
+var _face_xf := Transform2D()  # where the face is drawn this frame (the pebble's body, or another mascot's screen)
 var _base := Transform2D()     # the body's turn and squash, so the face can be drawn on top of it
 # Sounds for moods, so every level gets them. Moods not listed are quiet.
 const MOOD_SOUNDS := {"giggle": "boop", "dizzy": "dizzy", "happy": "happy", "dance": "tada", "oops": "oops",
@@ -208,6 +211,8 @@ func _draw() -> void:
 	elif _mood == "purr":
 		wiggle = sin(_t * 2.5) * 0.06
 	var squash := sin(_bounce * PI) * 0.12
+	_squash = Vector2(1.0 + squash, 1.0 - squash)
+	_turn = _face + wiggle
 	_base = Transform2D(_face + wiggle, Vector2(1.0 + squash, 1.0 - squash), 0.0, Vector2.ZERO)
 	draw_set_transform_matrix(_base)
 	_draw_body(wiggle)
@@ -223,7 +228,9 @@ func _draw_memory() -> void:
 			var p := _slot_pos(label, s, want_each)
 			var pulse: bool = want_pulse[0 if label else 1]
 			var alpha := 0.35 + (0.3 * (0.5 + 0.5 * sin(_t * 5.0)) if pulse else 0.0)
-			draw_arc(p, 22, 0, TAU, 32, Color(_side_colour(label), alpha), 3.0)
+			var side := _side_colour(label)   # one picture per colour, faded (Stamp)
+			Stamp.draw(self, "robot slot %s" % side.to_html(), Vector2.ONE * 26.0, _paint_slot.bind(side), p, 0.0,
+				Color(1, 1, 1, alpha))
 	for i in learner.examples.size():
 		var e: Dictionary = learner.examples[i]
 		var p := memory_pos(i)
@@ -236,13 +243,33 @@ func _draw_memory() -> void:
 		var poked := _t - float(e.get("poked", -9.0))
 		var hop := sin(poked / 0.4 * PI) * 0.3 if poked < 0.4 else 0.0
 		var r := 24.0 * (0.6 + 0.4 * pop) * (1.25 if i == highlight else 1.0) * (1.0 + hop)
-		draw_circle(p, r, Color("fffaf2"))
-		draw_arc(p, r, 0, TAU, 32, Color("f7d46b") if i == highlight else _side_colour(e["label"]), 5.0 if i == highlight else 3.0)
-		Items.draw(self, e["item"], p + Vector2(0, 1), r * 0.62)
+		# One picture a frame (Stamp), made at its full size and scaled while it pops in or hops.
+		var hl := i == highlight
+		var full := 30.0 if hl else 24.0
+		var col := Color("f7d46b") if hl else _side_colour(e["label"])
+		Stamp.draw(self, "robot memory %d %s %s" % [e["item"].hash(), col.to_html(), hl], Vector2.ONE * (full + 3.0),
+			_paint_memory.bind(e["item"], full, col, 5.0 if hl else 3.0), p, 0.0, Color.WHITE, Vector2.ONE * (r / full))
 		if _act == "polish" and i == _act_slot:
 			# A twinkle moves across the picture the robot is polishing.
 			var k := clampf(1.0 - _act_left / 1.8, 0.0, 1.0)
 			_sparkle(p + Vector2(-r * 0.6 + k * r * 1.2, -r * 0.5), 9.0 + sin(_t * 14.0) * 3.0)
+
+
+## One memory picture, centred on (0, 0): a cream disc with a ring in its side's colour, and the thing it saw.
+func _paint_memory(ci: CanvasItem, item: Dictionary, r: float, col: Color, w: float) -> void:
+	ci.draw_circle(Vector2.ZERO, r, Color("fffaf2"))
+	ci.draw_arc(Vector2.ZERO, r, 0, TAU, 32, col, w)
+	Items.draw(ci, item, Vector2(0, 1), r * 0.62)
+
+
+## An empty memory slot, centred on (0, 0).
+func _paint_slot(ci: CanvasItem, col: Color) -> void:
+	ci.draw_arc(Vector2.ZERO, 22, 0, TAU, 32, col, 3.0)
+
+
+## One of the pebble bot's open eyes, centred on (0, 0).
+func _paint_eye(ci: CanvasItem) -> void:
+	Items._ellipse(ci, Vector2.ZERO, 7.5, 10.0, GLOW)
 
 
 ## A four-pointed twinkle.
@@ -288,31 +315,73 @@ func _draw_body(wiggle: float) -> void:
 		# Another mascot: its own body and screen, then the same face, moved and scaled onto that screen.
 		var fit: float = Mascots.FIT.get(design, 1.0)   # shrunk to stay clear of the level dots
 		var body := _base * Transform2D(0.0, Vector2(fit, fit), 0.0, Vector2.ZERO)
-		draw_set_transform_matrix(body)
-		Mascots.draw_body(self, design, swing, bulb)
-		Mascots.draw_screen(self, design)
+		if swing == 0.0:   # still arms: the whole body is one picture a frame (Stamp)
+			Stamp.draw(self, "mascot %s %s" % [design, bulb.to_html()], Vector2(150, 160),
+				_paint_mascot.bind(design, bulb), Vector2.ZERO, _turn, Color.WHITE, _squash * fit)
+			draw_set_transform_matrix(body)
+		else:
+			draw_set_transform_matrix(body)
+			Mascots.draw_body(self, design, swing, bulb)
+			Mascots.draw_screen(self, design)
 		var f: Array = Mascots.FACE[design]
 		var k: float = f[2] / 70.0
-		draw_set_transform_matrix(body * Transform2D(0.0, Vector2(k, k), 0.0, f[0] + Vector2(0, 11.0 * k)))
+		_face_xf = body * Transform2D(0.0, Vector2(k, k), 0.0, f[0] + Vector2(0, 11.0 * k))
+		draw_set_transform_matrix(_face_xf)
 		_draw_face(wiggle)
 		draw_set_transform_matrix(_base)
 		return
-	for sx in [-1.0, 1.0]:
-		Items._ellipse(self, Vector2(sx * BODY_R * 0.93, 12), 15, 24, PEACH_DARK, sx * (0.35 + swing))
-		Items._ellipse(self, Vector2(sx * 27, BODY_R * 0.97), 19, 12, PEACH_DARK)
-
 	var tip := Vector2(0, -BODY_R - 24)
 	if _act == "antenna":
 		tip.x += sin(_t * 18.0) * 9.0
-	draw_line(Vector2(0, -BODY_R + 6), tip, SCREEN, 5.0)
-	draw_circle(tip + Vector2(0, -4), 10.0, bulb)
-
-	Items._ellipse(self, Vector2.ZERO, BODY_R * 0.96, BODY_R, PEACH)   # a pebble: a little narrower than tall
-	_round_rect(Rect2(-48, -46, 96, 70), 26.0, SCREEN)
-	for sx in [-1.0, 1.0]:
-		draw_circle(Vector2(sx * 50, 34), 7.0, Color(CHEEK, 0.85))
+	if swing == 0.0 and _act != "antenna":   # still arms and antenna: the body is one picture a frame (Stamp)
+		Stamp.draw(self, "pebble %s" % bulb.to_html(), Vector2(104, 120), _paint_pebble.bind(swing, tip, bulb),
+			Vector2.ZERO, _turn, Color.WHITE, _squash)
+		draw_set_transform_matrix(_base)
+	else:   # swinging arms or antenna: each arm is a small turned picture, the body one picture (Stamp)
+		for sx in [-1.0, 1.0]:
+			Stamp.draw_xf(self, "pebble arm", Vector2(19, 28), _paint_arm,
+				_base * Transform2D(sx * (0.35 + swing), Vector2.ONE, 0.0, Vector2(sx * BODY_R * 0.93, 12)))
+		var wag := _act == "antenna"
+		draw_set_transform_matrix(_base)
+		if wag:   # the wagging antenna drawn as it moves, behind the body
+			_paint_antenna(self, tip, bulb)
+		Stamp.draw_xf(self, "pebble bare" if wag else "pebble armless %s" % bulb.to_html(), Vector2(104, 120),
+			_paint_pebble.bind(swing, tip, bulb, false, not wag), _base)
+		draw_set_transform_matrix(_base)
 	draw_circle(Vector2(0, 54), 9.0, SUN if _mood == "think" and fmod(_t, 0.4) < 0.2 else SKY)   # belly light
+	_face_xf = _base
 	_draw_face(wiggle)
+
+
+## The pebble bot's body without its face and belly light, in its own frame.
+func _paint_pebble(ci: CanvasItem, swing: float, tip: Vector2, bulb: Color, arms := true, antenna := true) -> void:
+	for sx in [-1.0, 1.0]:
+		if arms:
+			Items._ellipse(ci, Vector2(sx * BODY_R * 0.93, 12), 15, 24, PEACH_DARK, sx * (0.35 + swing))
+		Items._ellipse(ci, Vector2(sx * 27, BODY_R * 0.97), 19, 12, PEACH_DARK)
+	if antenna:
+		_paint_antenna(ci, tip, bulb)
+	Items._ellipse(ci, Vector2.ZERO, BODY_R * 0.96, BODY_R, PEACH)   # a pebble: a little narrower than tall
+	_round_rect(ci, Rect2(-48, -46, 96, 70), 26.0, SCREEN)
+	for sx in [-1.0, 1.0]:
+		ci.draw_circle(Vector2(sx * 50, 34), 7.0, Color(CHEEK, 0.85))
+
+
+## The pebble bot's antenna and its bulb.
+func _paint_antenna(ci: CanvasItem, tip: Vector2, bulb: Color) -> void:
+	ci.draw_line(Vector2(0, -BODY_R + 6), tip, SCREEN, 5.0)
+	ci.draw_circle(tip + Vector2(0, -4), 10.0, bulb)
+
+
+## One of the pebble bot's arms, centred on (0, 0), unturned.
+func _paint_arm(ci: CanvasItem) -> void:
+	Items._ellipse(ci, Vector2.ZERO, 15, 24, PEACH_DARK)
+
+
+## Another mascot's body and screen (still arms), in its own frame at full size.
+func _paint_mascot(ci: CanvasItem, kind: String, bulb: Color) -> void:
+	Mascots.draw_body(ci, kind, 0.0, bulb)
+	Mascots.draw_screen(ci, kind)
 
 
 ## The eyes and mouth glowing on the screen (in the pebble bot's screen coordinates; other mascots move and scale
@@ -347,7 +416,9 @@ func _draw_face(wiggle: float) -> void:
 		elif _mood == "oops":
 			Items._ellipse(self, eye + pupil * 0.6, 10.0, 13.0, GLOW)   # wide eyes
 		else:
-			Items._ellipse(self, eye + pupil * 0.8, 7.5, 10.0, GLOW)   # the eyes move to look at things
+			# The eyes move to look at things (one small picture each, see Stamp).
+			Stamp.draw_xf(self, "robot eye", Vector2(11, 14), _paint_eye, _face_xf.translated_local(eye + pupil * 0.8))
+			draw_set_transform_matrix(_face_xf)
 
 	match _mood:
 		"happy", "dance", "giggle":
@@ -391,7 +462,7 @@ func _draw_face(wiggle: float) -> void:
 
 
 ## A filled rectangle with round corners (the robot's screen).
-func _round_rect(r: Rect2, radius: float, col: Color) -> void:
+func _round_rect(ci: CanvasItem, r: Rect2, radius: float, col: Color) -> void:
 	var pts := PackedVector2Array()
 	var corners := [r.position + Vector2(r.size.x - radius, radius), r.position + r.size - Vector2(radius, radius),
 		r.position + Vector2(radius, r.size.y - radius), r.position + Vector2(radius, radius)]
@@ -399,7 +470,7 @@ func _round_rect(r: Rect2, radius: float, col: Color) -> void:
 		for j in 7:
 			var a := c * PI / 2.0 - PI / 2.0 + j * (PI / 2.0) / 6.0
 			pts.append(corners[c] + Vector2.from_angle(a) * radius)
-	draw_colored_polygon(pts, col)
+	ci.draw_colored_polygon(pts, col)
 
 
 ## Little hearts float up while a finger rests on the robot.

@@ -73,8 +73,10 @@ func serve_until(until: Callable) -> void:
 func _initialize() -> void:
 	Engine.time_scale = 8.0
 	level = load("res://scripts/level_shop_more.gd").new()
+	level.fixed = true   # any fruit, as before: tests/check_shop_random.gd covers the random stocks
 	root.add_child(level)
 	check(await wait_until(func(): return level.is_waiting(0) or level.is_waiting(1)), "customers come; two robot helpers")
+	check(not level._tutorial_on(), "no tutorial hand on level 2")
 	check(level.robots.size() == 2 and level.stage == "teach_both", "both robots watch at first")
 
 	await serve_until(func(): return level.stage != "teach_both")

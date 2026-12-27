@@ -166,6 +166,11 @@ func _initialize() -> void:
 		check(await wait_until(func(): return level.level_no == n and level.stage == "play"), "whole game: level %d starts" % n)
 		check(await solve(n), "whole game: level %d all right" % n)
 		check(await wait_until(func(): return level.stage == ("done" if n == 3 else "level_done")), "whole game: level %d won" % n)
-	check(await wait_until(func(): return finished[0], 8000), "whole game: the game says it is finished")
+	check(await wait_until(func(): return level.top and level.stage == "play", 8000) and not finished[0],
+		"whole game: then the top stage (stage 4), never finished")
+	check(level.memory.size() <= 2, "the top stage: the robot knows only %d pets" % level.memory.size())
+	check(await solve(3), "whole game: the top stage all right")
+	check(await wait_until(func(): return level.stage == "done"), "whole game: the top stage won")
+	check(await wait_until(func(): return level.top and level.stage == "play"), "whole game: the top stage again")
 	print("game 10 random checks: %s" % ("all passed" if failed == 0 else "%d failed" % failed))
 	quit(1 if failed > 0 else 0)

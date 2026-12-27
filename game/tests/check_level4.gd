@@ -86,6 +86,7 @@ func robot_lap() -> bool:
 func _initialize() -> void:
 	Engine.time_scale = 4.0
 	level = load("res://scripts/level_drive.gd").new()
+	level.fixed = true   # the hand-picked roads (check_drive_random covers the random ones)
 	var finished := [false]
 	level.finished.connect(func(): finished[0] = true)
 	root.add_child(level)
@@ -121,7 +122,14 @@ func _initialize() -> void:
 	var zig := crossings()
 	check(zig >= 6 and biggest_swing() >= 0.6 * W and biggest_swing() > careful_swing + 10.0,
 		"zigzag driving, zigzag robot: crossed the middle %d times, swung %d px" % [zig, roundi(biggest_swing())])
-	check(await wait_until(func(): return level.stage == "done", 600), "after round 2 the level is done")
+	# Round 3 (hard): four deep wiggles, and the robot's road bends out where the kids' road bent in.
+	check(await wait_until(func(): return level.stage == "teach" and level.round_no == 3, 600), "round 3 starts")
+	check(level.wiggliness(level.ROADS[4]) > level.wiggliness(level.ROADS[2]) and level.road_gap(level.ROADS[4], level.ROADS[5]) > level.road_gap(level.ROADS[2], level.ROADS[3]),
+		"round 3 is the hardest: the wiggliest road, and the robot's road is the most different")
+	await drive(func(a): return 9.0 * sin(a * 9.0))
+	check(await robot_lap(), "the robot drives round 3")
+	check(level.results[2] >= 0.9, "careful driving, careful robot even on a very different road: %d%% on the road" % roundi(level.results[2] * 100))
+	check(await wait_until(func(): return level.stage == "done", 600), "after round 3 the level is done")
 	check(await wait_until(func(): return finished[0], 6000), "the level says it is finished, so the world can move on")
 
 	# Grass driving: out onto the grass and round the lap there. The robot copies the mistake.

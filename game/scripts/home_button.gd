@@ -15,12 +15,15 @@ const R := 34.0
 const HOLD := 1.0
 
 var _holds := {}   # touch index -> {spot, held}
+var _drawn: Variant = null   # what the last drawing showed: redraw only when it changes (saves time on the table)
 
 
+## Where the two buttons are on screen. They turn with the game (BeltLevel.shared_turn: the player picker's turn, or
+## a kid turning the rim), so they always sit at the same place on every level's own layout, never on its controls.
 func spots() -> Array[Vector2]:
 	var out: Array[Vector2] = []
 	for a in SPOT_ANGLES:
-		out.append(CENTRE + Vector2.from_angle(a) * SPOT_R)
+		out.append(CENTRE + Vector2.from_angle(a + BeltLevel.shared_turn) * SPOT_R)
 	return out
 
 
@@ -58,7 +61,10 @@ func _process(delta: float) -> void:
 			Sfx.play("pop")
 			pressed.emit()
 			break
-	queue_redraw()
+	var look := [BeltLevel.shared_turn, _holds.duplicate(true)]
+	if look != _drawn:
+		_drawn = look
+		queue_redraw()
 
 
 func _draw() -> void:

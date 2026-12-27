@@ -104,7 +104,8 @@ func _play_level_2() -> bool:
 	var d: Array = level.deal
 	for i in level.WAGONS:
 		level._fill(d[i % d.size()])
-	return level.stars.size() >= 6 and (level.WAGONS - 1) in level.stars
+	# after one time round the pattern (and one more to be sure), every guess is right
+	return range(d.size() + 1, level.WAGONS).all(func(i): return i in level.stars)
 
 
 func _play_level_3() -> bool:

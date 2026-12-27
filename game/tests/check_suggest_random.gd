@@ -84,7 +84,7 @@ func say_no(i: int) -> String:
 	if c == null:
 		return ""
 	var k: String = c.item["kind"]
-	await carry(c, BeltLevel.CENTRE + Vector2.from_angle(deg_to_rad(level.MAT_ANGLES[i]) + 0.5) * 240.0)
+	await carry(c, BeltLevel.CENTRE + Vector2.from_angle(deg_to_rad(level.MAT_ANGLES[i]) + 0.5) * 40.0)   # handed back to the robot
 	return k
 
 

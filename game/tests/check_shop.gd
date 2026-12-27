@@ -61,9 +61,14 @@ func card_for(b: int, wrong := false):
 func _initialize() -> void:
 	Engine.time_scale = 8.0
 	level = load("res://scripts/level_shop.gd").new()
+	level.fixed = true   # any fruit, as before: tests/check_shop_random.gd covers the random stocks
 	root.add_child(level)
 	check(await wait_until(func(): return level.is_waiting(0) and level.is_waiting(1)), "two customers walk up and wait")
 	check(not level.show_baskets and level.belt.size() == 8, "no baskets: fruit on the shelf, customers instead")
+	var hand: Dictionary = level._tutorial_move()
+	check(level._tutorial_on() and hand.has("card") and level.belt.has(hand["card"])
+		and [0, 1].any(func(b): return hand["to"] == level.spot_pos(b) and level.wants(hand["card"].item, level.customers[b]["want"])),
+		"tutorial hand (level 1): it hands a customer the fruit they want")
 
 	# A wrong fruit: the customer says no thanks, the fruit goes back, and the robot still learns from it.
 	var b0: int = 0 if level.customers[0]["want"] == "apple" else 1
@@ -97,6 +102,7 @@ func _initialize() -> void:
 	check(happy >= 3, "kids served %d customers what they wanted" % happy)
 	check(level.learner.count(true) >= 3 and level.learner.count(false) >= 3, "the robot saw 3 apples and 3 other fruits")
 	check(await wait_until(func(): return level.phase == level.Phase.TRY), "the robot starts serving")
+	check(not level._tutorial_on(), "no tutorial hand while the robot serves")
 	check(await wait_until(func(): return level.customers.any(func(cu): return cu != null and cu["want"] == "apple" and cu["state"] == "wait")), "apple customers come")
 
 	# The robot serves by itself; "no thanks" teaches it.

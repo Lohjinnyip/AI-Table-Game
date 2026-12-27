@@ -45,6 +45,27 @@ func tap(i: int, pos: Vector2) -> void:
 	touch(i, pos, false)
 
 
+## Chooses world `i` on the menu, then `players` on the player picker, tapping the set of buttons by the edge at
+## `edge` (an angle: PI / 2 = the bottom edge).
+func choose(i: int, players := 1, edge := PI / 2.0) -> void:
+	tap(0, game.menu.tile_pos(i))
+	await wait(1.0)   # the tile squishes (0.35 s), then the picker ignores taps while that finger is still lifting
+	if game.picker == null:
+		print("   (no picker after tapping place %d)" % i)
+		return
+	var hit := false
+	for b in game.picker.buttons():
+		if b[2] == players and absf(wrapf((b[0] - Menu.CENTRE).angle() - edge, -PI, PI)) < 0.6:
+			tap(0, b[0])
+			hit = true
+			break
+	if not hit:
+		print("   (no %d-player button by that edge)" % players)
+	elif game.picker != null and game.picker.chosen < 0:
+		print("   (the picker didn't take the tap: its time %.2f)" % game.picker.time)
+	await wait(0.8)
+
+
 func crayon_layers() -> int:
 	return game.find_children("*", "CrayonLayer", true, false).size()
 
@@ -131,9 +152,30 @@ func _initialize() -> void:
 	await wait(0.6)
 	check(game.world == null and game.menu != null, "tapping a world that isn't made yet stays on the menu")
 
-	# Choosing the training-data world starts its first level.
+	# Choosing a world asks how many players first (the picker over the menu); the house button goes back.
 	tap(0, game.menu.tile_pos(1))
-	await wait(0.8)
+	await wait(0.6)
+	check(game.picker != null and game.world == null and game.menu != null and game.home.visible,
+		"tapping a world asks how many players first, over the menu, with the house button showing")
+	touch(2, game.home.spots()[0], true)
+	await wait(1.3)
+	touch(2, game.home.spots()[0], false)
+	await frames(3)
+	check(game.picker == null and game.menu != null and game.world == null, "holding a house button on the picker goes back to the menu")
+	# Two players, picked from the top edge: the game turns so seat 1 faces them, and the rim can't turn it.
+	await choose(1, 2, -PI / 2.0)
+	check(game.world != null and Players.count == 2 and not Players.can_turn()
+		and absf(wrapf(BeltLevel.shared_turn - PI, -PI, PI)) < 0.5,   # turned to the tapped button, near the top
+		"2 players picked at the top edge: the world opens turned to face them (%.2f rad), and the rim can't turn it" % BeltLevel.shared_turn)
+	touch(2, game.home.spots()[0], true)
+	await wait(1.3)
+	touch(2, game.home.spots()[0], false)
+	await frames(3)
+	check(game.menu != null and Players.count == 1 and is_equal_approx(BeltLevel.shared_turn, 0.0),
+		"back at the menu: one player again, and the game unturned")
+
+	# Choosing the training-data world (one player) starts its first level.
+	await choose(1)
 	check(game.world != null and game.menu == null, "tapping 'Teach the robot' starts that world")
 	check(game.world.level.get_script().resource_path.get_file() == "level_shop.gd", "it starts with level 1")
 	check(game.home.visible, "the house buttons show during a game")
@@ -156,8 +198,7 @@ func _initialize() -> void:
 	check(game.menu != null and game.world == null and not game.home.visible, "holding a house button goes back to the menu")
 
 	# "Missing examples" (world 4) opens its garden.
-	tap(0, game.menu.tile_pos(3))
-	await wait(0.8)
+	await choose(3)
 	check(game.world != null and game.world.get_script().resource_path.get_file() == "level_garden.gd",
 		"tapping 'Missing examples' starts the garden hunt")
 	touch(2, game.home.spots()[0], true)
@@ -166,8 +207,7 @@ func _initialize() -> void:
 	await frames(3)
 
 	# Nobody touches during a game for a minute: back to the menu for the next visitors.
-	tap(0, game.menu.tile_pos(1))
-	await wait(0.8)
+	await choose(1)
 	Engine.time_scale = 100.0   # 10 minutes in a few seconds
 	await wait(game.IDLE_TO_MENU + 2.0)
 	Engine.time_scale = 1.0

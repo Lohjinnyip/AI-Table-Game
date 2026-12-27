@@ -13,6 +13,17 @@ extends BeltLevel
 ##        hands it over. A "no thanks" teaches it too, and kids can step in and hand the right apple. Done after
 ##        the robot serves 4 apples right.
 ## Done:  the results pop in, a short celebration, then the next level. No timers, no fail screens.
+##
+## Every run is different (fixed off): the customers are random animals, and each round makes a new stock for the
+## shelf (make_stock): which apples and which other fruit come while kids teach, and which while the robot serves.
+## A stock is played out first with the real Learner (stock_score) and made again until it plays fairly.
+## Difficulty goes up hill through the world:
+##   level 1: the other fruit is always clearly unlike an apple (EASY_GAP), and the robot serves fruit it wasn't
+##            shown (a fair test it nearly always passes).
+##   level 2: the fruit kids teach with looks more like apples (LIKE_GAP..EASY_GAP), so the robot that saw only 2
+##            loses the race (plus a closer look-alike or two: cherry, mango, pear); the rematch serves the
+##            look-alikes both robots were taught with, so both do well.
+##   level 3: round 1 serves the fruit least like the kids' rule; round 2 the look-alikes for the rule.
 
 ## Customers are any pet or farm animal (Things.SETS, so new kinds there join in), except these, which don't make
 ## sense walking into a shop.
@@ -20,6 +31,9 @@ const NOT_CUSTOMERS: Array[String] = ["goldfish"]
 const CUST_R := 58.0
 const BUBBLE_R := 34.0
 const BUBBLE_OUT := Vector2(0, -98)
+## With 2 to 4 players each customer stands in front of a seat, facing that kid; their wish bubble sits beside them
+## (towards the counter it would cover the robot's memory), on the side away from a helper robot.
+const BUBBLE_SIDE := Vector2(96, -36)
 const WALK_SECONDS := 1.2
 const COME_BACK := 1.0        # seconds an empty spot waits for the next customer
 const HAPPY_SECONDS := 1.1
@@ -30,7 +44,13 @@ const TRY_RIGHT := 4
 const THINK_SECONDS := 1.1
 const SERVE_GAP := 1.0
 const GUESS_AFTER := 4.0       # seeing no apple this long, the robot takes its best guess anyway
-const DONE_SECONDS := 10.0
+const DONE_SECONDS := 5.0    # (was 10: the user asked for half the wait after a win)
+## How unlike the nearest apple a fruit is (Learner distance, plain colours): level 1's other fruit is at least
+## EASY_GAP away; level 2 teaches with fruit between LIKE_GAP and EASY_GAP, and its rematch adds fruit nearer still.
+const EASY_GAP := 1.1
+const LIKE_GAP := 0.45
+const STOCK_TRIES := 30        # stocks made before falling back to any fruit (as with fixed on)
+const SIM_TRIES := 8           # robots taught and tested for each stock
 
 const TEXT := {
 	"en": {"learned": "The robot learned from your examples!"},
@@ -47,18 +67,36 @@ var robots: Array[Robot] = []          # level 1 has one robot (robot, learner);
 var learners: Array[Learner] = []
 var customers: Array = [null, null]   # one per spot: {animal, want, state, t}
 var empty_for := [0.0, 0.0]
+## The customer spots (docs/PLAYERS-PLAN.md). 1 player: two spots, left and right, as always. 2 to 4 players: one
+## spot in front of each seat (Players.seats, the level's own frame: seat 1 at the bottom), so each kid serves the
+## customer in front of them; the shelf (the belt) stays shared. Set at the start of each round (_setup_spots).
+var seated := false                    # true with 2+ players
+var spot_n := 2
+var spot_angles: Array[float] = [PI, 0.0]
+var spot_rot: Array[float] = [0.0, 0.0]     # each customer drawn upright for its seat (0 with 1 player)
+var bubble_side: Array[float] = [1.0, 1.0]
+var crate_angles: Array[float] = []
 var wish_i := 0
 var try_pending := false
+## 2 to 4 players (team play, the user, 24 Dec 2026): each kid's part of the teaching is serving the customer in front
+## of them. The robot only goes on to serve once every customer spot has been served by the kids (part lights).
+const PART_LIGHT_R := 355.0          # between the customers and the turning shelf
+var part_in: Array[bool] = []
 var serves: Array = []                 # per robot, its serve in progress: {card, spot, step, t, pred}, or {}
 var serve_waits: Array = []
 var right := 0
 var wrong := 0                         # the robot's "no thanks" serves
 var results: Array[String] = []        # "right" (the robot served it) or "fixed" (kids helped)
+## true: any fruit can come, as before (the checks use this). false: each round has its own stock (make_stock).
+var fixed := false
+## This round's shelf: {teach_yes, teach_no, try_yes, try_no} (kinds), or empty for any fruit.
+var stock := {}
 
 
 func _ready() -> void:
 	super()
 	show_baskets = false
+	_make_shop_layers()
 	_make_robots()
 	robot = robots[0]
 	learner = learners[0]
@@ -92,18 +130,220 @@ func restart() -> void:
 	phase = Phase.TEACH
 	phase_time = 0.0
 	try_pending = false
-	customers = [null, null]
-	empty_for = [COME_BACK - 0.3, COME_BACK]
+	_setup_spots()
+	reset_parts()
 	robot.highlight = -1
 	robot.celebrate = false
 	robot.set_mood("idle", 0.0)
+	stock = {} if fixed else make_stock()
 	_reset_belt()
+
+
+# ---------------------------------------------------------------- the stock (a new shelf every run)
+
+## Level 1's stock: 3 of the 5 apples and 4 other fruit to teach with, then 4 more other fruit the robot hasn't
+## seen while it serves, all clearly unlike apples. Made again until a robot taught from it serves well.
+func make_stock() -> Dictionary:
+	var apples := Items.kinds(true)
+	var far: Array[String] = []
+	for k in Items.kinds(false):
+		if apple_gap(k) >= EASY_GAP:
+			far.append(k)
+	for attempt in STOCK_TRIES:
+		apples.shuffle()
+		far.shuffle()
+		var s := {"teach_yes": apples.slice(0, 3), "teach_no": far.slice(0, 4), "try_yes": apples.duplicate(),
+			"try_no": far.slice(4, 8)}
+		if _wish_kinds(s["teach_no"]).size() < 2:
+			continue
+		var sc := stock_score(s, TEACH_EACH, TEACH_EACH)
+		if sc.x >= 0.8 and sc.y >= 0.9:
+			return s
+	return {}
+
+
+## The kinds in a stock's list, as Array[String] (stock lists are plain arrays).
+static func _typed(a: Array) -> Array[String]:
+	var out: Array[String] = []
+	out.assign(a)
+	return out
+
+
+## The other fruit customers may ask for (not the ball: it's a toy).
+static func _wish_kinds(a: Array) -> Array[String]:
+	var out := _typed(a)
+	out.erase("ball")
+	return out
+
+
+## How unlike the nearest of `yes` a kind is (Learner distance between plain colours and sizes, weights `w`).
+static func apple_gap(kind: String, yes: Array = Items.kinds(true), w: Array = Learner.WEIGHTS) -> float:
+	var f := Items.features(Items.KINDS[kind].merged({"kind": kind}))
+	var d := INF
+	for y: String in yes:
+		if y != kind:
+			d = minf(d, Learner.distance(f, Items.features(Items.KINDS[y].merged({"kind": y})), w))
+	return d
+
+
+## Plays a stock out SIM_TRIES times: a robot shown `n_yes` and `n_no` random fruit from the teach lists is tested
+## on every kind in the try lists (`try_no_key`). Returns (share of yes fruit it takes as yes, share of the others it
+## takes as no). `clues`: the robot works out which clues matter (level 3).
+func stock_score(s: Dictionary, n_yes: int, n_no: int, try_no_key := "try_no", clues := false) -> Vector2:
+	var yes_ok := 0
+	var yes_n := 0
+	var no_ok := 0
+	var no_n := 0
+	var ty: Array = s["teach_yes"]
+	var tn: Array = s["teach_no"]
+	for t in SIM_TRIES:
+		var l := Learner.new()
+		l.learn_clues = clues
+		for i in n_yes:
+			l.add(Items.make(ty[randi() % ty.size()]), true)
+		for i in n_no:
+			l.add(Items.make(tn[randi() % tn.size()]), false)
+		for k: String in s["try_yes"]:
+			yes_n += 1
+			if l.predict(Items.make(k))["label"]:
+				yes_ok += 1
+		for k: String in s[try_no_key]:
+			no_n += 1
+			if not l.predict(Items.make(k))["label"]:
+				no_ok += 1
+	return Vector2(float(yes_ok) / maxi(yes_n, 1), float(no_ok) / maxi(no_n, 1))
+
+
+## The kinds the shelf deals now (the teach lists while kids teach, the try lists while the robot serves), or
+## empty for any fruit.
+func _shelf_kinds(want_yes: bool) -> Array[String]:
+	var key := ("try_" if phase == Phase.TRY else "teach_") + ("yes" if want_yes else "no")
+	return _typed(stock.get(key, []))
 
 
 # ---------------------------------------------------------------- customers
 
 func spot_pos(b: int) -> Vector2:
-	return basket_pos(b == 0)
+	if not seated:
+		return basket_pos(b == 0)
+	return CENTRE + Vector2.from_angle(spot_angles[b]) * BASKET_OFFSET
+
+
+## Where a fruit handed to customer `b` lands (just in front of them).
+func hand_pos(b: int) -> Vector2:
+	return spot_pos(b) + Vector2(0, 14).rotated(spot_rot[b])
+
+
+## The customer spots for this round, from Players (see `seated`), and the crates' places.
+func _setup_spots() -> void:
+	seated = Players.count >= 2
+	if seated:
+		spot_n = Players.count
+		spot_angles.clear()
+		for i in spot_n:
+			spot_angles.append(Players.seats[i] + _spot_shift(i))
+		spot_rot.clear()
+		for i in spot_n:
+			spot_rot.append(Players.facing(i))
+	else:
+		spot_n = 2
+		spot_angles.assign([PI, 0.0])
+		spot_rot.assign([0.0, 0.0])
+	customers = []
+	basket_open = []
+	basket_hover = []
+	for i in spot_n:
+		customers.append(null)
+		basket_open.append(0.0)
+		basket_hover.append(0.0)
+	_reset_empty_for()
+	# Crates of greens: the four corners, or with 3 players the gaps between the seats; never under a helper robot
+	# or crowding a customer's doormat.
+	crate_angles.clear()
+	var at: Array[float] = []
+	for k in 4:
+		at.append(PI / 4.0 + k * PI / 2.0)
+	if seated and spot_n == 3:
+		at.clear()
+		for i in 3:
+			at.append(spot_angles[i] + PI / 3.0)
+	for a in at:
+		var clear := true
+		for r in robots:
+			if r.position.distance_to(CENTRE) > 1.0 and absf(angle_difference(a, (r.position - CENTRE).angle())) < 0.35:
+				clear = false
+		for b in spot_n:
+			if (CENTRE + Vector2.from_angle(a) * CRATE_R).distance_to(spot_pos(b)) < 150.0:
+				clear = false
+		if clear:
+			crate_angles.append(a)
+	bubble_side.clear()
+	for b in spot_n:
+		bubble_side.append(_pick_bubble_side(b))
+
+
+## How far customer spot `b` stands to one side of its seat (radians; it stays upright for its seat). Level 1: none.
+func _spot_shift(_b: int) -> float:
+	return 0.0
+
+
+## The first customers come one after another, not all at once.
+func _reset_empty_for() -> void:
+	empty_for = []
+	for i in spot_n:
+		empty_for.append(COME_BACK - 0.3 * (1.0 - float(i) / (spot_n - 1)))
+
+
+## Where a seated customer's wish bubble goes: beside them (side 1 or -1), or above them as with 1 player (side 0),
+## whichever is first to have room (helper robots and their memory, the counter, crates, the customers, the bubbles
+## already placed). 1 player: above, as always.
+func _pick_bubble_side(b: int) -> float:
+	if not seated:
+		return 1.0
+	var keep_clear := []   # [centre, radius]
+	for r in robots:
+		if r.position.distance_to(CENTRE) < 1.0:
+			keep_clear.append([CENTRE, COUNTER_R + 14.0])
+			continue
+		for label in [true, false]:   # a helper's memory (it holds up to 4 a side)
+			for rank in 4:
+				keep_clear.append([r.transform * r._slot_pos(label, rank, 4), 26.0])
+		keep_clear.append([r.position, 108.0])
+	for a in crate_angles:
+		keep_clear.append([CENTRE + Vector2.from_angle(a) * CRATE_R, 46.0])
+	for k in spot_n:
+		if k != b:
+			keep_clear.append([spot_pos(k), CUST_R + 8.0])
+	for k in bubble_side.size():
+		keep_clear.append([_bubble_at(k, bubble_side[k]), BUBBLE_R])
+	var best := 1.0
+	var best_room := -INF
+	for side: float in [1.0, -1.0, 0.0]:
+		var w := _bubble_at(b, side)
+		var room := INF
+		for kc in keep_clear:
+			room = minf(room, w.distance_to(kc[0]) - kc[1] - BUBBLE_R)
+		if room >= 6.0:
+			return side
+		if room > best_room:
+			best_room = room
+			best = side
+	return best
+
+
+## Customer `b`'s bubble in its own frame, on `side` (0: above).
+func _bubble_local(side: float) -> Vector2:
+	return BUBBLE_OUT if side == 0.0 else Vector2(side * BUBBLE_SIDE.x, BUBBLE_SIDE.y)
+
+
+## Where customer `b`'s bubble would be on the table, on `side`.
+func _bubble_at(b: int, side: float) -> Vector2:
+	return spot_pos(b) + _bubble_local(side).rotated(spot_rot[b])
+
+
+## Customer `b`'s wish bubble, in the customer's own (upright) frame.
+func bubble_out(b: int) -> Vector2:
+	return _bubble_local(bubble_side[b]) if seated else BUBBLE_OUT
 
 
 func customer_pos(b: int) -> Vector2:
@@ -142,13 +382,13 @@ func _next_wish() -> String:
 ## The kinds an "apple" customer takes, and the kinds other customers ask for. Level 3 changes "apple" to the
 ## kids' rule (red, round, has a leaf).
 func _yes_kinds() -> Array[String]:
-	return Items.kinds(true)
+	var s := _shelf_kinds(true)
+	return s if not s.is_empty() else Items.kinds(true)
 
 
 func _other_kinds() -> Array[String]:
-	var out := Items.kinds(false)
-	out.erase("ball")
-	return out
+	var s := _wish_kinds(_shelf_kinds(false))
+	return s if not s.is_empty() else _wish_kinds(Items.kinds(false))
 
 
 func _customers_open() -> bool:
@@ -166,28 +406,41 @@ static func animals() -> Array[String]:
 
 
 func _new_customer(b: int) -> void:
-	var other: Dictionary = customers[1 - b] if customers[1 - b] != null else {}
 	var pool := animals()
-	pool.erase(other.get("animal", ""))
+	for k in spot_n:   # nobody twice at once
+		if k != b and customers[k] != null:
+			pool.erase(customers[k]["animal"])
 	var want := _next_wish()
 	customers[b] = {"animal": pool[randi() % pool.size()], "want": want, "state": "walk", "t": 0.0, "refused": []}
 	_make_sure_on_belt(want)
 
 
-## The shelf always has something the customer wants (so nobody waits for fruit that never comes).
+## The shelf always has something the customer wants (so nobody waits for fruit that never comes). With 3 or 4
+## customers at once, one for each who wants it.
 func _make_sure_on_belt(want: String) -> void:
+	var need := 1
+	if spot_n > 2:
+		need = 0
+		for cu in customers:
+			if cu != null and cu["want"] == want and not cu["state"] in ["happy", "leave"]:
+				need += 1
+	var have := 0
 	for c in belt:
 		if wants(c.item, want):
-			return
-	var kinds: Array[String] = _yes_kinds() if want == "apple" else [want]
-	var c := _new_card(Items.make(kinds[randi() % kinds.size()]), CENTRE + Vector2.from_angle(_belt_gap()) * BELT_R)
-	c.belt_angle = (c.position - CENTRE).angle()
-	c.scale = Vector2.ONE * 0.1
-	belt.append(c)
+			have += 1
+	while have < need:
+		var kinds: Array[String] = [want]
+		if want == "apple":
+			kinds = _yes_kinds()
+		var c := _new_card(Items.make(kinds[randi() % kinds.size()]), CENTRE + Vector2.from_angle(_belt_gap()) * BELT_R)
+		c.belt_angle = (c.position - CENTRE).angle()
+		c.scale = Vector2.ONE * 0.1
+		belt.append(c)
+		have += 1
 
 
 func _step_customers(delta: float) -> void:
-	for b in 2:
+	for b in spot_n:
 		var cu = customers[b]
 		if cu == null:
 			empty_for[b] += delta
@@ -212,6 +465,10 @@ func _step_customers(delta: float) -> void:
 				if cu["t"] >= WALK_SECONDS:
 					customers[b] = null
 					empty_for[b] = 0.0
+	if spot_n > 2 and _customers_open():   # 3 or 4 at once: keep each one's fruit coming
+		for b in spot_n:
+			if is_waiting(b):
+				_make_sure_on_belt(customers[b]["want"])
 
 
 func is_waiting(b: int) -> bool:
@@ -222,10 +479,48 @@ func is_waiting(b: int) -> bool:
 
 ## The customers stand where the baskets would be: a fruit let go over one is handed to them.
 func basket_at(p: Vector2) -> int:
-	for b in 2:
+	for b in spot_n:
 		if is_waiting(b) and p.distance_to(spot_pos(b)) <= CUST_R * 1.6:
 			return b
 	return -1
+
+
+## A quick flick towards a customer hands it over too (BeltLevel's, for any number of spots).
+func _flick_target(p: Vector2, vel: Vector2) -> int:
+	if vel.length() < FLICK_SPEED:
+		return -1
+	var dir := vel.normalized()
+	var best := -1
+	var best_along := FLICK_REACH
+	for b in spot_n:
+		var to := spot_pos(b) - p
+		var along := to.dot(dir)
+		if along <= 0.0 or along > best_along:
+			continue
+		if absf(to.cross(dir)) <= BASKET_R * 1.4:
+			best_along = along
+			best = b
+	return best
+
+
+## While a fruit is held every customer spot opens up, and the one under it a bit more (BeltLevel's, for any number
+## of spots).
+func _update_basket_hints(delta: float) -> void:
+	var holding := false
+	var over := []
+	for i in spot_n:
+		over.append(false)
+	for t in touches.values():
+		var c: Card = t["card"]
+		if c == null or not is_instance_valid(c):
+			continue
+		holding = true
+		var b := basket_at(t["pos"])
+		if b >= 0 and b < spot_n:
+			over[b] = true
+	for i in mini(spot_n, basket_open.size()):
+		basket_open[i] = move_toward(basket_open[i], 1.0 if holding else 0.0, delta * 4.0)
+		basket_hover[i] = move_toward(basket_hover[i], 1.0 if over[i] else 0.0, delta * 8.0)
 
 
 func _grabbable() -> Array[Card]:
@@ -258,12 +553,29 @@ func _has_progress() -> bool:
 	return phase != Phase.TEACH or learner.examples.size() > 0
 
 
+## The tutorial hand: world 2's first level only (levels 2 and 3 extend this script, and get none), while kids
+## teach. Not while the robot serves: then it's the robot's turn.
+func _tutorial_on() -> bool:
+	return phase == Phase.TEACH and (get_script() as Script).resource_path.get_file() == "level_shop.gd"
+
+
+## What to do next: hand a waiting customer the fruit they want, from the shelf.
+func _tutorial_move() -> Dictionary:
+	for b in spot_n:
+		if not is_waiting(b):
+			continue
+		for c in belt:
+			if c.state == "belt" and wants(c.item, customers[b]["want"]):
+				return {"from": c.position, "to": spot_pos(b), "card": c}
+	return {}
+
+
 func _drop(c: Card, b: int) -> void:
 	if b < 0 or not is_waiting(b):
 		_back_on_belt(c)
 		return
 	belt.erase(c)
-	_fly(c, spot_pos(b) + Vector2(0, 14), func(): _hand(c, b, false))
+	_fly(c, hand_pos(b), func(): _hand(c, b, false))
 
 
 func _back_on_belt(c: Card) -> void:
@@ -289,9 +601,12 @@ func _hand(c: Card, b: int, by_robot: bool, r := 0) -> void:
 	_robot_sees(item, by_robot, r)
 	if by_robot:
 		_robot_served(r, ok, first_try)
+	if ok and not by_robot and phase == Phase.TEACH and b < part_in.size():
+		part_in[b] = true   # this kid's part is in
 	if ok:
 		cu["state"] = "happy"
 		cu["t"] = 0.0
+		goal_reached()   # a customer served: the tutorial hand waits again
 		c.tweened = true
 		var tw := create_tween()
 		tw.tween_property(c, "scale", Vector2.ZERO, 0.35).set_delay(0.25)
@@ -347,7 +662,7 @@ func _step(delta: float) -> void:
 			var a := learner.count(true)
 			var n := learner.count(false)
 			robot.want_pulse = [a < TEACH_EACH and n >= TEACH_EACH, n < TEACH_EACH and a >= TEACH_EACH]
-			if try_pending and not _any_held() and not _busy_customers():
+			if try_pending and all_parts_in() and not _any_held() and not _busy_customers():
 				_start_try()
 		Phase.TO_TRY:
 			if phase_time > 1.3:
@@ -365,6 +680,19 @@ func _step(delta: float) -> void:
 				_done()
 
 
+## A new stretch of teaching: every kid's part light goes out (only with 2 to 4 players).
+func reset_parts() -> void:
+	part_in.clear()
+	if seated:
+		for b in spot_n:
+			part_in.append(false)
+
+
+## Every kid's customer has been served while teaching (always true with 1 player).
+func all_parts_in() -> bool:
+	return part_in.all(func(x): return x)
+
+
 func _busy_customers() -> bool:
 	for cu in customers:
 		if cu != null and cu["state"] in ["happy", "no"]:
@@ -380,21 +708,27 @@ func _start_try() -> void:
 	_clear_belt()
 	robot.set_mood("dance", 1.2)
 	# The customers waiting for other fruit go home; apple customers come next.
-	for b in 2:
+	for b in spot_n:
 		if customers[b] != null and customers[b]["want"] != "apple":
 			customers[b]["state"] = "leave"
 			customers[b]["t"] = 0.0
 
 
-## While the robot serves, the shelf mostly gets kinds the kids didn't teach (a fair test of what it learned).
+## The shelf deals from this round's stock (any fruit with fixed on). While the robot serves, it mostly gets kinds
+## the kids didn't teach (a fair test of what it learned).
 func _pick_kind(want_apple: bool, kinds_on_belt: Array) -> String:
+	var pool := _shelf_kinds(want_apple)
+	if pool.is_empty():
+		if phase != Phase.TRY:
+			return super(want_apple, kinds_on_belt)
+		pool = Items.kinds(want_apple)
+	pool.shuffle()
 	if phase != Phase.TRY:
-		return super(want_apple, kinds_on_belt)
+		pool.sort_custom(func(x, y): return int(x in kinds_on_belt) < int(y in kinds_on_belt))
+		return pool[0]
 	var taught := {}
 	for e in learner.examples:
 		taught[e["item"]["kind"]] = true
-	var pool := Items.kinds(want_apple)
-	pool.shuffle()
 	pool.sort_custom(func(x, y): return int(taught.has(x) or x in kinds_on_belt) < int(taught.has(y) or y in kinds_on_belt))
 	return pool[0]
 
@@ -407,7 +741,7 @@ func serving_robots() -> Array[int]:
 
 ## Which waiting customer robot `r` serves next (-1 for none): level 1, any apple customer nobody is serving yet.
 func _spot_for(r: int) -> int:
-	for b in 2:
+	for b in spot_n:
 		var cu = customers[b]
 		if cu == null or cu["state"] != "wait" or cu["want"] != "apple":
 			continue
@@ -446,7 +780,7 @@ func _step_robot_serve(r: int, delta: float) -> void:
 		belt.erase(c)
 		robots[r].look_at_pos = spot_pos(sv["spot"])
 		var spot: int = sv["spot"]
-		_fly(c, spot_pos(spot) + Vector2(0, 14), func(): _hand(c, spot, true, r))
+		_fly(c, hand_pos(spot), func(): _hand(c, spot, true, r))
 
 
 ## Robot `r` takes the nearest fruit to customer `b` that it thinks is an apple (like a busy shopkeeper), so a
@@ -510,7 +844,7 @@ func _finish() -> void:
 	phase_time = 0.0
 	robot.set_mood("dance", 3.0)
 	robot.celebrate = true
-	for b in 2:
+	for b in spot_n:
 		if customers[b] != null and customers[b]["state"] != "happy":
 			customers[b]["state"] = "leave"
 			customers[b]["t"] = 0.0
@@ -518,9 +852,14 @@ func _finish() -> void:
 
 # ---------------------------------------------------------------- drawing
 
+## What moves, every frame, over the scenery and the shelf (see _shelf_layer): the touch ripples, the customers, the
+## robot's dashed "this reminded me" line, the part lights and the result dots.
 func _draw() -> void:
-	_draw_shop()
-	for b in 2:
+	for rp in ripples:
+		var k: float = rp[1] / 0.6
+		cv.draw_arc(rp[0], 20 + 50 * k, 0, TAU, 32, Color(1, 1, 1, 0.7 * (1.0 - k)), 4.0)
+	_make_steps()
+	for b in spot_n:
 		if customers[b] != null:
 			_draw_customer(b)
 	# While a robot thinks, show which remembered example the fruit reminds it of.
@@ -528,49 +867,115 @@ func _draw() -> void:
 		var sv: Dictionary = serves[r]
 		if sv.get("step", "") == "think" and is_instance_valid(sv["card"]) and sv["pred"]["index"] >= 0:
 			_dashed_line(sv["card"].position, robots[r].position + robots[r].memory_pos(sv["pred"]["index"]), Color("eeb050"), 5.0)
+	if seated and phase == Phase.TEACH:
+		_draw_part_lights(part_in, PART_LIGHT_R)
 	if phase == Phase.DONE:
 		_draw_result_dots(results, phase_time)
 
 
+## Speed: a customer is a few stamps (one picture a frame each, see Stamp) instead of 30-60 shapes: the dots round
+## them, their round mat with the animal (mat and animal apart while the mat grows or the animal shakes its head),
+## and the wish bubble (with its tail) or the hearts. Drawn in the same order and places as before.
 func _draw_customer(b: int) -> void:
 	var cu: Dictionary = customers[b]
 	var p := customer_pos(b)
 	var tilt := 0.0
 	if cu["state"] == "no":   # a slow, gentle head shake
 		tilt = sin(cu["t"] / NO_SECONDS * TAU * 1.5) * 0.12 * (1.0 - cu["t"] / NO_SECONDS)
-	# "Hand it here": a ring of dots that turns slowly round a waiting customer while a fruit is held.
+	# "Hand it here": a ring of dots that turns slowly round a waiting customer while a fruit is held (it grows in a
+	# few steps, one stamp each).
 	var open: float = basket_open[b] if is_waiting(b) else 0.0
 	if open > 0.0:
-		for i in 16:
-			var a := i * TAU / 16.0 + time * 0.6
-			draw_circle(p + Vector2.from_angle(a) * (CUST_R + 22.0), 5.0 * open, Color("eeb050", 0.75 * open))
-	draw_circle(p + Vector2(0, 6), CUST_R, Color(0, 0, 0, 0.07))
-	draw_circle(p, CUST_R * (1.0 + 0.08 * basket_hover[b]), Color("fffaf2"))
-	draw_arc(p, CUST_R, 0, TAU, 40, _shop_look()["trim"], 4.0)
-	draw_arc(p, CUST_R - 12.0, PI * 1.1, PI * 1.45, 8, Color(1, 1, 1, 0.8), 5.0)   # a small shine
-	draw_set_transform(p, tilt, Vector2.ONE)
-	Things.draw(self, Things.plain(cu["animal"]), Vector2(0, 4), CUST_R * 0.78)   # plain: make() would jitter every frame
-	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+		var q := ceilf(open * 6.0) / 6.0
+		# Only the ring the dots lie on is drawn (Stamp.draw_ring): the square round it is see-through, but its pixels
+		# still cost the table's GPU, for every waiting customer, all the time a fruit is held.
+		Stamp.draw_ring(cv, "shop dots %.2f" % q, Vector2.ONE * (CUST_R + 28.0), _stamp_paint.bind(_paint_dots.bind(q)),
+			p, time * 0.6, CUST_R + 15.0, CUST_R + 29.0)
+	# The customer, its bubble and hearts are drawn in its own frame: upright for its seat (just upright with 1 player).
+	var rot: float = spot_rot[b]
+	var trim: Color = _shop_look()["trim"]
+	var hq := roundi(basket_hover[b] * 4.0)   # the mat grows in a few steps while a fruit is over it
+	if tilt == 0.0 and hq == 0:
+		stamp("shop customer %s %s" % [cu["animal"], trim.to_html()], Vector2.ONE * 70.0,
+			_paint_customer.bind(cu["animal"], trim, 0), p, rot)
+	else:
+		stamp("shop customer mat %s %d" % [trim.to_html(), hq], Vector2.ONE * 70.0, _paint_customer.bind("", trim, hq), p, rot)
+		stamp("shop animal %s" % cu["animal"], Vector2.ONE * 70.0, _paint_animal.bind(cu["animal"]), p, rot + tilt)
 	if cu["state"] in ["walk", "leave"]:
 		return
 	# The wish bubble, or hearts when served.
-	var bp := p + BUBBLE_OUT
+	var bp := bubble_out(b)
 	if cu["state"] == "happy":
 		var k: float = cu["t"] / HAPPY_SECONDS
 		for i in 3:
 			var hp := bp + Vector2((i - 1) * 26.0, 10.0 - k * 30.0 - i * 6.0)
-			_draw_heart(hp, 9.0, Color("e27d8c", 1.0 - k * 0.7))
+			stamp("shop heart", Vector2(12, 12), _draw_heart.bind(Vector2.ZERO, 9.0, Color("e27d8c")), p + hp.rotated(rot), rot,
+				Color(1, 1, 1, 1.0 - k * 0.7))
 		return
-	draw_line(p + Vector2(0, -CUST_R + 4), bp + Vector2(0, BUBBLE_R - 4), Color("fffaf2"), 10.0)
-	draw_circle(bp + Vector2(0, 4), BUBBLE_R, Color(0, 0, 0, 0.07))      # the bubble's soft shadow
-	draw_circle(bp, BUBBLE_R, Color("fffaf2"))
-	draw_arc(bp, BUBBLE_R, 0, TAU, 32, Color("e0cdb4"), 3.0)
-	draw_arc(bp, BUBBLE_R - 8.0, PI * 1.1, PI * 1.45, 8, Color(1, 1, 1, 0.9), 4.0)   # and a shine
-	_draw_wish(cu["want"], bp)
-	if cu["state"] == "no":
-		draw_circle(bp + Vector2(BUBBLE_R * 0.8, -BUBBLE_R * 0.7), 12.0, Color("e27d8c"))
-		draw_line(bp + Vector2(BUBBLE_R * 0.8 - 5, -BUBBLE_R * 0.7 - 5), bp + Vector2(BUBBLE_R * 0.8 + 5, -BUBBLE_R * 0.7 + 5), Color.WHITE, 3.0)
-		draw_line(bp + Vector2(BUBBLE_R * 0.8 + 5, -BUBBLE_R * 0.7 - 5), bp + Vector2(BUBBLE_R * 0.8 - 5, -BUBBLE_R * 0.7 + 5), Color.WHITE, 3.0)
+	var no: bool = cu["state"] == "no"
+	stamp("shop bubble %s %s %d %d" % [_wish_key(cu["want"]), no, roundi(bp.x), roundi(bp.y)], Vector2.ONE * 62.0,
+		_paint_bubble.bind(cu["want"], bp, no), p + bp.rotated(rot), rot)
+
+
+## The pictures a customer shows in steps while a fruit is held (the dots growing, the mat growing under a fruit) are
+## made when the level opens and kept: made on the first pick-up, one or two a frame, they were a stutter on the
+## table. See-through while being made (nothing shows); once made, nothing more is drawn here.
+func _make_steps() -> void:
+	var trim: Color = _shop_look()["trim"]
+	for k in range(1, 7):
+		var q := k / 6.0
+		var key := "shop dots %.2f" % q
+		if not Stamp.has(key):
+			Stamp.keep(key)
+			Stamp.draw(cv, key, Vector2.ONE * (CUST_R + 28.0), _stamp_paint.bind(_paint_dots.bind(q)), CENTRE, 0.0,
+				Color(1, 1, 1, 0))
+	for hq in 5:
+		var key := "shop customer mat %s %d" % [trim.to_html(), hq]
+		if not Stamp.has(key):
+			Stamp.keep(key)
+			Stamp.draw(cv, key, Vector2.ONE * 70.0, _stamp_paint.bind(_paint_customer.bind("", trim, hq)), CENTRE, 0.0,
+				Color(1, 1, 1, 0))
+
+
+## The dots round a waiting customer, `q` grown (drawn round (0, 0); the stamp turns them).
+func _paint_dots(q: float) -> void:
+	for i in 16:
+		cv.draw_circle(Vector2.from_angle(i * TAU / 16.0) * (CUST_R + 22.0), 5.0 * q, Color("eeb050", 0.75 * q))
+
+
+## A customer's round mat (`hq` of 4 grown) with its trim and shine, and the animal on it (none for "").
+func _paint_customer(animal: String, trim: Color, hq: int) -> void:
+	cv.draw_circle(Vector2(0, 6), CUST_R, Color(0, 0, 0, 0.07))
+	cv.draw_circle(Vector2.ZERO, CUST_R * (1.0 + 0.02 * hq), Color("fffaf2"))
+	cv.draw_arc(Vector2.ZERO, CUST_R, 0, TAU, 40, trim, 4.0)
+	cv.draw_arc(Vector2.ZERO, CUST_R - 12.0, PI * 1.1, PI * 1.45, 8, Color(1, 1, 1, 0.8), 5.0)   # a small shine
+	if animal != "":
+		_paint_animal(animal)
+
+
+func _paint_animal(animal: String) -> void:
+	Things.draw(cv, Things.plain(animal), Vector2(0, 4), CUST_R * 0.78)   # plain: make() would jitter
+
+
+## The wish bubble round (0, 0), with its tail back to the customer at -bp, and the red "no" mark after a no thanks.
+func _paint_bubble(want: String, bp: Vector2, no: bool) -> void:
+	var tail := bp.normalized()
+	cv.draw_line(tail * (CUST_R - 4.0) - bp, -tail * (BUBBLE_R - 4.0), Color("fffaf2"), 10.0)
+	cv.draw_circle(Vector2(0, 4), BUBBLE_R, Color(0, 0, 0, 0.07))      # the bubble's soft shadow
+	cv.draw_circle(Vector2.ZERO, BUBBLE_R, Color("fffaf2"))
+	cv.draw_arc(Vector2.ZERO, BUBBLE_R, 0, TAU, 32, Color("e0cdb4"), 3.0)
+	cv.draw_arc(Vector2.ZERO, BUBBLE_R - 8.0, PI * 1.1, PI * 1.45, 8, Color(1, 1, 1, 0.9), 4.0)   # and a shine
+	_draw_wish(want, Vector2.ZERO)
+	if no:
+		var m := Vector2(BUBBLE_R * 0.8, -BUBBLE_R * 0.7)
+		cv.draw_circle(m, 12.0, Color("e27d8c"))
+		cv.draw_line(m + Vector2(-5, -5), m + Vector2(5, 5), Color.WHITE, 3.0)
+		cv.draw_line(m + Vector2(5, -5), m + Vector2(-5, 5), Color.WHITE, 3.0)
+
+
+## Everything that changes how a wish looks in its bubble (level 3 adds the kids' rule).
+func _wish_key(want: String) -> String:
+	return want
 
 
 ## What a customer wants, in their bubble: any apple (the apple sign) or one kind of fruit.
@@ -578,13 +983,13 @@ func _draw_wish(want: String, at: Vector2) -> void:
 	if want == "apple":
 		_draw_apple_sign(at + Vector2(0, -2), 0.6, true)
 	else:
-		Items.draw(self, Items.KINDS[want].merged({"kind": want, "size": 1.0}), at + Vector2(0, 2), 22.0)
+		Items.draw(cv, Items.KINDS[want].merged({"kind": want, "size": 1.0}), at + Vector2(0, 2), 22.0)
 
 
 func _draw_heart(p: Vector2, r: float, col: Color) -> void:
-	draw_circle(p + Vector2(-r * 0.5, 0), r * 0.6, col)
-	draw_circle(p + Vector2(r * 0.5, 0), r * 0.6, col)
-	draw_colored_polygon(PackedVector2Array([p + Vector2(-r * 1.05, r * 0.15), p + Vector2(r * 1.05, r * 0.15), p + Vector2(0, r * 1.2)]), col)
+	cv.draw_circle(p + Vector2(-r * 0.5, 0), r * 0.6, col)
+	cv.draw_circle(p + Vector2(r * 0.5, 0), r * 0.6, col)
+	cv.draw_colored_polygon(PackedVector2Array([p + Vector2(-r * 1.05, r * 0.15), p + Vector2(r * 1.05, r * 0.15), p + Vector2(0, r * 1.2)]), col)
 
 
 # ---------------------------------------------------------------- the shop (drawing only)
@@ -615,52 +1020,113 @@ func _shop_look() -> Dictionary:
 	return SHOP_LOOKS[look % SHOP_LOOKS.size()]
 
 
-func _draw_shop() -> void:
+## Speed (BeltLevel.scenery): the shop is drawn in three layers, all under the customers and cards, in the same
+## order as before. At the bottom the still scenery (floor, crates, counter, doormats, the shelf's planks); then the
+## moving part of the shelf, on its own layer as one turning picture (the slats and price tags turn with the belt, and
+## the shelf's back board and front lip are drawn over the slats' ends); then the edge decoration and the wooden rim,
+## still again (they hang over the slats' outer ends, so they can't go in the bottom layer).
+var _shelf_layer: Node2D
+var _edge: Baked
+var _edge_look := -1
+
+
+func _make_shop_layers() -> void:
+	_shelf_layer = Node2D.new()
+	_shelf_layer.show_behind_parent = true   # behind the level's own drawing, just over the scenery
+	_shelf_layer.draw.connect(_draw_on.bind(_shelf_layer, _draw_shelf_moving))
+	add_child(_shelf_layer)
+	_edge_look = look
+	_edge = Baked.new(func(ci: CanvasItem): _draw_on(ci, _paint_edge))
+	_edge.ring = Vector2(468.0, 548.0)   # the decoration and rim reach in to ~477: show only that ring (GPU time)
+	_edge.show_behind_parent = true   # over the shelf layer (later in the tree), still under everything else
+	add_child(_edge)
+
+
+## Draws with `fn` on canvas `ci` (the helpers all draw on `cv`).
+func _draw_on(ci: CanvasItem, fn: Callable) -> void:
+	cv = ci
+	fn.call()
+	cv = self
+	ci.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+
+
+func _process(delta: float) -> void:
+	super(delta)
+	_shelf_layer.queue_redraw()
+	if look != _edge_look:   # the edge decoration follows the look
+		_edge_look = look
+		_edge.rebake()
+
+
+## The scenery also follows where the customers, crates and robots stand (set at each round's start, from Players).
+func _scenery_key() -> Array:
+	var at := []
+	for r in robots:
+		at.append(r.position)
+	return super() + [spot_n, seated, spot_angles.duplicate(), spot_rot.duplicate(), crate_angles.duplicate(), at]
+
+
+## The still scenery, drawn once per look (BeltLevel.scenery): the floor, the crates of greens, the counter (or the
+## helpers' mats), the doormats and the shelf's planks.
+func _paint_scenery() -> void:
 	var lk := _shop_look()
-	draw_circle(CENTRE, TABLE_R, Color("f3e9dc"))
+	cv.draw_circle(CENTRE, TABLE_R, Color("f3e9dc"))
 	var fl: Array = _floor_pieces(lk)
 	for f in fl:
-		draw_colored_polygon(f[0], f[1])
-	draw_arc(CENTRE, SHOP_FLOOR_R, 0, TAU, 128, Color(0, 0, 0, 0.05), 8.0)
-	# Crates of fresh greens on the floor, in the four corners (upright for the nearest side).
-	for k in 4:
-		var cp := CENTRE + Vector2.from_angle(PI / 4.0 + k * PI / 2.0) * CRATE_R
-		draw_set_transform(cp, facing(cp), Vector2.ONE)
+		cv.draw_colored_polygon(f[0], f[1])
+	cv.draw_arc(CENTRE, SHOP_FLOOR_R, 0, TAU, 128, Color(0, 0, 0, 0.05), 8.0)
+	# Crates of fresh greens on the floor, in the corners (upright for the nearest side; _setup_spots places them).
+	for k in crate_angles.size():
+		var cp := CENTRE + Vector2.from_angle(crate_angles[k]) * CRATE_R
+		cv.draw_set_transform(cp, facing(cp), Vector2.ONE)
 		_draw_crate(k)
-		draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+		cv.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 	# The counter round the robot, open towards each customer; in level 2, a round mat under each helper.
 	if robots.size() == 2:
 		for r in robots:
-			draw_circle(r.position + Vector2(0, 5), 108.0, Color(0, 0, 0, 0.05))
-			draw_circle(r.position, 108.0, lk["mat"].lerp(Color("fffaf2"), 0.55))
+			cv.draw_circle(r.position + Vector2(0, 5), 108.0, Color(0, 0, 0, 0.05))
+			cv.draw_circle(r.position, 108.0, lk["mat"].lerp(Color("fffaf2"), 0.55))
 			_dashed_circle(r.position, 96.0, Color(SHOP_ACCENT, 0.55), 3.0, 40)
 	else:
-		for side in [0.0, PI]:
-			var a0: float = side + COUNTER_GAP
-			var a1: float = side + PI - COUNTER_GAP
-			draw_arc(CENTRE + Vector2(0, 5), COUNTER_R, a0, a1, 40, Color(0, 0, 0, 0.07), 26.0)
-			draw_arc(CENTRE, COUNTER_R, a0, a1, 40, Color("e6cfae"), 24.0)
-			draw_arc(CENTRE, COUNTER_R + 8.0, a0, a1, 40, SHOP_ACCENT.lerp(Color("fffaf2"), 0.25), 6.0)   # a peach trim
-			draw_arc(CENTRE, COUNTER_R - 7.0, a0 + 0.05, a1 - 0.05, 40, Color(1, 1, 1, 0.35), 3.0)
+		var opens: Array[float] = []   # the counter opens towards each customer spot
+		for a in spot_angles:
+			opens.append(fposmod(a, TAU))
+		opens.sort()
+		for i in opens.size():
+			var a0: float = opens[i] + COUNTER_GAP
+			var a1: float = (opens[i + 1] if i + 1 < opens.size() else opens[0] + TAU) - COUNTER_GAP
+			cv.draw_arc(CENTRE + Vector2(0, 5), COUNTER_R, a0, a1, 40, Color(0, 0, 0, 0.07), 26.0)
+			cv.draw_arc(CENTRE, COUNTER_R, a0, a1, 40, Color("e6cfae"), 24.0)
+			cv.draw_arc(CENTRE, COUNTER_R + 8.0, a0, a1, 40, SHOP_ACCENT.lerp(Color("fffaf2"), 0.25), 6.0)   # a peach trim
+			cv.draw_arc(CENTRE, COUNTER_R - 7.0, a0 + 0.05, a1 - 0.05, 40, Color(1, 1, 1, 0.35), 3.0)
 			for a in [a0, a1]:
-				draw_circle(CENTRE + Vector2.from_angle(a) * COUNTER_R, 12.0, Color("e6cfae"))
+				cv.draw_circle(CENTRE + Vector2.from_angle(a) * COUNTER_R, 12.0, Color("e6cfae"))
 	# A doormat where each customer stands (there even when the spot is empty).
-	for b in 2:
-		var mp := spot_pos(b)
+	for b in spot_n:
+		var mp := Vector2.ZERO   # drawn in the spot's own frame, upright for its seat
+		cv.draw_set_transform(spot_pos(b), spot_rot[b], Vector2.ONE)
 		var pts := PackedVector2Array([mp + Vector2(-80, -72), mp + Vector2(80, -72), mp + Vector2(80, 72), mp + Vector2(-80, 72)])
 		var sh := PackedVector2Array()
 		for q in pts:
 			sh.append(q + Vector2(0, 5))
-		Things._soft_poly(self, sh, 16.0, Color(0, 0, 0, 0.06))
-		Things._soft_poly(self, pts, 16.0, lk["mat"])
+		Things._soft_poly(cv, sh, 16.0, Color(0, 0, 0, 0.06))
+		Things._soft_poly(cv, pts, 16.0, lk["mat"])
 		for y in [-54.0, 54.0]:
-			draw_line(mp + Vector2(-62, y), mp + Vector2(62, y), SHOP_ACCENT.lerp(lk["mat"], 0.35), 6.0)
+			cv.draw_line(mp + Vector2(-62, y), mp + Vector2(62, y), SHOP_ACCENT.lerp(lk["mat"], 0.35), 6.0)
 		for j in 9:
 			for y in [-76.0, 76.0]:
 				var fx := -64.0 + j * 16.0
-				draw_line(mp + Vector2(fx, y), mp + Vector2(fx, y + (-7.0 if y < 0 else 7.0)), lk["mat"].darkened(0.12), 3.0)
-	_draw_shelf(lk)
-	match lk["edge"]:
+				cv.draw_line(mp + Vector2(fx, y), mp + Vector2(fx, y + (-7.0 if y < 0 else 7.0)), lk["mat"].darkened(0.12), 3.0)
+		cv.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+	cv.draw_arc(CENTRE, BELT_R, 0, TAU, 128, lk["shelf"], 132.0)   # the shelf's planks
+	for g in [-34.0, 2.0, 36.0]:   # faint wood grain
+		cv.draw_arc(CENTRE, BELT_R + g, 0, TAU, 128, lk["shelf"].darkened(0.04), 2.0)
+
+
+## The edge decoration of this look and the wooden rim (still; drawn once per look on their own layer, see
+## _shelf_layer).
+func _paint_edge() -> void:
+	match _shop_look()["edge"]:
 		"awning":
 			_draw_awning()
 		"bunting":
@@ -669,10 +1135,7 @@ func _draw_shop() -> void:
 			_draw_lights()
 	for i in 48:
 		var a0 := i * TAU / 48.0
-		draw_arc(CENTRE, TABLE_R - 10.0, a0, a0 + TAU / 48.0 + 0.005, 6, Color("e0bf94") if i % 2 == 0 else Color("d8b488"), 20.0)
-	for rp in ripples:
-		var k: float = rp[1] / 0.6
-		draw_arc(rp[0], 20 + 50 * k, 0, TAU, 32, Color(1, 1, 1, 0.7 * (1.0 - k)), 4.0)
+		cv.draw_arc(CENTRE, TABLE_R - 10.0, a0, a0 + TAU / 48.0 + 0.005, 6, Color("e0bf94") if i % 2 == 0 else Color("d8b488"), 20.0)
 
 
 ## The floor inside the shelf: soft tiles (or planks when "tile" is 0), cut to the circle once per look.
@@ -709,30 +1172,36 @@ func _floor_pieces(lk: Dictionary) -> Array:
 	return out
 
 
-## The belt as a wooden shop shelf: a plank band with crate slats and little price tags that turn with the cards,
-## a front lip on the inside and a back board on the outside.
-func _draw_shelf(lk: Dictionary) -> void:
-	draw_arc(CENTRE, BELT_R, 0, TAU, 128, lk["shelf"], 132.0)
-	for g in [-34.0, 2.0, 36.0]:   # faint wood grain
-		draw_arc(CENTRE, BELT_R + g, 0, TAU, 128, lk["shelf"].darkened(0.04), 2.0)
+## The belt as a wooden shop shelf: on the plank band (in the scenery), crate slats and little price tags that turn
+## with the cards, a front lip on the inside and a back board on the outside. On its own layer, every frame, as one
+## picture that turns (Stamp): the whole ring turns as one piece with the belt.
+func _draw_shelf_moving() -> void:
+	var lk := _shop_look()
+	# Only the parts of the picture with something in them are drawn (the ring is mostly see-through), to save GPU time
+	# on the table: the tags and front lip, the back board, and a strip along each slat. Keep in step with _paint_shelf.
+	Stamp.draw_parts(cv, "shop shelf %s" % lk["slat"].to_html(), Vector2.ONE * (BELT_R + 72.0),
+		_stamp_paint.bind(_paint_shelf.bind(lk)), CENTRE, time * BELT_SPEED,
+		[["ring", BELT_R - 105.0, BELT_R - 48.0], ["ring", BELT_R + 56.0, BELT_R + 72.0],
+		["spokes", 24, BELT_R - 48.0, BELT_R + 56.0, 12.0, 0.0]])
+
+
+## The turning shelf round (0, 0), as it is at time 0.
+func _paint_shelf(lk: Dictionary) -> void:
 	for i in 24:
-		var a := i * TAU / 24.0 + time * BELT_SPEED
-		var dir := Vector2.from_angle(a)
-		draw_line(CENTRE + dir * (BELT_R - 60), CENTRE + dir * (BELT_R + 60), lk["slat"], 7.0)
-	draw_arc(CENTRE, BELT_R + 64.0, 0, TAU, 128, lk["slat"].darkened(0.08), 9.0)   # the back board
-	draw_arc(CENTRE, BELT_R - 64.0, 0, TAU, 128, lk["slat"], 12.0)                  # the front lip
-	draw_arc(CENTRE, BELT_R - 69.0, 0, TAU, 128, Color(1, 1, 1, 0.3), 2.0)
+		var dir := Vector2.from_angle(i * TAU / 24.0)
+		cv.draw_line(dir * (BELT_R - 60), dir * (BELT_R + 60), lk["slat"], 7.0)
+	cv.draw_arc(Vector2.ZERO, BELT_R + 64.0, 0, TAU, 128, lk["slat"].darkened(0.08), 9.0)   # the back board
+	cv.draw_arc(Vector2.ZERO, BELT_R - 64.0, 0, TAU, 128, lk["slat"], 12.0)                  # the front lip
+	cv.draw_arc(Vector2.ZERO, BELT_R - 69.0, 0, TAU, 128, Color(1, 1, 1, 0.3), 2.0)
 	for i in 12:   # a price tag hangs off the lip in front of every other crate
-		var a := (i * 2 + 0.5) * TAU / 24.0 + time * BELT_SPEED
-		var tp := CENTRE + Vector2.from_angle(a) * (BELT_R - 80.0)
-		draw_set_transform(tp, a + PI / 2.0, Vector2.ONE)
-		Things._soft_poly(self, PackedVector2Array([Vector2(-15, -9), Vector2(15, -9), Vector2(15, 9), Vector2(-15, 9)]), 5.0,
+		var a := (i * 2 + 0.5) * TAU / 24.0
+		var xf := Transform2D(a + PI / 2.0, Vector2.from_angle(a) * (BELT_R - 80.0))   # (no draw_set_transform in a stamp)
+		Things._soft_poly(cv, xf * PackedVector2Array([Vector2(-15, -9), Vector2(15, -9), Vector2(15, 9), Vector2(-15, 9)]), 5.0,
 			Color(0, 0, 0, 0.06))
-		Things._soft_poly(self, PackedVector2Array([Vector2(-15, -10), Vector2(15, -10), Vector2(15, 8), Vector2(-15, 8)]), 5.0,
+		Things._soft_poly(cv, xf * PackedVector2Array([Vector2(-15, -10), Vector2(15, -10), Vector2(15, 8), Vector2(-15, 8)]), 5.0,
 			Color("fffaf2"))
-		draw_circle(Vector2(-6, -1), 4.0, SHOP_ACCENT)
-		draw_line(Vector2(1, -1), Vector2(9, -1), Color(SHOP_ACCENT, 0.6), 3.0)
-		draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+		cv.draw_circle(xf * Vector2(-6, -1), 4.0, SHOP_ACCENT)
+		cv.draw_line(xf * Vector2(1, -1), xf * Vector2(9, -1), Color(SHOP_ACCENT, 0.6), 3.0)
 
 
 ## Morning: a peach-and-cream striped awning edge with scallops, just inside the wooden rim.
@@ -741,28 +1210,45 @@ func _draw_awning() -> void:
 	for i in n:
 		var a0 := i * TAU / n
 		var col := SHOP_ACCENT.lerp(Color("fffaf2"), 0.35) if i % 2 == 0 else Color("fffaf2")
-		draw_arc(CENTRE, TABLE_R - 26.0, a0, a0 + TAU / n + 0.004, 6, col, 14.0)
-		draw_circle(CENTRE + Vector2.from_angle(a0 + TAU / n * 0.5) * (TABLE_R - 33.0), 11.0, col)
+		cv.draw_arc(CENTRE, TABLE_R - 26.0, a0, a0 + TAU / n + 0.004, 6, col, 14.0)
+		cv.draw_circle(CENTRE + Vector2.from_angle(a0 + TAU / n * 0.5) * (TABLE_R - 33.0), 11.0, col)
 
 
 ## A wooden crate of fresh greens (drawn round (0, 0), facing up).
 func _draw_crate(k: int) -> void:
-	Things._soft_poly(self, PackedVector2Array([Vector2(-44, -24), Vector2(44, -24), Vector2(44, 34), Vector2(-44, 34)]),
+	Things._soft_poly(cv, PackedVector2Array([Vector2(-44, -24), Vector2(44, -24), Vector2(44, 34), Vector2(-44, 34)]),
 		8.0, Color(0, 0, 0, 0.06))
 	var greens := [Color("8cc084"), Color("9ccb69"), Color("6fa866")]
 	for j in 5:   # leafy tops peeking out
 		var x := -30.0 + j * 15.0
-		draw_circle(Vector2(x, -22.0 + (j % 2) * 4.0), 15.0, greens[(j + k) % 3])
-	Things._soft_poly(self, PackedVector2Array([Vector2(-44, -12), Vector2(44, -12), Vector2(44, 28), Vector2(-44, 28)]),
+		cv.draw_circle(Vector2(x, -22.0 + (j % 2) * 4.0), 15.0, greens[(j + k) % 3])
+	Things._soft_poly(cv, PackedVector2Array([Vector2(-44, -12), Vector2(44, -12), Vector2(44, 28), Vector2(-44, 28)]),
 		7.0, Color("dcbf94"))
 	for y in [0.0, 14.0]:
-		draw_line(Vector2(-40, y), Vector2(40, y), Color("c9a87c"), 3.0)
-	Things._soft_poly(self, PackedVector2Array([Vector2(-12, 2), Vector2(12, 2), Vector2(12, 16), Vector2(-12, 16)]), 4.0,
+		cv.draw_line(Vector2(-40, y), Vector2(40, y), Color("c9a87c"), 3.0)
+	Things._soft_poly(cv, PackedVector2Array([Vector2(-12, 2), Vector2(12, 2), Vector2(12, 16), Vector2(-12, 16)]), 4.0,
 		Color("fffaf2"))   # a price tag
-	draw_circle(Vector2(-4, 9), 3.0, SHOP_ACCENT)
+	cv.draw_circle(Vector2(-4, 9), 3.0, SHOP_ACCENT)
 
 
 func _dashed_circle(c: Vector2, r: float, col: Color, w: float, n: int) -> void:
 	for k in n:
 		var a := k * TAU / n
-		draw_arc(c, r, a, a + TAU / n * 0.55, 6, col, w)
+		cv.draw_arc(c, r, a, a + TAU / n * 0.55, 6, col, w)
+
+## The kids' part lights (Players.draw_part_lights, the same look), each one picture a frame (Stamp): drawn live,
+## their smooth rims cost ~90 us a frame on the PC with 4 players.
+func _draw_part_lights(lit: Array, r: float) -> void:
+	if Players.count < 2:
+		return
+	for i in Players.count:
+		var on: bool = i < lit.size() and lit[i]
+		stamp("part light %s" % on, Vector2.ONE * (Players.LIGHT_R * 1.9 + 2.0), _paint_part_light.bind(on),
+			Players.light_pos(i, r))
+
+
+func _paint_part_light(on: bool) -> void:
+	if on:
+		cv.draw_circle(Vector2.ZERO, Players.LIGHT_R * 1.9, Color(Players.LIGHT_ON, 0.25))
+	cv.draw_circle(Vector2.ZERO, Players.LIGHT_R, Players.LIGHT_ON if on else Players.LIGHT_OFF)
+	cv.draw_arc(Vector2.ZERO, Players.LIGHT_R, 0.0, TAU, 32, Players.LIGHT_RIM, 3.0, true)

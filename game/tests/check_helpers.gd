@@ -115,7 +115,8 @@ func _initialize() -> void:
 	check(level.stage in ["level_done", "done"], "the robot learns every vehicle (kids helped %d times)" % taught)
 	check(taught >= 2, "it needed the kids' help first")
 	check(level.w["sky"][1] >= 1 and level.w["road"][0] >= 1, "it wired wings -> sky and wheels -> road itself")
-	check(await wait_until(func(): return finished[0], 8000), "the game says it is finished")
+	check(await wait_until(func(): return level.top and level.stage == "play", 8000) and level.stage_no() == 4 and not finished[0],
+		"after the last level the top stage (stage 4) starts; the game never ends by itself")
 
 	level.restart()
 	await frames(5)

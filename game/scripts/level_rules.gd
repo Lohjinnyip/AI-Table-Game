@@ -16,10 +16,13 @@ extends BeltLevel
 ##        in the kids' style with what there is (cucumber where the lettuce went: it learned "something green").
 ## Fix:   drag the new ingredient onto the rule cook's card and ring again. When both cooks finish a sandwich, the
 ##        round is done; the next round has another pantry and another look. No timers, no fail screens.
+## Rounds: easy, medium, hard, then the top stage (stage 4: three deliveries, each taking both fillings away), again
+##        and again with a new pantry each time, until the house button or 10 minutes with no touches (the user,
+##        24 Dec 2026). A table left alone starts easy again. Every round's pantry and deliveries are picked at random
+##        (LEVELS, PANTRY_ROLES).
 
 const LAYERS := 4
 const SHOWN_MAX := 3                       # the robot keeps the newest three sandwiches it was shown
-const NEED_SHOWN := 2                      # sandwiches it must see before the bell works
 
 ## The ingredients: role (what kind of thing it is) and colour. The robot sees these, not the names.
 ## (No ham: the table is in a Malaysian museum.)
@@ -39,43 +42,73 @@ const INGREDIENTS := {
 	"banana": {"role": "sweet", "colour": Color("f7d46b")},
 	"strawberry": {"role": "sweet", "colour": Color("e85a6a")},
 }
-## Each round: the pantry (bread on both sides of the table, three fillings each side), and what comes instead of a
-## filling when it runs out (the delivery on the first bell).
-const ROUNDS := [
-	{"pantry": ["bread", "lettuce", "tomato", "cheese", "bread", "chicken", "jam", "banana"],
-		"instead": {"lettuce": "cucumber", "tomato": "pepper", "cheese": "egg", "chicken": "fish", "jam": "honey",
-			"banana": "strawberry"}},
-	{"pantry": ["bread", "cucumber", "pepper", "egg", "bread", "fish", "honey", "strawberry"],
-		"instead": {"cucumber": "lettuce", "pepper": "tomato", "egg": "cheese", "fish": "chicken", "honey": "jam",
-			"strawberry": "banana"}},
+## Each round's pantry, picked at random: bread in bins 0 and 4 (one on each side of the table), then this many
+## fillings of each kind, shuffled into the other bins. A delivery swaps a filling for another of the same kind that
+## isn't on the shelf (no lettuce today: cucumber instead), so the robot, which learned kinds, copes.
+const PANTRY_ROLES := {"green": 1, "red": 1, "protein": 2, "sweet": 2}
+## The rounds, easiest first (the user: easy, then medium, then hard; and from easy again, since a new kid may have
+## walked up). given_bread: the card's top and bottom steps come written (bread), so the kids write the middle two.
+## need: sandwiches the robot must be shown. swaps: what each delivery changes, one delivery per bell (hard: two
+## fillings on the first bell, one more on the next, so the rule cook gets stuck twice; the robot never does).
+const LEVELS := [
+	{"given_bread": true, "need": 1, "swaps": [1]},
+	{"given_bread": false, "need": 2, "swaps": [2]},
+	{"given_bread": false, "need": 2, "swaps": [2, 1]},
+	{"given_bread": false, "need": 2, "swaps": [2, 2, 2]},   # the top stage (stage 4), played again and again
 ]
+const LEVEL_DOTS_R := 132.0                 # which round this is: dots above and below the bell
 
 const RULE_AT := Vector2(-220, 0)           # the rule cook, left of the middle
 const ROBOT_AT := Vector2(220, 0)           # the robot cook, right of the middle
-const PLATE_Y := 205.0                      # each cook's plate, below it
+const PLATE_Y := 205.0                      # each cook's plate: below the rule cook, above the robot
+## The robot's teaching plate is below it and the rule cook's card above, so each half of the table has something to
+## do (the user: small kids reach from their edge to about the middle; ingredients are passed on through the middle).
 const PLATE_R := 66.0
-const SHOW_AT := Vector2(220, -215)         # the robot's teaching plate, above it
+const SHOW_AT := Vector2(220, 215)          # the robot's teaching plate, below it
 const CARD_Y := -215.0                      # the rule cook's recipe card, above it: four steps in a row
 const CARD_X := [-325.0, -255.0, -185.0, -115.0]
 const STEP_R := 30.0
-const BIN_ANGLES := [-130.0, -110.0, -90.0, -70.0, 110.0, 90.0, 70.0, 50.0]   # the pantry, top and bottom edge (clear of the house buttons)
+const BIN_ANGLES := [-114.0, -98.0, -82.0, -66.0, 114.0, 98.0, 82.0, 66.0]   # the pantry, top and bottom edge: the shelves fit between the worktops' corners (about 28 to 48 and 132 to 152 degrees each side, where the house buttons are too)
+## 3 or 4 kids, "same corner each" (the user, 24 Dec; docs/PLAYERS-PLAN.md): every kid gets the same short shelf right
+## at their seat (same size, the same order from their left, upright for them): 3 bins each with 3 kids (a bread each:
+## deal_pantry(3)), 2 each with 4. Everything shared (both cooks, the card, the plates, the bell) sits on one round
+## counter in the middle, drawn a little smaller (MANY_SCALE) so no shelf runs into it; the shelves sit a little in
+## from the rim, clear of the house buttons (135 and -45). No decorations. In pantry order, so one kid's bins hold
+## different things from the next kid's: everyone's ingredients are needed for a sandwich.
+const MANY_SCALE := 0.72            # the shared kitchen, 3 or 4 kids
+const MANY_BIN_R := 390.0           # their shelves
+const MANY_BIN_STEP := 14.0         # degrees between the bins of one kid's shelf
+const COUNTER_R := 322.0            # the round counter under the shared kitchen
+const MANY_CARD_AT := Vector2(-140, -140)   # the recipe card's middle on it
+const MANY_DOTS_R := 84.0           # the round dots, nearer the bell (clear of the card)
+## Which bins share a shelf (one shelf per kid with 3 or 4).
+const SHELVES := {1: [[0, 1, 2, 3], [4, 5, 6, 7]], 3: [[0, 1, 2], [3, 4, 5], [6, 7, 8]], 4: [[0, 1], [2, 3], [4, 5], [6, 7]]}
 const BIN_R := 448.0
 const BIN_SIZE := 44.0
 const BELL_R := 46.0                        # the bell, in the middle of the table
 const MEMORY_ANGLES := [-18.0, 0.0, 18.0]   # the robot's remembered sandwiches, by the right edge
 const MEMORY_R := 445.0
+## An ingredient let go on the open table stays there (the user: small kids can't reach across the table, so one can
+## put it down in the middle and a teammate carries it on). At most this many lie about; the oldest goes back.
+const RESTING_MAX := 6
+const REST_CLEAR := 140.0                   # resting ingredients keep this far from the middle (the bell takes taps)
 const LAYER_SECONDS := 0.8
 const HINT_AFTER := 8.0
 const HINT_EVERY := 4.0
-const DONE_SECONDS := 9.0
+const DONE_SECONDS := 4.5   # (was 9: the user asked for half the wait after a win)
 
-## One look per round (one theme per world: a kitchen). Floor tiles, the counter under each cook, the rule cook.
+## One look per round (one theme per world: a cafe kitchen). Floor and tiles, the worktop and its wooden edge under
+## each cook (warm, so the blue robot and the rule cook stand out), the rule cook.
 const LOOKS := [
-	{"floor": Color("f1e7d8"), "tile": Color("e6d8c3"), "counter": Color("dfeaf3"), "rule": Color("9cc9e8"),
-		"rule_dark": Color("7fb0d6")},
-	{"floor": Color("eee6dd"), "tile": Color("e2d6cf"), "counter": Color("f3e1e6"), "rule": Color("b39ddb"),
-		"rule_dark": Color("9a84c7")},
+	{"floor": Color("f5f2ea"), "tile": Color("dfeaf2"), "counter": Color("f8f0e1"), "wood": Color("d9b48a"),
+		"rule": Color("9cc9e8"), "rule_dark": Color("7fb0d6")},
+	{"floor": Color("f7f0ee"), "tile": Color("efdfe6"), "counter": Color("f6ecdc"), "wood": Color("c9a27a"),
+		"rule": Color("b39ddb"), "rule_dark": Color("9a84c7")},
+	# The top stage's own look (the first time; then a random one each time it starts again): a mint kitchen.
+	{"floor": Color("f2f5ee"), "tile": Color("dcefe2"), "counter": Color("f8f1e1"), "wood": Color("d2ac80"),
+		"rule": Color("8cc084"), "rule_dark": Color("74ad6c")},
 ]
+const THEME := Color("9cc9e8")   # world 1's sky blue (the start menu's bubble)
 
 ## For the voice line later (no words on screen).
 const TEXT := {
@@ -89,9 +122,11 @@ enum Phase { SETUP, COOK, RESULTS, DONE }
 
 ## A picture card of an ingredient (cards draw Things pieces; ingredients are drawn by draw_ingredient below).
 class IngredientCard extends Card:
-	func _draw() -> void:
-		super()
-		Ingredients.draw(self, item["ingredient"], Vector2(0, 4), 38.0)
+	## The ingredient goes into the card's own stamp (its item names the ingredient, so the stamp key does too):
+	## one draw call a frame instead of the card plus 5-15 shapes.
+	func _paint_face(ci: CanvasItem, step: int) -> void:
+		super(ci, step)
+		Ingredients.draw(ci, item["ingredient"], Vector2(0, 4), 38.0)
 
 
 ## The robot cook's learning: for each layer, the average of what it was shown there (role and colour). A new
@@ -206,9 +241,15 @@ var phase := Phase.SETUP
 var round_i := -1
 var robot: Robot
 var learner := SandwichLearner.new()
+var next_round := 0               # the round the next restart plays (only a finished round moves it on)
+var look_base := 0                # this visit's first look (picked at random)
+var _top_runs := 0                # how many times the top stage has started in a row
 var pantry: Array = []            # what each bin holds now
-var delivered := false            # this round's delivery has come (on the first bell)
+var deliveries := 0               # deliveries so far this round (one per bell, up to the round's swaps)
+var swapped := {}                 # what each delivery took away -> what came instead (the tutorial hand fixes with it)
+var seen: Array = []              # every ingredient that has been on the shelf this round
 var card: Array = []              # the rule cook's recipe: LAYERS ingredient names ("" = empty step)
+var card_start: Array = []        # the card as the round dealt it (easy: bread already on the top and bottom)
 var show_plate: Array = []        # layers on the teaching plate
 var rule_plate: Array = []        # what each cook has made so far this cook
 var robot_plate: Array = []
@@ -219,6 +260,7 @@ var cook_time := 0.0
 var runs := 0
 var taught := 0
 var loose: Array[Card] = []       # ingredient cards in fingers
+var resting: Array[Card] = []     # ingredients let go on the open table: they stay, for anyone to carry on (RESTING_MAX)
 var step_wobble := [0.0, 0.0, 0.0, 0.0]
 var bin_wobble: Array[float] = []
 var bell_wobble := 0.0
@@ -228,6 +270,11 @@ var show_wobble := 0.0
 var hint_time := 0.0
 var idle_time := 0.0
 var _flying := 0                  # layers still flying to a plate
+var bin_angles: Array = BIN_ANGLES  # this game's pantry places (by the number of kids)
+var seat_uses := {}                 # seat -> ingredients used from that kid's shelf this round (the tutorial hand)
+var many := false                  # 3 or 4 kids (see MANY_SCALE)
+var ks := 1.0                       # the shared kitchen's size: MANY_SCALE with 3 or 4 kids
+var bin_r := BIN_R                  # the shelves' distance from the middle
 
 
 func _ready() -> void:
@@ -235,29 +282,48 @@ func _ready() -> void:
 	show_baskets = false
 	if get_parent() == get_tree().root:
 		add_child(CrayonLayer.new())
-	for i in BIN_ANGLES.size():
+	for i in 9:   # (the most bins: 3 kids)
 		bin_wobble.append(0.0)
 	robot = Robot.new()
 	robot.position = CENTRE + ROBOT_AT
 	robot.look_at_pos = CENTRE
 	add_child(robot)
+	look_base = randi() % LOOKS.size()
 	restart()
 
 
+## Starts round `next_round` (easy on a fresh visit). Anything but a finished round (a table left alone) starts easy.
 func restart() -> void:
 	round_id += 1
-	round_i = (round_i + 1) % ROUNDS.size()
-	look = round_i % LOOKS.size()
+	round_i = next_round
+	next_round = 0
+	if round_i < LEVELS.size() - 1:   # rounds 1 to 3 share the older looks; the newest is the top stage's
+		_top_runs = 0
+		look = (look_base + round_i) % (LOOKS.size() - 1)
+	else:
+		_top_runs += 1
+		look = Looks.pick(LOOKS.size(), LOOKS.size(), _top_runs > 1, look)
 	for ch in get_children():
 		if ch is Card:
 			ch.queue_free()
 	for t in touches.values():
 		t["card"] = null
 	loose.clear()
+	resting.clear()
+	seat_uses.clear()
 	learner.shown.clear()
-	pantry = ROUNDS[round_i]["pantry"].duplicate()
-	delivered = false
-	card = ["", "", "", ""]
+	many = Players.count >= 3
+	ks = MANY_SCALE if many else 1.0
+	bin_r = MANY_BIN_R if many else BIN_R
+	robot.position = kit(ROBOT_AT)
+	robot.scale = Vector2.ONE * ks
+	pantry = deal_pantry(3 if Players.count == 3 else 2)
+	seen = pantry.duplicate()
+	bin_angles = many_bin_angles() if many else BIN_ANGLES
+	deliveries = 0
+	swapped.clear()
+	card = ["bread", "", "", "bread"] if LEVELS[round_i]["given_bread"] else ["", "", "", ""]
+	card_start = card.duplicate()
 	show_plate.clear()
 	rule_plate.clear()
 	robot_plate.clear()
@@ -274,45 +340,94 @@ func restart() -> void:
 	robot.set_mood("idle", 0.0)
 
 
+## A finished round: the next one is harder; after the top stage, the top stage again.
+func _done() -> void:
+	next_round = mini(round_i + 1, LEVELS.size() - 1)
+	super()
+
+
+## A random pantry: bread in bins 0 and 4, the fillings (PANTRY_ROLES) shuffled into the rest. With 3 kids (breads 3):
+## bread in bins 0, 3 and 6, two fillings after each, so every kid's shelf starts with bread.
+static func deal_pantry(breads := 2) -> Array:
+	var fillings := []
+	for role in PANTRY_ROLES:
+		var ks: Array = INGREDIENTS.keys().filter(func(k): return INGREDIENTS[k]["role"] == role)
+		ks.shuffle()
+		fillings.append_array(ks.slice(0, PANTRY_ROLES[role]))
+	fillings.shuffle()
+	if breads == 3:
+		return ["bread"] + fillings.slice(0, 2) + ["bread"] + fillings.slice(2, 4) + ["bread"] + fillings.slice(4)
+	return ["bread"] + fillings.slice(0, 3) + ["bread"] + fillings.slice(3)
+
+
+## Sandwiches the robot must be shown this round before the bell works.
+func need_shown() -> int:
+	return LEVELS[round_i]["need"]
+
+
 # ---------------------------------------------------------------- places
 
+## A place in the shared kitchen (given as with 1 or 2 kids), on the table: smaller and nearer the middle with 3 or 4.
+func kit(v: Vector2) -> Vector2:
+	return CENTRE + v * ks
+
+
+## 3 or 4 kids: each kid's bins, centred on their seat, MANY_BIN_STEP apart, the first on the kid's left.
+func many_bin_angles() -> Array:
+	var per := 3 if Players.count == 3 else 2
+	var out := []
+	for seat in Players.count:
+		for j in per:
+			out.append(rad_to_deg(Players.seats[seat]) + ((per - 1) / 2.0 - j) * MANY_BIN_STEP)
+	return out
+
+
 func bin_pos(i: int) -> Vector2:
-	return CENTRE + Vector2.from_angle(deg_to_rad(BIN_ANGLES[i])) * BIN_R
+	return CENTRE + Vector2.from_angle(deg_to_rad(bin_angles[i])) * bin_r
 
 
 func step_pos(i: int) -> Vector2:
-	return CENTRE + Vector2(CARD_X[i], CARD_Y)
+	if many:   # (the card comes in a little, onto the counter, across from the robot's plate)
+		return CENTRE + MANY_CARD_AT + Vector2((CARD_X[i] - (CARD_X[0] + CARD_X[LAYERS - 1]) / 2.0) * ks, 0)
+	return kit(Vector2(CARD_X[i], CARD_Y))
 
 
 func plate_pos(rule_side: bool) -> Vector2:
-	return CENTRE + (RULE_AT if rule_side else ROBOT_AT) + Vector2(0, PLATE_Y)
+	return kit(RULE_AT + Vector2(0, PLATE_Y) if rule_side else ROBOT_AT - Vector2(0, PLATE_Y))
 
 
 func show_pos() -> Vector2:
-	return CENTRE + SHOW_AT
+	return kit(SHOW_AT)
 
 
+## The robot's remembered sandwiches: by the right edge, or (3 or 4 kids, when a kid sits there) in a small row on
+## the robot's worktop, between it and its teaching plate.
 func memory_pos(i: int) -> Vector2:
+	if Players.count >= 3:
+		return kit(ROBOT_AT + Vector2(-62.0 + 62.0 * i, 114.0))
 	return CENTRE + Vector2.from_angle(deg_to_rad(MEMORY_ANGLES[i])) * MEMORY_R
 
 
 func bin_at(p: Vector2) -> int:
-	for i in BIN_ANGLES.size():
+	for i in bin_angles.size():
 		if p.distance_to(bin_pos(i)) <= BIN_SIZE + 6.0:
 			return i
 	return -1
 
 
+## The step under p: the nearest one within reach (with 3 or 4 kids the card is smaller and the reaches overlap).
 func step_at(p: Vector2) -> int:
+	var best := -1
 	for i in LAYERS:
-		if p.distance_to(step_pos(i)) <= STEP_R + 14.0:
-			return i
-	return -1
+		var d := p.distance_to(step_pos(i))
+		if d <= STEP_R * ks + 14.0 and (best < 0 or d < p.distance_to(step_pos(best))):
+			best = i
+	return best
 
 
 ## Ready to cook: every step of the card written, and the robot shown enough sandwiches.
 func all_set() -> bool:
-	return not card.has("") and learner.shown.size() >= NEED_SHOWN
+	return not card.has("") and learner.shown.size() >= need_shown()
 
 
 ## A card's item. Its "kind" stays empty (some ingredient names are also fruit pictures the cards would draw).
@@ -331,7 +446,7 @@ func _flick_target(_p: Vector2, _vel: Vector2) -> int:
 
 
 func _grabbable() -> Array[Card]:
-	return loose
+	return loose + resting
 
 
 ## A finger on a pantry bin takes an ingredient (there is always more); the shared code then holds it.
@@ -343,6 +458,7 @@ func _touch_down(index: int, p: Vector2) -> void:
 		c.position = p
 		c.target_pos = p
 		c.snap_rotation(facing(p))
+		c.set_meta("seat", Players.seat_of(p))
 		add_child(c)
 		loose.append(c)
 		bin_wobble[b] = 0.3
@@ -359,7 +475,7 @@ func _on_hold(p: Vector2) -> void:
 
 
 func _tap(p: Vector2) -> bool:
-	if p.distance_to(robot.position) <= Robot.BODY_R + 10:
+	if p.distance_to(robot.position) <= Robot.BODY_R * ks + 10:
 		robot.set_mood("giggle", 0.6)
 		if phase == Phase.DONE and phase_time > 2.0:
 			_done()
@@ -372,7 +488,7 @@ func _tap(p: Vector2) -> bool:
 		card[s] = ""   # tap a written step to rub it out
 		Sfx.play("back", 0.9)
 		return true
-	if p.distance_to(CENTRE + RULE_AT) <= 70.0:
+	if p.distance_to(kit(RULE_AT)) <= 70.0 * ks:
 		rule_shake = 0.4
 		Sfx.play("poke", 0.6)
 		return true
@@ -380,28 +496,107 @@ func _tap(p: Vector2) -> bool:
 
 
 func _has_progress() -> bool:
-	return taught > 0 or runs > 0 or card.any(func(k): return k != "")
+	return taught > 0 or runs > 0 or card != card_start
 
 
-## An ingredient let go: onto a recipe step (it writes that step), onto the teaching plate (a layer), or anywhere
-## else (it goes back to the pantry).
+## The tutorial hand helps in the first round only, while the kids can act (not while the cooks cook).
+func _tutorial_on() -> bool:
+	return round_i == 0 and phase in [Phase.SETUP, Phase.RESULTS] and _flying == 0
+
+
+## What to do next: fix the step the rule cook stopped at, write an empty step (bread at the top and bottom), show
+## the robot a sandwich, or ring the bell.
+func _tutorial_move() -> Dictionary:
+	if not loose.is_empty():
+		return {}
+	for i in LAYERS:   # a step naming something the pantry no longer has (after the delivery)
+		var gone: String = card[i]
+		if gone == "" or gone in pantry:
+			continue
+		var b := pantry.find(swapped.get(gone, ""))
+		if b < 0:
+			b = _bin_with_role(INGREDIENTS[gone]["role"])
+		return _tut_carry(b, step_pos(i))
+	for i in LAYERS:
+		if card[i] == "":
+			var b := _bin_with_role("bread" if i == 0 or i == LAYERS - 1 else ROLES[1 + i % (ROLES.size() - 1)])
+			return _tut_carry(b, step_pos(i))
+	if learner.shown.size() < need_shown():
+		var role: String = "bread" if show_plate.is_empty() or show_plate.size() == LAYERS - 1 else ROLES[1 + show_plate.size()]
+		return _tut_carry(_bin_with_role(role), show_pos())
+	if all_set():
+		return {"at": CENTRE}
+	return {}
+
+
+## The hand carries an ingredient from bin `b` to `to` (a faded copy of it rides under the fingertip).
+func _tut_carry(b: int, to: Vector2) -> Dictionary:
+	return {"from": bin_pos(b), "to": to, "carry": _tut_ingredient.bind(pantry[b], facing(bin_pos(b)))}
+
+
+func _tut_ingredient(kind: String, rot: float) -> Card:
+	var c := IngredientCard.new()
+	c.item = make_item(kind)
+	c.snap_rotation(rot)
+	return c
+
+
+## The bin holding something of `role` (or the first bin): nearest the top of the pantry list, or with 2 to 4 kids the
+## one on the shelf used least this round (seat_uses), so the hand shows ingredients coming from more than one kid.
+func _bin_with_role(role: String) -> int:
+	var best := -1
+	for i in pantry.size():
+		if INGREDIENTS[pantry[i]]["role"] == role and (best < 0 or _seat_uses(i) < _seat_uses(best)):
+			best = i
+	return maxi(best, 0)
+
+
+func _seat_uses(b: int) -> int:
+	return seat_uses.get(Players.seat_of(bin_pos(b)), 0)
+
+
+## An ingredient used (on a step or the teaching plate): count the shelf it came from.
+func _note_seat(c: Card) -> void:
+	if c.has_meta("seat"):
+		seat_uses[c.get_meta("seat")] = seat_uses.get(c.get_meta("seat"), 0) + 1
+
+
+## An ingredient let go: onto a recipe step (it writes that step), onto the teaching plate (a layer), onto the
+## pantry (it goes back), or anywhere else on the table (it stays there for anyone to pick up and carry on).
 func _drop(c: Card, _b: int) -> void:
 	loose.erase(c)
+	resting.erase(c)
 	idle_time = 0.0
 	var p := c.target_pos
 	var kind: String = c.item["ingredient"]
 	var s := step_at(p)
 	if s >= 0 and phase != Phase.COOK:
 		card[s] = kind
+		_note_seat(c)
+		goal_reached()   # a step written: the tutorial hand waits again
 		step_wobble[s] = 0.3
 		rule_shake = 0.2
 		Sfx.play("pop", 1.1)
 		_vanish(c)
 		return
-	if p.distance_to(show_pos()) <= PLATE_R + 30.0 and phase != Phase.COOK and show_plate.size() < LAYERS:
+	if p.distance_to(show_pos()) <= PLATE_R * ks + 30.0 and phase != Phase.COOK and show_plate.size() < LAYERS:
+		_note_seat(c)
 		_fly(c, show_pos(), func(): _add_shown(c, kind))
 		return
-	_vanish(c)
+	if bin_at(p) >= 0 or p.distance_to(CENTRE) > TABLE_R - 30.0:
+		_vanish(c)
+		return
+	_rest(c)
+
+
+## An ingredient stays on the table where it was let go (nudged off the bell), the newest RESTING_MAX of them.
+func _rest(c: Card) -> void:
+	var off := c.target_pos - CENTRE
+	if off.length() < REST_CLEAR:
+		c.target_pos = CENTRE + (off.normalized() if off.length() > 1.0 else Vector2.DOWN) * REST_CLEAR
+	resting.append(c)
+	while resting.size() > RESTING_MAX:
+		_vanish(resting.pop_front())
 
 
 func _vanish(c: Card) -> void:
@@ -415,6 +610,7 @@ func _vanish(c: Card) -> void:
 func _add_shown(c: Card, kind: String) -> void:
 	c.queue_free()
 	show_plate.append(kind)
+	goal_reached()
 	show_wobble = 0.3
 	robot.look_at_pos = show_pos()
 	if show_plate.size() < LAYERS:
@@ -456,7 +652,7 @@ func _hints(delta: float) -> void:
 	for i in LAYERS:
 		if card[i] == "" or i == rule_stuck:
 			step_wobble[i] = 0.8   # a step to write
-	if learner.shown.size() < NEED_SHOWN:
+	if learner.shown.size() < need_shown():
 		show_wobble = 0.8          # show the robot a sandwich
 	if all_set():
 		bell_wobble = 1.0
@@ -474,12 +670,14 @@ func ring() -> void:
 		for i in LAYERS:
 			if card[i] == "":
 				step_wobble[i] = 1.0
-		if learner.shown.size() < NEED_SHOWN:
+		if learner.shown.size() < need_shown():
 			show_wobble = 1.0
 		return
 	Sfx.play("tada", 1.4)
-	if not delivered:
-		_deliver()
+	goal_reached()
+	var swaps: Array = LEVELS[round_i]["swaps"]
+	if deliveries < swaps.size():
+		_deliver(swaps[deliveries])
 	runs += 1
 	phase = Phase.COOK
 	phase_time = 0.0
@@ -492,25 +690,32 @@ func ring() -> void:
 	robot.set_mood("think", 0.8)
 
 
-## The day's delivery: up to two fillings the kids used (the card's first) are gone, and something new comes
-## instead, so the rule cook meets an ingredient its card doesn't name.
-func _deliver() -> void:
-	delivered = true
-	var instead: Dictionary = ROUNDS[round_i]["instead"]
+## A delivery: `count` fillings the kids used (the card's first, then the sandwiches shown) are gone, and another of
+## the same kind comes instead (one that hasn't been on the shelf this round, when there is one), so the rule cook
+## meets an ingredient its card doesn't name.
+func _deliver(count: int) -> void:
+	deliveries += 1
 	var used := []
-	for k in card:
-		if instead.has(k) and k in pantry and not k in used:
+	for k in card + learner.shown.reduce(func(acc, s): return acc + s, []):
+		if k != "" and INGREDIENTS[k]["role"] != "bread" and k in pantry and not k in used:
 			used.append(k)
-	for s in learner.shown:
-		for k in s:
-			if instead.has(k) and k in pantry and not k in used:
-				used.append(k)
-	for k in used.slice(0, 2):
+	var n := 0
+	for k in used:
+		if n >= count:
+			break
+		var role: String = INGREDIENTS[k]["role"]
+		var fresh: Array = INGREDIENTS.keys().filter(func(o): return INGREDIENTS[o]["role"] == role and not o in pantry)
+		if fresh.is_empty():
+			continue
+		var unseen := fresh.filter(func(o): return not o in seen)
+		var to: String = (unseen if not unseen.is_empty() else fresh).pick_random()
 		for i in pantry.size():
 			if pantry[i] == k:
-				pantry[i] = instead[k]
+				pantry[i] = to
 				bin_wobble[i] = 1.2
-
+		seen.append(to)
+		swapped[k] = to
+		n += 1
 
 func _cook(delta: float) -> void:
 	cook_time += delta
@@ -573,139 +778,296 @@ func _end_cook() -> void:
 
 # ---------------------------------------------------------------- drawing
 
-func _draw() -> void:
+## The still scenery, drawn once per look (BeltLevel.scenery): the cafe floor, the rim, the worktops (or the shared
+## counter), the pantry shelves and the herb pot and tea towel.
+func _paint_scenery() -> void:
 	var lk: Dictionary = LOOKS[look]
-	draw_circle(CENTRE, TABLE_R, lk["floor"])
-	# Kitchen floor tiles: a soft check, still.
+	cv.draw_circle(CENTRE, TABLE_R, lk["floor"])
+	# Cafe floor tiles: a soft check coloured in by hand (slightly rounded, a little uneven), still.
 	for gx in range(-6, 6):
 		for gy in range(-6, 6):
 			if (gx + gy) % 2 == 0:
 				var q := CENTRE + Vector2(gx * 90.0 + 45.0, gy * 90.0 + 45.0)
-				if q.distance_to(CENTRE) < TABLE_R - 80.0:
-					draw_rect(Rect2(q - Vector2(45, 45), Vector2(90, 90)), Color(lk["tile"], 0.5))
+				if q.distance_to(CENTRE) < TABLE_R - 70.0:
+					var h := 40.0 + 1.5 * sin(gx * 2.3 + gy * 1.7)
+					Things._soft_poly(cv, PackedVector2Array([q + Vector2(-h, -h), q + Vector2(h, -h), q + Vector2(h, h),
+						q + Vector2(-h, h)]), 9.0, lk["tile"])
 	for i in 48:
 		var a0 := i * TAU / 48.0
-		draw_arc(CENTRE, TABLE_R - 10.0, a0, a0 + TAU / 48.0 + 0.005, 6, Color("e0bf94") if i % 2 == 0 else Color("d8b488"), 20.0)
-	# A counter under each cook.
-	for side in [RULE_AT, ROBOT_AT]:
-		Things._soft_poly(self, PackedVector2Array([CENTRE + side + Vector2(-125, -290), CENTRE + side + Vector2(125, -290),
-			CENTRE + side + Vector2(125, 290), CENTRE + side + Vector2(-125, 290)]), 30.0, Color(lk["counter"], 0.7))
-	# The pantry: a shelf band along the top and bottom edge, with its bins.
-	for top in [true, false]:
-		var a0 := deg_to_rad(-142.0 if top else 38.0)
-		draw_arc(CENTRE, BIN_R, a0, a0 + deg_to_rad(84.0), 32, Color("e8d3b2"), BIN_SIZE * 2.4)
-	for i in BIN_ANGLES.size():
+		cv.draw_arc(CENTRE, TABLE_R - 10.0, a0, a0 + TAU / 48.0 + 0.005, 6, Color("e0bf94") if i % 2 == 0 else Color("d8b488"), 20.0)
+	cv.draw_arc(CENTRE, TABLE_R - 24.0, 0, TAU, 160, Color(THEME, 0.55), 4.0)   # world 1's sky blue, inside the rim
+	# A worktop under each cook: a warm wooden edge, a cream top, a soft shadow on the floor. 3 or 4 kids: one round
+	# counter under the whole shared kitchen.
+	if many:
+		_draw_counter(lk)
+	else:
+		for side in [RULE_AT, ROBOT_AT]:
+			_draw_worktop(CENTRE + side, lk)
+	# The pantry: a wooden shelf along the top and bottom edge (or one at each kid's edge), with its bins.
+	for s in shelf_spans():
+		_draw_shelf(deg_to_rad(s[0]), deg_to_rad(s[1] - s[0]))
+	if Players.count <= 2:   # (with 3 or 4 kids, their shelves sit where these are)
+		_draw_kitchen_bits()
+	# The bell's shadow (it never moves) and the round dots (they change only when a round starts or is won).
+	# Nothing else is drawn where they are, so they can sit under the live drawing.
+	cv.draw_circle(CENTRE + Vector2(0, 5), BELL_R, Color(0, 0, 0, 0.08))
+	_draw_level_dots()
+
+
+## The shared kitchen's layout is set in restart() (from the number of kids and their seats), so the scenery follows
+## it rather than Players directly: it changes only when a round starts. The round dots change when a round is won.
+func _scenery_key() -> Array:
+	return super() + [many, bin_r, bin_angles.duplicate(), round_i, phase == Phase.DONE]
+
+
+## What moves, every frame, over the scenery: the bins and what is in them, the recipe card, the plates, the rule
+## cook, the robot's remembered sandwiches, the bell and the ripples. Each is one picture a frame (Stamp), keyed by
+## what it shows.
+func _draw() -> void:
+	for i in bin_angles.size():
 		_draw_bin(i)
 	_draw_card()
 	_draw_plate(show_pos(), show_plate, true)
 	_draw_plate(plate_pos(true), rule_plate, false)
 	_draw_plate(plate_pos(false), robot_plate, false)
-	_draw_rule_cook(lk)
+	_draw_rule_cook(LOOKS[look])
 	for i in learner.shown.size():
 		_draw_small_sandwich(memory_pos(i), learner.shown[i])
 	_draw_bell()
 	for r in ripples:
 		var k: float = r[1] / 0.6
-		draw_arc(r[0], 20 + 50 * k, 0, TAU, 32, Color(1, 1, 1, 0.7 * (1.0 - k)), 4.0)
+		cv.draw_arc(r[0], 20 + 50 * k, 0, TAU, 32, Color(1, 1, 1, 0.7 * (1.0 - k)), 4.0)
 
 
+## A cook's worktop: the same place and size as before (250 x 580), a wooden edge round a cream top, and a few
+## soft grain lines on the wood. Still.
+func _draw_worktop(at: Vector2, lk: Dictionary) -> void:
+	var box := func(hx: float, hy: float, off := Vector2.ZERO) -> PackedVector2Array:
+		return PackedVector2Array([at + off + Vector2(-hx, -hy), at + off + Vector2(hx, -hy), at + off + Vector2(hx, hy),
+			at + off + Vector2(-hx, hy)])
+	Things._soft_poly(cv, box.call(125.0, 290.0, Vector2(0, 8)), 30.0, Color(0.35, 0.3, 0.2, 0.08))
+	Things._soft_poly(cv, box.call(125.0, 290.0), 30.0, lk["wood"])
+	Things._soft_poly(cv, box.call(111.0, 276.0), 22.0, lk["counter"])
+	for k in 3:   # grain on the wooden edge, left and right
+		for sx in [-1.0, 1.0]:
+			var x: float = sx * (118.0 - k * 2.0)
+			var y0 := -250.0 + k * 170.0
+			cv.draw_line(at + Vector2(x, y0), at + Vector2(x, y0 + 110.0), lk["wood"].darkened(0.12), 2.0)
+
+
+## 3 or 4 kids: one round counter, the same wood and cream as the worktops, a soft shadow on the floor. Still.
+func _draw_counter(lk: Dictionary) -> void:
+	cv.draw_circle(CENTRE + Vector2(0, 8), COUNTER_R, Color(0.35, 0.3, 0.2, 0.08))
+	cv.draw_circle(CENTRE, COUNTER_R, lk["wood"])
+	cv.draw_circle(CENTRE, COUNTER_R - 14.0, lk["counter"])
+	for k in 6:   # a little grain on the wooden edge
+		var a := k * TAU / 6.0 + 0.3
+		cv.draw_arc(CENTRE, COUNTER_R - 7.0, a, a + 0.35, 10, lk["wood"].darkened(0.12), 2.0)
+
+
+## The wooden shelves, as [from, to] in degrees: one per SHELVES group, 12 degrees past its end bins, split where two
+## of its bins are more than SHELF_GAP apart (a kid by a worktop corner gets a piece each side of it).
+const SHELF_GAP := 30.0
+func shelf_spans() -> Array:
+	var out := []
+	for shelf in SHELVES[Players.count if SHELVES.has(Players.count) else 1]:
+		var angles: Array = shelf.map(func(i): return bin_angles[i])
+		angles.sort()
+		var a0: float = angles[0]
+		for k in range(1, angles.size() + 1):
+			if k == angles.size() or angles[k] - angles[k - 1] > SHELF_GAP:
+				out.append([a0 - 12.0, angles[k - 1] + 12.0])
+				if k < angles.size():
+					a0 = angles[k]
+	return out
+
+
+## A wooden pantry shelf along the edge (from a0, span radians), under the bins: planks, a sky-blue lip on the
+## inside, a soft shadow and the bracket ends. Still.
+func _draw_shelf(a0: float, span: float) -> void:
+	var w := BIN_SIZE * 2.4
+	cv.draw_arc(CENTRE + Vector2(0, 7), bin_r, a0 - 0.02, a0 + span + 0.02, 40, Color(0.35, 0.3, 0.2, 0.08), w + 10.0)
+	cv.draw_arc(CENTRE, bin_r, a0, a0 + span, 40, Color("d4ad80"), w + 6.0)
+	cv.draw_arc(CENTRE, bin_r, a0 + 0.02, a0 + span - 0.02, 40, Color("e6caa2"), w - 10.0)
+	for rr in [bin_r - w / 6.0, bin_r + w / 6.0]:   # plank lines
+		cv.draw_arc(CENTRE, rr, a0 + 0.02, a0 + span - 0.02, 40, Color("d2ab7e"), 2.0)
+	cv.draw_arc(CENTRE, bin_r - w / 2.0 - 4.0, a0, a0 + span, 40, THEME, 4.0)   # the lip, towards the middle
+	for a in [a0, a0 + span]:   # the shelf's ends
+		cv.draw_line(CENTRE + Vector2.from_angle(a) * (bin_r - w / 2.0 - 2.0), CENTRE + Vector2.from_angle(a) * (bin_r + w / 2.0 + 2.0),
+			Color("b38b64"), 3.0)
+
+
+## Two still things by the left edge, where nobody needs to touch: a pot of herbs and a striped tea towel.
+func _draw_kitchen_bits() -> void:
+	# The herb pot.
+	var hp := CENTRE + Vector2.from_angle(deg_to_rad(168.0)) * 425.0
+	Items._ellipse(cv, hp + Vector2(0, 26), 26.0, 8.0, Color(0.35, 0.3, 0.2, 0.08))
+	for k in 5:   # leaves, a fan of soft ovals
+		var a := -PI / 2.0 + (k - 2) * 0.42
+		Items._ellipse(cv, hp + Vector2(0, -8) + Vector2.from_angle(a) * 20.0, 11.0, 6.0, Color("8cc084") if k % 2 else Color("6fa866"), a)
+	Things._soft_poly(cv, PackedVector2Array([hp + Vector2(-22, -6), hp + Vector2(22, -6), hp + Vector2(16, 26),
+		hp + Vector2(-16, 26)]), 5.0, Color("e58f6a"))
+	cv.draw_line(hp + Vector2(-22, 2), hp + Vector2(22, 2), Color("cf7a58"), 3.0)
+	# The tea towel: white with two sky-blue stripes, folded on the floor.
+	var tp := CENTRE + Vector2.from_angle(deg_to_rad(194.0)) * 420.0
+	cv.draw_set_transform(tp, 0.12, Vector2.ONE)
+	Things._soft_poly(cv, PackedVector2Array([Vector2(-26, -34), Vector2(26, -34), Vector2(26, 34), Vector2(-26, 34)]),
+		6.0, Color(0.35, 0.3, 0.2, 0.08))
+	Things._soft_poly(cv, PackedVector2Array([Vector2(-26, -38), Vector2(26, -38), Vector2(26, 30), Vector2(-26, 30)]),
+		6.0, Color("fffaf2"))
+	for y in [-26.0, -18.0, 12.0, 20.0]:
+		cv.draw_line(Vector2(-24, y), Vector2(24, y), THEME, 4.0)
+	for k in 7:   # a little fringe at both ends
+		var x := -21.0 + k * 7.0
+		cv.draw_line(Vector2(x, -38), Vector2(x, -45), Color("e6dccb"), 2.5)
+		cv.draw_line(Vector2(x, 30), Vector2(x, 37), Color("e6dccb"), 2.5)
+	cv.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+
+
+## A stamp shown at `s` times its size (the shared kitchen is smaller with 3 or 4 kids).
+func _kstamp(key: String, half: Vector2, fn: Callable, at: Vector2, rot: float, s: float) -> void:
+	Stamp.draw(cv, key, half, _stamp_paint.bind(fn), at, rot, Color.WHITE, Vector2.ONE * s)
+
+
+## A pantry bin and what is in it: one picture a frame (Stamp), turned to face its kid and wiggling as one piece.
 func _draw_bin(i: int) -> void:
 	var p := bin_pos(i)
 	var w := sin(bin_wobble[i] * 24.0) * 0.2 * minf(bin_wobble[i], 1.0)
-	draw_set_transform(p, facing(p) + w, Vector2.ONE)
-	draw_circle(Vector2(0, 4), BIN_SIZE, Color(0, 0, 0, 0.07))
-	draw_circle(Vector2.ZERO, BIN_SIZE, Color("fbf3e6"))
-	draw_arc(Vector2.ZERO, BIN_SIZE - 3.0, 0, TAU, 32, Color("c9a27a"), 5.0)
-	Ingredients.draw(self, pantry[i], Vector2(0, 2), 26.0)
-	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+	stamp("rules bin %s" % pantry[i], Vector2(BIN_SIZE + 2.0, BIN_SIZE + 6.0), _paint_bin.bind(pantry[i]), p, facing(p) + w)
+
+
+func _paint_bin(kind: String) -> void:
+	cv.draw_circle(Vector2(0, 4), BIN_SIZE, Color(0, 0, 0, 0.07))
+	cv.draw_circle(Vector2.ZERO, BIN_SIZE, Color("fbf3e6"))
+	cv.draw_arc(Vector2.ZERO, BIN_SIZE - 3.0, 0, TAU, 32, Color("c9a27a"), 5.0)
+	Ingredients.draw(cv, kind, Vector2(0, 2), 26.0)
 
 
 ## The rule cook's recipe card: a paper strip with four steps, each with its number of dots (bottom layer first).
+## The paper and each step are one picture a frame (Stamp); a step's picture is keyed by what is written on it.
 func _draw_card() -> void:
 	var mid := (step_pos(0) + step_pos(LAYERS - 1)) / 2.0
 	var rot := 0.0   # the row of steps runs straight across, like a card laid on the counter
-	draw_set_transform(mid, rot, Vector2.ONE)
-	Things._soft_poly(self, PackedVector2Array([Vector2(-150, -44), Vector2(150, -44), Vector2(150, 64), Vector2(-150, 64)]),
-		10.0, Color(0, 0, 0, 0.06))
-	Things._soft_poly(self, PackedVector2Array([Vector2(-150, -48), Vector2(150, -48), Vector2(150, 58), Vector2(-150, 58)]),
-		10.0, Color("fffaf2"))
-	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+	_kstamp("rules card paper", Vector2(150, 64), _paint_card_paper, mid, rot, ks)
 	for i in LAYERS:
-		var p := step_pos(i)
 		var w := sin(step_wobble[i] * 24.0) * 0.25 * minf(step_wobble[i], 1.0)
-		draw_set_transform(p, rot + w, Vector2.ONE)
-		if card[i] == "":
-			for j in 12:
-				var a := j * TAU / 12.0
-				draw_arc(Vector2.ZERO, STEP_R - 3.0, a, a + TAU / 24.0, 4, Color("b8a58c"), 3.0)
-		else:
-			draw_circle(Vector2.ZERO, STEP_R, Color("f3e6d0") if i != rule_stuck else Color("ffd9b0"))
-			Ingredients.draw(self, card[i], Vector2(0, 2), 22.0)
-		for j in i + 1:   # the step's number, as dots under it
-			draw_circle(Vector2((j - i / 2.0) * 9.0, STEP_R + 12.0), 3.2, Color("9c8466"))
-		draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+		_kstamp("rules step %d %s %s" % [i, card[i], i == rule_stuck], Vector2(STEP_R + 4.0, STEP_R + 16.0),
+			_paint_step.bind(i, card[i], i == rule_stuck), step_pos(i), rot + w, ks)
 
 
-## A plate with its sandwich layers, bottom first, each a little higher (towards the plate's own top).
+func _paint_card_paper() -> void:
+	Things._soft_poly(cv, PackedVector2Array([Vector2(-150, -44), Vector2(150, -44), Vector2(150, 64), Vector2(-150, 64)]),
+		10.0, Color(0, 0, 0, 0.06))
+	Things._soft_poly(cv, PackedVector2Array([Vector2(-150, -48), Vector2(150, -48), Vector2(150, 58), Vector2(-150, 58)]),
+		10.0, Color("fffaf2"))
+
+
+func _paint_step(i: int, kind: String, stuck: bool) -> void:
+	if kind == "":
+		for j in 12:
+			var a := j * TAU / 12.0
+			cv.draw_arc(Vector2.ZERO, STEP_R - 3.0, a, a + TAU / 24.0, 4, Color("b8a58c"), 3.0)
+	else:
+		cv.draw_circle(Vector2.ZERO, STEP_R, Color("f3e6d0") if not stuck else Color("ffd9b0"))
+		Ingredients.draw(cv, kind, Vector2(0, 2), 22.0)
+	for j in i + 1:   # the step's number, as dots under it
+		cv.draw_circle(Vector2((j - i / 2.0) * 9.0, STEP_R + 12.0), 3.2, Color("9c8466"))
+
+
+## A plate with its sandwich layers, bottom first, each a little higher (towards the plate's own top). One picture a
+## frame (Stamp), keyed by its layers.
 func _draw_plate(p: Vector2, layers: Array, teaching: bool) -> void:
 	var w := sin(show_wobble * 24.0) * 0.15 * minf(show_wobble, 1.0) if teaching else 0.0
-	draw_set_transform(p, facing(p) + w, Vector2.ONE)
-	draw_circle(Vector2(0, 5), PLATE_R, Color(0, 0, 0, 0.07))
-	draw_circle(Vector2.ZERO, PLATE_R, Color("fffaf2"))
-	draw_arc(Vector2.ZERO, PLATE_R - 8.0, 0, TAU, 40, Color("9cc9e8") if teaching else Color("e6d8c3"), 4.0)
+	_kstamp("rules plate %s %s" % [teaching, layers], Vector2(PLATE_R + 2.0, PLATE_R + 7.0),
+		_paint_plate.bind(layers.duplicate(), teaching), p, facing(p) + w, ks)
+
+
+func _paint_plate(layers: Array, teaching: bool) -> void:
+	cv.draw_circle(Vector2(0, 5), PLATE_R, Color(0, 0, 0, 0.07))
+	cv.draw_circle(Vector2.ZERO, PLATE_R, Color("fffaf2"))
+	cv.draw_arc(Vector2.ZERO, PLATE_R - 8.0, 0, TAU, 40, Color("9cc9e8") if teaching else Color("e6d8c3"), 4.0)
 	if teaching and layers.is_empty():
 		for j in LAYERS:   # four dotted spots: four layers make a sandwich
-			draw_arc(Vector2(0, 16 - j * 10.0), 12.0, 0, TAU, 12, Color("c9b8a4"), 2.0)
+			cv.draw_arc(Vector2(0, 16 - j * 10.0), 12.0, 0, TAU, 12, Color("c9b8a4"), 2.0)
 	for j in layers.size():
-		Ingredients.draw(self, layers[j], Vector2(0, 21 - j * 14.0), 27.0)
-	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+		Ingredients.draw(cv, layers[j], Vector2(0, 21 - j * 14.0), 27.0)
 
 
+## One of the robot's remembered sandwiches: one picture a frame (Stamp), keyed by its layers.
 func _draw_small_sandwich(p: Vector2, layers: Array) -> void:
-	draw_set_transform(p, facing(p), Vector2.ONE)
-	draw_circle(Vector2.ZERO, 34.0, Color("fffaf2"))
-	draw_arc(Vector2.ZERO, 34.0, 0, TAU, 32, Color("8cc084"), 3.0)
+	_kstamp("rules memory %s" % [layers], Vector2(36, 36), _paint_small_sandwich.bind(layers.duplicate()), p,
+		facing(p) if Players.count < 3 else 0.0, 1.0 if Players.count < 3 else 0.58)
+
+
+func _paint_small_sandwich(layers: Array) -> void:
+	cv.draw_circle(Vector2.ZERO, 34.0, Color("fffaf2"))
+	cv.draw_arc(Vector2.ZERO, 34.0, 0, TAU, 32, Color("8cc084"), 3.0)
 	for j in layers.size():
-		Ingredients.draw(self, layers[j], Vector2(0, 9 - j * 6.0), 16.0)
-	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+		Ingredients.draw(cv, layers[j], Vector2(0, 9 - j * 6.0), 16.0)
 
 
 ## The rule cook: a little kitchen machine with a chef's hat and a screen. It shakes and shows "?" when stuck.
+## One picture a frame (Stamp), keyed by its colours and what its screen shows.
 func _draw_rule_cook(lk: Dictionary) -> void:
-	var p := CENTRE + RULE_AT
+	var p := kit(RULE_AT)
 	var shake := sin(rule_shake * 50.0) * 6.0 * minf(rule_shake, 1.0)
-	draw_set_transform(p + Vector2(shake, 0), facing(p), Vector2.ONE)
-	Things._soft_poly(self, PackedVector2Array([Vector2(-60, -48), Vector2(60, -48), Vector2(60, 62), Vector2(-60, 62)]),
+	# Its screen: "?" when stuck, the steps done (dots) while cooking, or a line.
+	var screen := -2 if rule_stuck >= 0 else (mini(cook_step, LAYERS) if phase == Phase.COOK else -1)
+	var body: Color = lk["rule"]
+	var dark: Color = lk["rule_dark"]
+	_kstamp("rules cook %s %s %d" % [body.to_html(), dark.to_html(), screen], Vector2(62, 99),
+		_paint_rule_cook.bind(body, dark, screen), p + Vector2(shake, 0), facing(p), ks)
+
+
+func _paint_rule_cook(body: Color, dark: Color, screen: int) -> void:
+	Things._soft_poly(cv, PackedVector2Array([Vector2(-60, -48), Vector2(60, -48), Vector2(60, 62), Vector2(-60, 62)]),
 		14.0, Color(0, 0, 0, 0.08))
-	Things._soft_poly(self, PackedVector2Array([Vector2(-60, -54), Vector2(60, -54), Vector2(60, 56), Vector2(-60, 56)]),
-		14.0, lk["rule"])
-	Things._soft_poly(self, PackedVector2Array([Vector2(-60, 30), Vector2(60, 30), Vector2(60, 56), Vector2(-60, 56)]),
-		10.0, lk["rule_dark"])
-	Things._soft_poly(self, PackedVector2Array([Vector2(-40, -36), Vector2(40, -36), Vector2(40, 18), Vector2(-40, 18)]),
+	Things._soft_poly(cv, PackedVector2Array([Vector2(-60, -54), Vector2(60, -54), Vector2(60, 56), Vector2(-60, 56)]),
+		14.0, body)
+	Things._soft_poly(cv, PackedVector2Array([Vector2(-60, 30), Vector2(60, 30), Vector2(60, 56), Vector2(-60, 56)]),
+		10.0, dark)
+	Things._soft_poly(cv, PackedVector2Array([Vector2(-40, -36), Vector2(40, -36), Vector2(40, 18), Vector2(-40, 18)]),
 		8.0, Color("4a3b33"))
 	# Its chef's hat.
-	draw_rect(Rect2(-30, -72, 60, 18), Color("fffaf2"))
+	cv.draw_rect(Rect2(-30, -72, 60, 18), Color("fffaf2"))
 	for x in [-20.0, 0.0, 20.0]:
-		draw_circle(Vector2(x, -80), 17.0, Color("fffaf2"))
-	# Its screen: the steps done (dots), or "?" when stuck.
-	if rule_stuck >= 0:
-		draw_string(ThemeDB.fallback_font, Vector2(-20, 6), "?", HORIZONTAL_ALIGNMENT_CENTER, 40, 40, Color("ff9f45"))
-	elif phase == Phase.COOK:
-		for j in mini(cook_step, LAYERS):
-			draw_circle(Vector2(-24 + j * 16.0, -8), 5.0, Color("8cc084"))
+		cv.draw_circle(Vector2(x, -80), 17.0, Color("fffaf2"))
+	if screen == -2:
+		cv.draw_string(ThemeDB.fallback_font, Vector2(-20, 6), "?", HORIZONTAL_ALIGNMENT_CENTER, 40, 40, Color("ff9f45"))
+	elif screen >= 0:
+		for j in screen:
+			cv.draw_circle(Vector2(-24 + j * 16.0, -8), 5.0, Color("8cc084"))
 	else:
-		draw_line(Vector2(-26, -8), Vector2(26, -8), Color(1, 1, 1, 0.3), 4.0)
-	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+		cv.draw_line(Vector2(-26, -8), Vector2(26, -8), Color(1, 1, 1, 0.3), 4.0)
 
 
-## The bell in the middle: tap it to cook. Yellow-topped when everything is ready.
+## Which round this is (easy, medium, hard): dots above and below the bell, between the worktops, so both sides of
+## the table see them (filled = played), as in the other games (PlayLevel.draw_level_dots).
+func _draw_level_dots() -> void:
+	for side in [-1.0, 1.0]:
+		for i in LEVELS.size():
+			var r := MANY_DOTS_R if many else LEVEL_DOTS_R
+			var a: float = (PI / 2.0 if side > 0 else -PI / 2.0) + (i - (LEVELS.size() - 1) / 2.0) * (21.0 / r) * side
+			var p: Vector2 = CENTRE + Vector2.from_angle(a) * r
+			var played := i < round_i or (i == round_i and phase == Phase.DONE)
+			var is_top := i == LEVELS.size() - 1   # the top stage: a little bigger, star-gold (as PlayLevel)
+			var dr := 9.0 if is_top else 7.0
+			var on := Color("f2b632") if is_top else Color("6fa866")
+			cv.draw_circle(p, dr, on if played or (is_top and round_i == i) else Color(0.42, 0.35, 0.31, 0.22))
+			if i == round_i and not played:
+				cv.draw_arc(p, dr + 3.0, 0, TAU, 20, Color(0.42, 0.35, 0.31, 0.5), 2.5)
+
+
+## The bell in the middle: tap it to cook. Yellow-topped when everything is ready. One picture a frame (Stamp), keyed
+## by whether it is ready; its shadow is in the scenery.
 func _draw_bell() -> void:
 	var w := sin(bell_wobble * 20.0) * 0.2 * minf(bell_wobble, 1.0) + sin(bell_ring * 30.0) * 0.12 * minf(bell_ring, 1.0)
-	draw_circle(CENTRE + Vector2(0, 5), BELL_R, Color(0, 0, 0, 0.08))
-	draw_set_transform(CENTRE, w, Vector2.ONE)
-	draw_circle(Vector2.ZERO, BELL_R, Color("e0bf94"))
 	var ready := all_set() and (phase == Phase.SETUP or phase == Phase.RESULTS)
-	draw_circle(Vector2.ZERO, BELL_R - 10.0, Color("f5c242") if ready else Color("d9c8b0"))
-	draw_circle(Vector2.ZERO, 10.0, Color("c98f58"))
-	draw_circle(Vector2(-12, -12), 6.0, Color(1, 1, 1, 0.35))
-	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+	stamp("rules bell %s" % ready, Vector2(BELL_R, BELL_R), _paint_bell.bind(ready), CENTRE, w)
+
+
+func _paint_bell(ready: bool) -> void:
+	cv.draw_circle(Vector2.ZERO, BELL_R, Color("e0bf94"))
+	cv.draw_circle(Vector2.ZERO, BELL_R - 10.0, Color("f5c242") if ready else Color("d9c8b0"))
+	cv.draw_circle(Vector2.ZERO, 10.0, Color("c98f58"))
+	cv.draw_circle(Vector2(-12, -12), 6.0, Color(1, 1, 1, 0.35))

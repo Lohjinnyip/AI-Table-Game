@@ -123,7 +123,10 @@ func _initialize() -> void:
 	await carry(b, level.plate_pos(0))
 	check(level.on_plate[0] == b and a.target_pos == level.shelf_pos(level.shelf.find(a)), "a second one on the same plate swaps the first back")
 	await carry(a, BeltLevel.CENTRE + Vector2(300, 60))
-	check(a.target_pos == level.shelf_pos(level.shelf.find(a)), "let go anywhere else, a critter goes back to its shelf place")
+	check(a.target_pos.distance_to(BeltLevel.CENTRE + Vector2(300, 60)) < 60.0 and a in level.resting,
+		"let go on the open table, a critter stays put (for another kid to carry on)")
+	await carry(a, level.shelf_pos(level.shelf.find(a)) + Vector2(20, 10))
+	check(a.target_pos == level.shelf_pos(level.shelf.find(a)) and not a in level.resting, "let go by its shelf place, it goes home")
 	await carry(a, level.plate_pos(1))
 	await wait_until(func(): return level.hatches == 1, 600)
 	var made := []
@@ -154,7 +157,8 @@ func _initialize() -> void:
 		ok = ok and await grant()
 	check(ok, "every wish can be made from two critters on the table")
 	check(await wait_until(func(): return level.stage == "done", 900), "three wishes: the last level is done")
-	check(await wait_until(func(): return finished[0], 6000), "the game says it is finished")
+	check(await wait_until(func(): return level.top and level.stage == "play", 6000) and level.stage_no() == 4 and not finished[0],
+		"after the last level the top stage (stage 4) starts; the game never ends by itself")
 
 	level.restart()
 	await frames(5)

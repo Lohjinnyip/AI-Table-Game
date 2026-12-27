@@ -9,6 +9,7 @@ const LIFT_STEPS := 6   # the shadow grows in a few steps as a card is picked up
 
 static var _style: StyleBoxFlat
 static var _lift_styles: Array[StyleBoxFlat] = []
+static var _face_style: StyleBoxFlat   # the card without its shadow (its face stamp goes over the blank card)
 
 var item: Dictionary
 var lifted := false      # a finger is holding it: it rises, and its shadow grows and softens
@@ -27,6 +28,7 @@ var _squish := 0.0       # squash and stretch: seconds left, and how strong
 var _squish_amount := 1.0
 var _base_rot := 0.0
 var _t := 0.0
+var _drawn: Variant = []  # what the last drawing showed (see _look)
 
 
 func _ready() -> void:
@@ -46,6 +48,8 @@ func _ready() -> void:
 			s.shadow_size = int(lerpf(8.0, 30.0, k))
 			s.shadow_offset = Vector2(0, lerpf(4.0, 22.0, k))   # "down" points at the edge the card faces
 			_lift_styles.append(s)
+		_face_style = _style.duplicate() as StyleBoxFlat
+		_face_style.shadow_size = 0
 
 
 func _process(delta: float) -> void:
@@ -60,7 +64,19 @@ func _process(delta: float) -> void:
 	_squish = maxf(0.0, _squish - delta)
 	lift = move_toward(lift, 1.0 if lifted else 0.0, delta * 6.0)
 	rotation = _base_rot + sin(_t * 26.0) * 0.16 * minf(wobble, 1.0)
-	queue_redraw()
+	# Moving, turning and scaling don't need a redraw (Godot moves the finished picture). A card only redraws when
+	# what it shows changes: measured on the real table (24 Dec 2026), 8 cards redrawing every frame cost ~12 ms.
+	var look: Variant = _look()
+	if look == null or _squish > 0.0 or glow > 0.0 or look != _drawn:
+		_drawn = look
+		queue_redraw()
+
+
+## Everything the drawing depends on, apart from moving, turning and scaling the whole card (squish and glow always
+## redraw while they last). The card redraws when this changes. A kind of card with its own drawing adds what its
+## drawing reads to super(), or returns null to redraw every frame (for a drawing that animates by itself).
+func _look() -> Variant:
+	return [roundi(lift * LIFT_STEPS), question, item.duplicate()]
 
 
 const SQUISH_SECONDS := 0.35
@@ -88,19 +104,86 @@ func snap_rotation(r: float) -> void:
 
 
 func _draw() -> void:
+	_make_blanks(self)
 	var h := SIZE / 2.0
+	var stretch := Vector2.ONE
 	if _squish > 0.0:
 		var k := 1.0 - _squish / SQUISH_SECONDS
 		var f := sin(k * TAU) * 0.13 * _squish_amount * (1.0 - k)
-		draw_set_transform(Vector2.ZERO, 0.0, Vector2(1.0 + f, 1.0 - f))
+		stretch = Vector2(1.0 + f, 1.0 - f)
 	if glow > 0.0:
+		draw_set_transform(Vector2.ZERO, 0.0, stretch)
 		draw_circle(Vector2.ZERO, h * 1.25, Color(0.5, 0.95, 0.5, 0.35 * minf(glow, 1.0)))
+	# A resting card is one stamp (see Stamp): the card with its small shadow and its picture. Every pixel drawn costs
+	# the table's GPU, and two pictures on top of each other for every card held the card worlds under 57 fps.
+	# A lifted card is two: the blank card with its shadow for this lift step (the same for every card, made when the
+	# level opens) and the face without a shadow (the same at every lift step). So picking a card up needs at most
+	# one new picture, its face (making one per lift step was a stutter on the table).
 	var step := roundi(lift * LIFT_STEPS)
-	var style := _style if step == 0 else _lift_styles[step - 1]
-	style.draw(get_canvas_item(), Rect2(-h, -h, SIZE, SIZE))
-	Items.draw(self, item, Vector2(0, 4), 40.0)
-	if question:
+	var what := "%s %s %s" % [get_script().resource_path, question, item]
+	var face_half := Vector2(h + 16.0, h + 16.0) if question else Vector2(h + 3.0, h + 3.0)
+	if step == 0:
+		Stamp.draw(self, "card rest " + what, Vector2(h + 16.0, h + 16.0) if question else _blank_half(0),
+			_paint_rest.bind(question), Vector2.ZERO, 0.0, Color.WHITE, stretch)
+		# Its lifted face is made while it rests, on a quiet frame, so the first pick-up makes no picture (a hitch).
+		Stamp.warm(self, "card face " + what, face_half, _paint_card.bind(0, question))
+		return
+	Stamp.draw(self, "card blank %d" % step, _blank_half(step), _paint_blank.bind(step), Vector2.ZERO, 0.0,
+		Color.WHITE, stretch)
+	Stamp.draw(self, "card face " + what, face_half, _paint_card.bind(0, question), Vector2.ZERO, 0.0, Color.WHITE,
+		stretch)
+
+
+## A resting card: its blank card with the resting shadow, then its face (see _paint_card).
+func _paint_rest(ci: CanvasItem, ask: bool) -> void:
+	_paint_blank_step(ci, 0)
+	_paint_card(ci, 0, ask)
+
+
+## The blank card and its shadow (bigger and softer at higher lift steps), centred on (0, 0).
+func _paint_blank(ci: CanvasItem, step: int) -> void:
+	_paint_blank_step(ci, step)
+
+
+## The box a lift step's blank card and shadow fit in (the shadow reaches shadow_size past the card, pushed down by its
+## offset). Each step's own size: a resting card's box was the lifted one's, and the see-through rest of it still cost
+## the GPU for every card on the table.
+static func _blank_half(step: int) -> Vector2:
+	var st: StyleBoxFlat = _style if step == 0 else _lift_styles[step - 1]
+	var h := SIZE / 2.0
+	return Vector2(h + st.shadow_size + 2.0, h + st.shadow_size + absf(st.shadow_offset.y) + 2.0)
+
+
+static func _paint_blank_step(ci: CanvasItem, step: int) -> void:
+	var h := SIZE / 2.0
+	(_style if step == 0 else _lift_styles[step - 1]).draw(ci.get_canvas_item(), Rect2(-h, -h, SIZE, SIZE))
+
+
+## The blank card of every lift step is made when cards first show (a level opening), not on the first pick-up: that
+## made a new picture in each frame of the lift, a stutter on the table. They are kept, so a long pause doesn't free
+## them. Drawn see-through while being made (nothing shows); once made, nothing more is drawn here.
+static func _make_blanks(ci: CanvasItem) -> void:
+	for step in range(1, LIFT_STEPS + 1):   # (a resting card has its own stamp)
+		var key := "card blank %d" % step
+		if not Stamp.has(key):
+			Stamp.keep(key)
+			Stamp.draw(ci, key, _blank_half(step), _paint_blank_step.bind(step),
+				Vector2.ZERO, 0.0, Color(1, 1, 1, 0))
+
+
+## The whole stamp: the card (see _paint_face), and the "?" bubble on its corner when it asks a question.
+func _paint_card(ci: CanvasItem, step: int, ask: bool) -> void:
+	_paint_face(ci, step)
+	if ask:
+		var h := SIZE / 2.0
 		var p := Vector2(h - 8, -h + 8)
-		draw_circle(p, 22, Color("ff9f45"))
-		draw_string(ThemeDB.fallback_font, p + Vector2(-20, 11), "?", HORIZONTAL_ALIGNMENT_CENTER, 40, 32, Color.WHITE)
-	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+		ci.draw_circle(p, 22, Color("ff9f45"))
+		ci.draw_string(ThemeDB.fallback_font, p + Vector2(-20, 11), "?", HORIZONTAL_ALIGNMENT_CENTER, 40, 32, Color.WHITE)
+
+
+## The card's face (no shadow: that is on the blank card under it) and its picture, centred on (0, 0). `step` is
+## no longer used (the face is the same at every lift step); kinds of card add to the face by overriding this.
+func _paint_face(ci: CanvasItem, _step: int) -> void:
+	var h := SIZE / 2.0
+	_face_style.draw(ci.get_canvas_item(), Rect2(-h, -h, SIZE, SIZE))
+	Items.draw(ci, item, Vector2(0, 4), 40.0)

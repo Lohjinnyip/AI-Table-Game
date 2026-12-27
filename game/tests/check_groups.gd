@@ -192,7 +192,8 @@ func _initialize() -> void:
 		by_shape = by_shape and vals.size() == 1
 	check(by_shape, "by shape: one loop per flower")
 	check(await wait_until(func(): return level.stage == "done", 900), "both ways tried: the last level is done")
-	check(await wait_until(func(): return finished[0], 6000), "the game says it is finished")
+	check(await wait_until(func(): return level.top and level.stage == "play", 6000) and level.stage_no() == 4 and not finished[0],
+		"after the last level the top stage (stage 4) starts; the game never ends by itself")
 
 	# Replays pick other plants.
 	var differs := false

@@ -36,10 +36,15 @@ const BELT_HOLD := 0.1
 const DIZZY_TURN := PI * 0.9        # this much turning in one go (either way) makes the robots dizzy
 const RIM_IN := 498.0               # the rim: from here out to the table's edge (nothing to pick up there)
 const BELT_BAND := 62.0             # the belt: this far either side of BELT_R
+## The tutorial hand (tutorial_hand.gd; the user: on the first level of each world only, "like 10 sec"): when nobody
+## has reached a goal for TUTORIAL_AFTER seconds, and nobody has touched the table for TUTORIAL_QUIET seconds (so it
+## never interrupts someone trying), a soft hand shows what to do. Any touch fades it at once.
+const TUTORIAL_AFTER := 10.0
+const TUTORIAL_QUIET := 2.0
 ## How far the game is turned. Kept from level to level within a world; the menu sets it back to 0.
 static var shared_turn := 0.0
 
-var lang := "en"
+var lang := Menu.lang   # the language picked on the menu
 ## Which of the world's looks this level uses (set by world.gd from the level number; 0 when run on its own).
 ## One theme per world, each level different so it never looks repetitive (README section 3). World 2 is a fruit
 ## stall: 0 = morning stall, 1 = market day, 2 = evening market.
@@ -58,17 +63,35 @@ var phase_time := 0.0
 var round_id := 0            # goes up on every restart, so a card still flying from the last round is ignored
 var board_turn := 0.0        # how far this level is turned round CENTRE (radians)
 var turners := {"board": -1, "belt": -1}   # the finger turning each (-1: nobody)
+var _square_tween: Tween     # easing the game to the nearest quarter turn after a kid turned it
 var _turn_hint: Node2D
+var hand: TutorialHand
+var goal_at := 0.0           # when a goal was last reached (or the first level began): the tutorial hand waits from here
+## Speed (measured on the real table, 24 Dec 2026): a level rebuilding all its drawing every frame ran at 8–27 fps.
+## So a level's still scenery (table, cloth, rim, decorations: whatever doesn't change from frame to frame) is drawn
+## once into `scenery`, a texture under everything else, and only what moves is drawn every frame in _draw.
+## A level draws its scenery in _paint_scenery() and says in _scenery_key() what that drawing depends on; when the
+## key changes, the scenery is drawn again. All drawing goes to `cv`: the level itself, or the scenery while it is
+## painted, so the same helpers serve both.
+var cv: CanvasItem = self
+var scenery: Baked
+var _scenery_was: Variant = null
 
 
 func _ready() -> void:
 	RenderingServer.set_default_clear_color(Color("1b2a2f"))
 	add_child(Sfx.new())
+	scenery = Baked.new(_paint_scenery_on)
+	scenery.ring = Vector2(0.0, 548.0)   # only the round table: the corners are off the round screen (GPU time)
+	scenery.show_behind_parent = true   # under the level's own drawing (and so under everything)
+	add_child(scenery)
 	set_board_turn(shared_turn)
 	_turn_hint = Node2D.new()
 	_turn_hint.z_index = 50
 	_turn_hint.draw.connect(_draw_turn_hint)
 	add_child(_turn_hint)
+	hand = TutorialHand.new()
+	add_child(hand)
 
 
 ## Turns the whole level round the centre of the table (its children turn with it, and touches are turned back
@@ -81,6 +104,39 @@ func set_board_turn(a: float) -> void:
 
 
 # ---------------------------------------------------------------- hooks for each level
+
+## Draw the still scenery here, with cv.draw_* (see `scenery`). Only what looks the same every frame until
+## _scenery_key() changes: no time-based motion, nothing a touch changes. It sits under everything the level draws.
+func _paint_scenery() -> void:
+	pass
+
+
+## Everything _paint_scenery() depends on (look, level, players and seats, language...). When it changes, the
+## scenery is drawn again (about one slow frame, so keep it to things that change rarely).
+func _scenery_key() -> Array:
+	return [look, lang, Players.count, Players.seats.duplicate()]
+
+
+func _paint_scenery_on(ci: CanvasItem) -> void:
+	cv = ci
+	_paint_scenery()
+	cv = self
+	ci.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+
+
+## Draws a moving thing as a stamp (see Stamp): `fn` draws it on cv, centred on (0, 0), inside the box -half..half,
+## without draw_set_transform. Its shapes are drawn once into a texture, then shown at `at`, turned by `rot`, with one
+## draw command a frame. `key` must change whenever the picture would (put its colour, kind, state... into it).
+func stamp(key: String, half: Vector2, fn: Callable, at: Vector2, rot := 0.0, modulate := Color.WHITE) -> void:
+	Stamp.draw(cv, key, half, _stamp_paint.bind(fn), at, rot, modulate)
+
+
+func _stamp_paint(ci: CanvasItem, fn: Callable) -> void:
+	var was := cv
+	cv = ci
+	fn.call()
+	cv = was
+
 
 ## Start the level from the beginning.
 func restart() -> void:
@@ -125,6 +181,23 @@ func _tap(_p: Vector2) -> bool:
 ## Whether anything has happened since the start, so an idle table is worth resetting.
 func _has_progress() -> bool:
 	return true
+
+
+## Whether the tutorial hand may help now: only on the first level of a world, while it is being played (not during a
+## dance or the robot's turn). Off by default.
+func _tutorial_on() -> bool:
+	return false
+
+
+## What the tutorial hand shows now (see tutorial_hand.gd): {"from", "to"} to drag, {"at"} to tap, {"path"} to trace,
+## and optionally "card" (it squishes as the hand presses it). Empty: nothing to show right now.
+func _tutorial_move() -> Dictionary:
+	return {}
+
+
+## A level calls this whenever the players reach a goal (a step of what the level asks for): the hand waits again.
+func goal_reached() -> void:
+	goal_at = time
 
 
 # ---------------------------------------------------------------- shared helpers
@@ -323,7 +396,8 @@ func _check_turning() -> void:
 		var r := p.distance_to(CENTRE)
 		var rested: float = time - t["still_since"]
 		var what := ""
-		if r >= RIM_IN and turners["board"] < 0 and rested >= BOARD_HOLD:
+		# The whole game turns only with one player: with more, it would carry every kid's slice away from them.
+		if r >= RIM_IN and turners["board"] < 0 and rested >= BOARD_HOLD and Players.can_turn():
 			what = "board"
 		elif absf(r - BELT_R) <= BELT_BAND and r < RIM_IN and turners["belt"] < 0 and not belt.is_empty() \
 				and _card_at(p) == null and rested >= BELT_HOLD:
@@ -331,6 +405,8 @@ func _check_turning() -> void:
 		if what == "":
 			continue
 		t["turn"] = what
+		if what == "board" and _square_tween:
+			_square_tween.kill()   # a kid turns it again before it finished squaring up
 		t["turn_angle"] = ((t["screen"] as Vector2) - CENTRE).angle() if what == "board" else (p - CENTRE).angle()
 		t["spun"] = 0.0
 		turners[what] = idx
@@ -373,6 +449,19 @@ func _end_turn(index: int) -> void:
 	for k in turners:
 		if turners[k] == index:
 			turners[k] = -1
+			if k == "board":
+				_square_up()
+
+
+## After a kid turns the whole game, it eases (gently, no snap) to the nearest quarter turn, so it always ends up
+## square on the table, never crooked.
+func _square_up() -> void:
+	var to := snappedf(board_turn, PI / 2.0)
+	if is_equal_approx(to, board_turn):
+		return
+	_square_tween = create_tween()
+	_square_tween.tween_method(set_board_turn, board_turn, to, 0.35) \
+		.set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
 
 
 ## A soft glow under a finger that is turning something (drawn on top of the level, turning with it).
@@ -416,7 +505,8 @@ func _touch_down(index: int, p: Vector2) -> void:
 		return
 	var b := basket_at(p)
 	if b >= 0:
-		basket_wobble[b] = 0.5
+		if b < basket_wobble.size():   # (the shop's customer spots go up to 4; only the two baskets wobble)
+			basket_wobble[b] = 0.5
 		Sfx.play("poke", 0.7)
 		return
 	t["free"] = true   # it touched nothing: resting here, it may turn the game or the belt
@@ -500,6 +590,7 @@ func _process(delta: float) -> void:
 	_update_basket_hints(delta)
 	_check_purring()
 	_step(delta)
+	_update_tutorial()
 	# Nobody has touched for a while: start fresh for the next visitors.
 	if time - last_touch > IDLE_RESET and _has_progress():
 		last_touch = time
@@ -507,7 +598,31 @@ func _process(delta: float) -> void:
 			restart()
 		else:
 			idle.emit()
+	var key := _scenery_key()
+	if _scenery_was == null:
+		_scenery_was = key   # the first drawing is already on its way (Baked draws when it starts)
+	elif key != _scenery_was:
+		_scenery_was = key
+		scenery.rebake()
 	queue_redraw()
+
+
+## The tutorial hand shows after TUTORIAL_AFTER seconds without a goal, when the table has been quiet for a moment.
+## Off the first level (or between its steps) the wait starts again from zero.
+func _update_tutorial() -> void:
+	if hand == null:
+		return
+	if not _tutorial_on():
+		goal_at = time
+		hand.showing = false
+		return
+	var quiet := touches.values().all(func(t): return t["ignored"]) and time - last_touch >= TUTORIAL_QUIET
+	var m: Dictionary = _tutorial_move() if quiet and time - goal_at >= TUTORIAL_AFTER else {}
+	if m.is_empty():
+		hand.showing = false
+		return
+	hand.set_move(m)
+	hand.showing = true
 
 
 ## While anyone holds a card, both baskets open up; the one under a held card opens a bit more.
@@ -609,29 +724,29 @@ func _check_stuck_touches() -> void:
 ## cloth in the middle, the belt (wooden slats, or a striped awning), the edge decoration of this level's `look`,
 ## then the baskets and the touch ripples. Only the belt moves; the decorations stay still, so nothing flickers.
 func _draw_table() -> void:
-	draw_circle(CENTRE, TABLE_R, Color("f3e9dc"))
+	cv.draw_circle(CENTRE, TABLE_R, Color("f3e9dc"))
 	# A faint gingham tablecloth in the middle: peach, sky blue or sun yellow (see `look`).
 	_draw_cloth([Color("f6b48f"), Color("9cc9e8"), Color("f7d46b")][look % 3])
 	# The table's wooden rim, with long grain strips that take turns light and dark.
 	for i in 48:
 		var a0 := i * TAU / 48.0
-		draw_arc(CENTRE, TABLE_R - 10.0, a0, a0 + TAU / 48.0 + 0.005, 6, Color("e0bf94") if i % 2 == 0 else Color("d8b488"), 20.0)
+		cv.draw_arc(CENTRE, TABLE_R - 10.0, a0, a0 + TAU / 48.0 + 0.005, 6, Color("e0bf94") if i % 2 == 0 else Color("d8b488"), 20.0)
 	if look % 3 == 0:
 		# The belt: a wooden band with slats that move with the cards.
-		draw_arc(CENTRE, BELT_R, 0, TAU, 128, Color("e8d6bc"), 132.0)
+		cv.draw_arc(CENTRE, BELT_R, 0, TAU, 128, Color("e8d6bc"), 132.0)
 		for i in 48:
 			var a := i * TAU / 48.0 + time * BELT_SPEED
 			var dir := Vector2.from_angle(a)
-			draw_line(CENTRE + dir * (BELT_R - 58), CENTRE + dir * (BELT_R + 58), Color("dfcaab"), 6.0)
+			cv.draw_line(CENTRE + dir * (BELT_R - 58), CENTRE + dir * (BELT_R + 58), Color("dfcaab"), 6.0)
 	else:
 		# The belt as a striped market-stall awning (blue or peach and cream), moving with the cards.
-		draw_arc(CENTRE, BELT_R, 0, TAU, 128, Color("f7efe3"), 132.0)
+		cv.draw_arc(CENTRE, BELT_R, 0, TAU, 128, Color("f7efe3"), 132.0)
 		var stripe := Color("cfe3f1") if look % 3 == 1 else Color("f8d5bf")
 		for i in 24:
 			var a := i * TAU / 24.0 + time * BELT_SPEED
-			draw_arc(CENTRE, BELT_R, a, a + TAU / 48.0, 8, stripe, 132.0)
+			cv.draw_arc(CENTRE, BELT_R, a, a + TAU / 48.0, 8, stripe, 132.0)
 	for side in [-1.0, 1.0]:
-		draw_arc(CENTRE, BELT_R + side * 66.0, 0, TAU, 128, Color("cfae86"), 7.0)
+		cv.draw_arc(CENTRE, BELT_R + side * 66.0, 0, TAU, 128, Color("cfae86"), 7.0)
 	match look % 3:
 		1:
 			_draw_bunting()
@@ -642,7 +757,7 @@ func _draw_table() -> void:
 			_draw_basket(b == 0)
 	for r in ripples:
 		var k: float = r[1] / 0.6
-		draw_arc(r[0], 20 + 50 * k, 0, TAU, 32, Color(1, 1, 1, 0.7 * (1.0 - k)), 4.0)
+		cv.draw_arc(r[0], 20 + 50 * k, 0, TAU, 32, Color(1, 1, 1, 0.7 * (1.0 - k)), 4.0)
 
 
 ## A faint gingham tablecloth inside the belt: see-through stripes both ways, a little darker where they cross.
@@ -664,8 +779,8 @@ func _draw_cloth(col: Color) -> void:
 				var x := lerpf(x1, x0, j / 6.0)
 				var y := sqrt(r * r - x * x)
 				pts.append(CENTRE + (Vector2(y, x) if across else Vector2(x, y)))
-			draw_colored_polygon(pts, c)
-	draw_arc(CENTRE, r, 0, TAU, 128, Color(col, 0.35), 5.0)   # the cloth's hem
+			cv.draw_colored_polygon(pts, c)
+	cv.draw_arc(CENTRE, r, 0, TAU, 128, Color(col, 0.35), 5.0)   # the cloth's hem
 
 
 ## Market day: little flags in the crayon colours on a string round the table's edge.
@@ -678,13 +793,13 @@ func _draw_bunting() -> void:
 	for i in n * 8 + 1:
 		var t := i / 8.0
 		wire.append(CENTRE + Vector2.from_angle(t * TAU / n) * sag.call(t))
-	draw_polyline(wire, Color("a8835f"), 2.5)
+	cv.draw_polyline(wire, Color("a8835f"), 2.5)
 	for i in n * 3:
 		var t: float = floorf(i / 3.0) + 0.25 + 0.25 * (i % 3)
 		var a: float = t * TAU / n
 		var half := TAU / n * 0.09
 		var r: float = sag.call(t)
-		draw_colored_polygon(PackedVector2Array([CENTRE + Vector2.from_angle(a - half) * r,
+		cv.draw_colored_polygon(PackedVector2Array([CENTRE + Vector2.from_angle(a - half) * r,
 			CENTRE + Vector2.from_angle(a + half) * r, CENTRE + Vector2.from_angle(a) * (r - 28.0)]), cols[i % 4])
 
 
@@ -697,13 +812,13 @@ func _draw_lights() -> void:
 	for i in n * 8 + 1:   # the wire dips a little between the pins on the rim
 		var t := i / 8.0
 		wire.append(CENTRE + Vector2.from_angle(t * TAU / n) * (rs - 14.0 * sin(fmod(t, 1.0) * PI)))
-	draw_polyline(wire, Color("8a6f5a"), 2.5)
+	cv.draw_polyline(wire, Color("8a6f5a"), 2.5)
 	for i in n:   # a bulb hangs from the lowest point of each dip
 		var a := (i + 0.5) * TAU / n
 		var p := CENTRE + Vector2.from_angle(a) * (rs - 28.0)
-		draw_circle(p, 21.0, Color(1.0, 0.96, 0.85, 0.3))   # soft glow
-		draw_circle(CENTRE + Vector2.from_angle(a) * (rs - 17.0), 4.5, Color("8a6f5a"))   # the bulb's cap
-		draw_circle(p, 11.0, [Color("f7d46b"), Color("9cc9e8"), Color("8cc084")][i % 3])   # party lights
+		cv.draw_circle(p, 21.0, Color(1.0, 0.96, 0.85, 0.3))   # soft glow
+		cv.draw_circle(CENTRE + Vector2.from_angle(a) * (rs - 17.0), 4.5, Color("8a6f5a"))   # the bulb's cap
+		cv.draw_circle(p, 11.0, [Color("f7d46b"), Color("9cc9e8"), Color("8cc084")][i % 3])   # party lights
 
 
 func _draw_basket(apple: bool) -> void:
@@ -719,36 +834,41 @@ func _draw_basket(apple: bool) -> void:
 		var dot_r := BASKET_R * s + 16.0   # stays clear of the robot's memory ring
 		for i in 18:
 			var a := i * TAU / 18.0 + time * 0.6
-			draw_circle(p + Vector2.from_angle(a) * dot_r, 5.0 * open, Color(rim, 0.75 * open))
-	draw_circle(p, BASKET_R * s, Color("fbf0dc"))   # the basket's floor, seen from above
+			cv.draw_circle(p + Vector2.from_angle(a) * dot_r, 5.0 * open, Color(rim, 0.75 * open))
+	cv.draw_circle(p, BASKET_R * s, Color("fbf0dc"))   # the basket's floor, seen from above
 	var fill := maxf(basket_glow[b], hover * 0.8)
 	if fill > 0.0:
-		draw_circle(p, BASKET_R * s, Color(rim, 0.3 * fill))
+		cv.draw_circle(p, BASKET_R * s, Color(rim, 0.3 * fill))
 	# A woven rim (soft crayon style): light and dark strips take turns. Their colours are close enough that the
 	# crayon layer draws no line between them, so the weave stays calm.
 	var rr := BASKET_R * s - 2.0
 	for i in 24:
 		var a0 := i * TAU / 24.0
-		draw_arc(p, rr, a0, a0 + TAU / 24.0 + 0.01, 4, Color("d9a066") if i % 2 == 0 else Color("c98f58"), 16.0)
-	draw_arc(p, rr - 14.0, 0, TAU, 64, rim, 12.0)   # the side's colour, just inside the rim (wide enough to read)
+		cv.draw_arc(p, rr, a0, a0 + TAU / 24.0 + 0.01, 4, Color("d9a066") if i % 2 == 0 else Color("c98f58"), 16.0)
+	cv.draw_arc(p, rr - 14.0, 0, TAU, 64, rim, 12.0)   # the side's colour, just inside the rim (wide enough to read)
 	_draw_apple_sign(p, s, apple)
 
 
 ## An apple, crossed out for "not apple". Reads the same from any side of the table.
 func _draw_apple_sign(p: Vector2, s: float, apple: bool) -> void:
-	Items.draw(self, {"kind": "apple_red", "colour": Color("df5454"), "size": 1.0}, p + Vector2(0, 4) * s, 38.0 * s)
+	Items.draw(cv, {"kind": "apple_red", "colour": Color("df5454"), "size": 1.0}, p + Vector2(0, 4) * s, 38.0 * s)
 	if not apple:
-		draw_arc(p, 52 * s, 0, TAU, 48, Color("d64545"), 8.0 * s)
-		draw_line(p + Vector2(-36, 36) * s, p + Vector2(36, -36) * s, Color("d64545"), 8.0 * s)
+		cv.draw_arc(p, 52 * s, 0, TAU, 48, Color("d64545"), 8.0 * s)
+		cv.draw_line(p + Vector2(-36, 36) * s, p + Vector2(36, -36) * s, Color("d64545"), 8.0 * s)
 
 
+## A dashed line whose dashes slide from a to b. All the dashes are one draw call (draw_multiline), not one each.
 func _dashed_line(a: Vector2, b: Vector2, col: Color, width: float) -> void:
 	var dist := a.distance_to(b)
 	var dir := (b - a) / maxf(dist, 0.001)
 	var d := fmod(time * 60.0, 24.0)
+	var pts := PackedVector2Array()
 	while d < dist:
-		draw_line(a + dir * d, a + dir * minf(d + 12.0, dist), col, width)
+		pts.append(a + dir * d)
+		pts.append(a + dir * minf(d + 12.0, dist))
 		d += 24.0
+	if pts.size() >= 2:
+		cv.draw_multiline(pts, col, width)
 
 
 ## Text along a circle, upright for someone standing at the edge, centred on `angle`.
@@ -759,10 +879,10 @@ func _arc_text(text: String, radius: float, angle: float, size: int, col: Color)
 	for ch in text:
 		var w := font.get_string_size(ch, HORIZONTAL_ALIGNMENT_LEFT, -1, size).x
 		var mid := a - w / 2.0 / radius
-		draw_set_transform(CENTRE + Vector2.from_angle(mid) * radius, mid - PI / 2.0, Vector2.ONE)
-		draw_char(font, Vector2(-w / 2.0, 0), ch, size, col)
+		cv.draw_set_transform(CENTRE + Vector2.from_angle(mid) * radius, mid - PI / 2.0, Vector2.ONE)
+		cv.draw_char(font, Vector2(-w / 2.0, 0), ch, size, col)
 		a -= w / radius
-	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+	cv.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 
 
 ## The done screen without words: one dot per result ("right" green, anything else amber), shown twice so both
@@ -775,5 +895,5 @@ func _draw_result_dots(results: Array, since: float) -> void:
 		var s := k + sin(k * PI) * 0.45   # overshoots, then settles
 		var col := Color("6fa866") if results[i] == "right" else Color("eeb050")
 		var p := CENTRE + Vector2.from_angle(-PI / 2 + (i - (results.size() - 1) / 2.0) * 0.3) * 210
-		draw_circle(p, 16 * s, col)
-		draw_circle(CENTRE + (p - CENTRE).rotated(PI), 16 * s, col)
+		cv.draw_circle(p, 16 * s, col)
+		cv.draw_circle(CENTRE + (p - CENTRE).rotated(PI), 16 * s, col)

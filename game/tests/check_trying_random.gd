@@ -41,6 +41,7 @@ func _initialize() -> void:
 	for f in 5:
 		await process_frame
 	check(not level.fixed, "random layouts are the default")
+	seed(2026)   # the pup explores at random: a fixed seed plays the same 150 runs every time, so this never flakes
 	var none: Array[Vector2i] = []
 	var avg := {}
 	for n in [1, 2, 3]:

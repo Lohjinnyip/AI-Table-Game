@@ -95,7 +95,24 @@ func _initialize() -> void:
 	var kinds: Array = level.wagons.map(func(w): return w["kind"])
 	check(kinds == ["circle", "circle", "triangle", "circle", "circle", "triangle", "circle", "circle", "triangle", "circle"], "it kept the pattern going")
 	check(await wait_until(func(): return level.stage == "done", 600), "the last level is done")
-	check(await wait_until(func(): return finished[0], 6000), "the game says it is finished")
+	# After the last level: the top stage (stage 4), level 3's train again, harder, and again after that (never
+	# finished: only the house button or 10 idle minutes end it).
+	check(await wait_until(func(): return level.top and level.stage == "play", 600) and level.level_no == 3
+		and level.stage_no() == 4 and level.next_i == 0, "after the last level, the top stage (stage 4) starts")
+	check(level.autofill_after() == level.AUTOFILL_AFTER_TOP, "the top stage: the robot needs %d wagons first" % level.AUTOFILL_AFTER_TOP)
+	for k in ["circle", "circle", "triangle", "circle"]:
+		await load_wagon(k)
+	touch(2, engine, true)
+	touch(2, engine, false)
+	await frames(10)
+	check(not level.autofill, "after 4 wagons the engine doesn't start the robot yet")
+	await load_wagon("circle")
+	touch(2, engine, true)
+	touch(2, engine, false)
+	check(await wait_until(func(): return level.stage == "done", 900), "after 5 it finishes the train: the top stage is won")
+	check(await wait_until(func(): return level.top and level.stage == "play" and level.next_i == 0, 600),
+		"and the top stage starts again")
+	check(not finished[0], "the game never ends by itself")
 
 	level.restart()
 	await frames(5)

@@ -25,21 +25,21 @@ Lines we are unsure about:
 
 | # | Where | English | Malay now | Better wording (leave blank if fine) |
 |---|---|---|---|---|
-| 1 | Game 1: title | Rules or learning? | Peraturan atau belajar? | |
-| 2 | Game 2: title | Teach the robot | Ajar robot | |
-| 3 | Game 3: title | Find the clues | Cari petunjuk | |
-| 4 | Game 4: title | Missing examples | Contoh yang tiada | |
-| 5 | Game 5: title | Test and fix | Uji dan baiki | |
-| 6 | Game 6: title | What comes next? | Apa seterusnya? | |
-| 7 | Game 7: title | Learn by trying | Belajar dengan mencuba | |
-| 8 | Game 8: title | Yes or no? | Ya atau tidak? | |
-| 9 | Game 9: title | Tiny helpers | Pembantu kecil | |
-| 10 | Game 10: title | Spot the mistakes | Cari kesilapan | |
-| 11 | Game 11: title | Find the groups | Cari kumpulan | |
-| 12 | Game 12: title | Draw and guess | Lukis dan teka | |
-| 13 | Game 13: title | Make something new | Cipta benda baru | |
-| 14 | Game 14: title | You might like | Mungkin kamu suka | |
-| 15 | Game 15: title | Free play | Main bebas | |
+| 1 | Game 1: title | Two cooks | Dua tukang masak | |
+| 2 | Game 2: title | Fruit shop | Kedai buah | |
+| 3 | Game 3: title | Bug hunt | Cari serangga | |
+| 4 | Game 4: title | Robot gardener | Robot tukang kebun | |
+| 5 | Game 5: title | Dress the doll | Pakaikan anak patung | |
+| 6 | Game 6: title | Train ride | Naik kereta api | |
+| 7 | Game 7: title | Robot puppy | Anak anjing robot | |
+| 8 | Game 8: title | Rock pool | Kolam batu | |
+| 9 | Game 9: title | Busy road | Jalan sibuk | |
+| 10 | Game 10: title | Pet show | Pertunjukan haiwan | |
+| 11 | Game 11: title | Flower meadow | Padang bunga | |
+| 12 | Game 12: title | Art table | Meja lukisan | |
+| 13 | Game 13: title | Make a critter | Cipta makhluk | |
+| 14 | Game 14: title | Picnic | Berkelah | |
+| 15 | Game 15: title | Toy room | Bilik mainan | |
 | 16 | Game 1: end message | Rules only know what we wrote. A learning robot learns from examples! | Peraturan hanya tahu apa yang kita tulis. Robot yang belajar, belajar daripada contoh! | |
 | 17 | Game 2, level 1: end message | The robot learned from your examples! | Robot belajar daripada contoh kamu! | |
 | 18 | Game 2, level 2: end message | More examples help AI learn better. | Lebih banyak contoh membantu AI belajar lebih baik. | |
@@ -68,21 +68,21 @@ Lines we are unsure about:
 
 | # | Where | English | Chinese now | Better wording (leave blank if fine) |
 |---|---|---|---|---|
-| 1 | Game 1: title | Rules or learning? | 规则还是学习？ | |
-| 2 | Game 2: title | Teach the robot | 教机器人 | |
-| 3 | Game 3: title | Find the clues | 找线索 | |
-| 4 | Game 4: title | Missing examples | 缺少的例子 | |
-| 5 | Game 5: title | Test and fix | 测试和修正 | |
-| 6 | Game 6: title | What comes next? | 接下来是什么？ | |
-| 7 | Game 7: title | Learn by trying | 边试边学 | |
-| 8 | Game 8: title | Yes or no? | 是还是不是？ | |
-| 9 | Game 9: title | Tiny helpers | 小帮手 | |
-| 10 | Game 10: title | Spot the mistakes | 找错误 | |
-| 11 | Game 11: title | Find the groups | 找分组 | |
-| 12 | Game 12: title | Draw and guess | 画画猜猜 | |
-| 13 | Game 13: title | Make something new | 创造新东西 | |
-| 14 | Game 14: title | You might like | 你可能喜欢 | |
-| 15 | Game 15: title | Free play | 自由玩 | |
+| 1 | Game 1: title | Two cooks | 两个厨师 | |
+| 2 | Game 2: title | Fruit shop | 水果店 | |
+| 3 | Game 3: title | Bug hunt | 找虫子 | |
+| 4 | Game 4: title | Robot gardener | 机器人园丁 | |
+| 5 | Game 5: title | Dress the doll | 给娃娃穿衣服 | |
+| 6 | Game 6: title | Train ride | 坐火车 | |
+| 7 | Game 7: title | Robot puppy | 机器小狗 | |
+| 8 | Game 8: title | Rock pool | 海边水池 | |
+| 9 | Game 9: title | Busy road | 热闹的马路 | |
+| 10 | Game 10: title | Pet show | 宠物秀 | |
+| 11 | Game 11: title | Flower meadow | 花草地 | |
+| 12 | Game 12: title | Art table | 画画桌 | |
+| 13 | Game 13: title | Make a critter | 做小动物 | |
+| 14 | Game 14: title | Picnic | 野餐 | |
+| 15 | Game 15: title | Toy room | 玩具房 | |
 | 16 | Game 1: end message | Rules only know what we wrote. A learning robot learns from examples! | 规则只知道我们写下的。会学习的机器人从例子中学习！ | |
 | 17 | Game 2, level 1: end message | The robot learned from your examples! | 机器人从你的例子中学会了！ | |
 | 18 | Game 2, level 2: end message | More examples help AI learn better. | 例子越多，AI 学得越好。 | |

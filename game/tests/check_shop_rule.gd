@@ -91,9 +91,11 @@ func play_round(r: String) -> void:
 func _initialize() -> void:
 	Engine.time_scale = 8.0
 	level = load("res://scripts/level_shop_rule.gd").new()
+	level.fixed = true   # any fruit, as before: tests/check_shop_random.gd covers the random stocks
 	root.add_child(level)
 	await frames(20)
 	check(level.tokens.size() == 3 and level.belt.is_empty(), "three rule tokens, no fruit yet")
+	check(not level._tutorial_on(), "no tutorial hand on level 3")
 	# A hard swipe at the robot slides back.
 	var t = token("round")
 	t.position = level.CENTRE + Vector2(0, 300)

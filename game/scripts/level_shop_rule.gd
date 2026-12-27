@@ -10,6 +10,10 @@ extends "res://scripts/level_shop.gd"
 ##          it serves the rule customers itself (3 right).
 ## Round 2: the robot empties its memory, and kids pick one of the two other rules and play again. Same shelf,
 ##          different rule: the robot learns what people choose to teach it.
+##
+## The rule is always the kids' choice. Every run is different around it (fixed off): when a rule is picked, the
+## round gets its own stock (make_stock) of yes and no fruit. Round 2 is harder than round 1: in round 1 the robot
+## serves next to the no fruit least like the rule, in round 2 next to the look-alikes (the no fruit nearest a yes).
 
 const RULES: Array[String] = ["red", "round", "leaf"]
 ## Which kinds are a "yes" for each rule.
@@ -62,11 +66,40 @@ static func kinds_for(r: String, yes: bool) -> Array[String]:
 	return out
 
 
+## This round's stock for the kids' rule: 3 yes and 3 no kinds to teach with; while the robot serves, all the yes
+## kinds and the half of the no kinds least like the rule (round 1) or most like it (round 2). Made again until a
+## robot taught from it serves well enough (round 2 may fool it a little more). Empty until a rule is picked.
+func make_stock() -> Dictionary:
+	if rule == "":
+		return {}
+	var ys := kinds_for(rule, true)
+	var ns := kinds_for(rule, false)
+	var gap := {}
+	for k in ns:
+		gap[k] = apple_gap(k, ys, Learner.CLUE_BASE)
+	ns.sort_custom(func(a, b): return gap[a] < gap[b])
+	var half := (ns.size() + 1) / 2
+	var test: Array = ns.slice(ns.size() - half) if round_no == 1 else ns.slice(0, half)
+	for attempt in STOCK_TRIES:
+		ys.shuffle()
+		var others: Array = ns.duplicate()
+		others.shuffle()
+		var s := {"teach_yes": ys.slice(0, 3), "teach_no": others.slice(0, 3), "try_yes": ys.duplicate(), "try_no": test}
+		if _typed(s["teach_no"]).size() < 2:
+			continue
+		var sc := stock_score(s, TEACH_EACH, TEACH_EACH, "try_no", true)
+		if sc.x >= (0.75 if round_no == 1 else 0.6) and sc.y >= (0.75 if round_no == 1 else 0.5):
+			return s
+	return {}
+
+
 func restart() -> void:
+	rule = ""   # first, so the shop's restart makes no stock for last run's rule
 	super()
 	learner.learn_clues = true
 	round_no = 1
 	rule = ""
+	stock = {}   # made when the kids pick a rule
 	used_rules.clear()
 	_empty_table()
 	_deal_tokens()
@@ -120,7 +153,9 @@ func _new_card(item: Dictionary, at: Vector2) -> Card:
 func _pick_kind(want_yes: bool, kinds_on_belt: Array) -> String:
 	if rule == "":
 		return super(want_yes, kinds_on_belt)
-	var pool := kinds_for(rule, want_yes)
+	var pool := _shelf_kinds(want_yes)
+	if pool.is_empty():
+		pool = kinds_for(rule, want_yes)
 	pool.shuffle()
 	if phase == Phase.TRY:   # mostly kinds the kids didn't show the robot
 		var taught := {}
@@ -135,11 +170,17 @@ func _pick_kind(want_yes: bool, kinds_on_belt: Array) -> String:
 
 
 func _yes_kinds() -> Array[String]:
-	return super() if rule == "" else kinds_for(rule, true)
+	if rule == "":
+		return super()
+	var s := _shelf_kinds(true)
+	return s if not s.is_empty() else kinds_for(rule, true)
 
 
 func _other_kinds() -> Array[String]:
-	return super() if rule == "" else kinds_for(rule, false)
+	if rule == "":
+		return super()
+	var s := _shelf_kinds(false)
+	return s if not s.is_empty() else kinds_for(rule, false)
 
 
 func _customers_open() -> bool:
@@ -231,6 +272,7 @@ func _step(delta: float) -> void:
 func _choose_rule(t: RuleToken) -> void:
 	rule = t.rule
 	used_rules.append(rule)
+	stock = {} if fixed else make_stock()
 	stage = "got_rule"
 	phase_time = 0.0
 	tokens.erase(t)
@@ -258,7 +300,7 @@ func _start_teaching() -> void:
 	wish_i = 0
 	right = 0
 	wrong = 0
-	empty_for = [COME_BACK - 0.3, COME_BACK]
+	_reset_empty_for()
 	robot.set_mood("happy", 0.8)
 	_reset_belt()
 
@@ -272,7 +314,7 @@ func _finish() -> void:
 		phase_time = 0.0
 		robot.set_mood("dance", 1.5)
 		_clear_belt()
-		for b in 2:
+		for b in spot_n:
 			if customers[b] != null and customers[b]["state"] != "happy":
 				customers[b]["state"] = "leave"
 				customers[b]["t"] = 0.0
@@ -286,8 +328,10 @@ func _start_round_two() -> void:
 	learner.clear()
 	results.clear()
 	rule = ""
+	stock = {}
 	phase = Phase.TEACH
 	try_pending = false
+	reset_parts()
 	robot.set_mood("giggle", 0.6)
 	_deal_tokens()
 
@@ -297,27 +341,40 @@ func _start_round_two() -> void:
 ## A customer who wants "yes" shows the rule's picture.
 func _draw_wish(want: String, at: Vector2) -> void:
 	if want == "apple" and rule != "":
-		RuleToken.draw_icon(self, rule, at, 0.55)
+		RuleToken.draw_icon(cv, rule, at, 0.55)
 	else:
 		super(want, at)
 
 
+## The wish bubble's picture depends on the rule too (its stamp, see _draw_customer).
+func _wish_key(want: String) -> String:
+	return "%s %s" % [want, rule] if want == "apple" else want
+
+
 func _draw() -> void:
 	super()
-	# While choosing, a slowly turning ring of dots round the robot says "drop a rule here".
+	# While choosing, a slowly turning ring of dots round the robot says "drop a rule here" (one turning picture,
+	# Stamp; it grows while a rule is held).
 	if stage == "choose":
-		var held := 0.0
+		var held := false
 		for t in touches.values():
 			if t["card"] is RuleToken:
-				held = 1.0
-		for i in 16:
-			var a := i * TAU / 16.0 + time * 0.6
-			draw_circle(CENTRE + Vector2.from_angle(a) * (Robot.BODY_R + 30.0), 4.0 + 2.0 * held,
-				Color(0.55, 0.45, 0.35, 0.3 + 0.45 * held))
-	# Today's rule on a little sign by the robot, both sides of the table.
+				held = true
+		stamp("shop rule dots %s" % held, Vector2.ONE * (Robot.BODY_R + 38.0), _paint_rule_dots.bind(1.0 if held else 0.0),
+			CENTRE, time * 0.6)
+	# Today's rule on a little sign by the robot, both sides of the table (one picture each, Stamp).
 	if rule != "" and stage in ["got_rule", "play"]:
 		for side in [-1.0, 1.0]:
-			var p := CENTRE + Vector2(0, side * 134.0)
-			draw_circle(p, 26.0, Color("fffaf2"))
-			draw_arc(p, 26.0, 0, TAU, 32, RuleToken.colour(rule), 4.0)
-			RuleToken.draw_icon(self, rule, p, 0.45)
+			stamp("shop rule sign %s" % rule, Vector2(32, 32), _paint_rule_sign.bind(rule), CENTRE + Vector2(0, side * 134.0))
+
+
+func _paint_rule_dots(held: float) -> void:
+	for i in 16:
+		cv.draw_circle(Vector2.from_angle(i * TAU / 16.0) * (Robot.BODY_R + 30.0), 4.0 + 2.0 * held,
+			Color(0.55, 0.45, 0.35, 0.3 + 0.45 * held))
+
+
+func _paint_rule_sign(r: String) -> void:
+	cv.draw_circle(Vector2.ZERO, 26.0, Color("fffaf2"))
+	cv.draw_arc(Vector2.ZERO, 26.0, 0, TAU, 32, RuleToken.colour(r), 4.0)
+	RuleToken.draw_icon(cv, r, Vector2.ZERO, 0.45)

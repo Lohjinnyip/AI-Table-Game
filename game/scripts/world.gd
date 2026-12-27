@@ -1,8 +1,10 @@
 extends Node
-## Runs the levels of world 2 (training data) in order. When a level finishes, the next one starts, and after
-## the last one it goes back to the first. When nobody has touched the table for a while, it goes back to
-## level 1 for the next visitors.
-## On a PC, the number keys jump straight to a level (1, 2, ...) for testing.
+## Runs the levels of world 2 (training data) in order. When a level finishes, the next one starts. After the last
+## one comes stage 6, a harder magic moves (level_weather.gd with `hard`), played again and again (the user,
+## 24 Dec 2026: after the last stage the game gets harder, then "keep going until the user is inactive for 10 min or
+## return to home"). When nobody has touched the table for 10 minutes, it goes back to level 1 for the next
+## visitors (and game.gd goes back to the menu).
+## On a PC, the number keys jump straight to a level (1, 2, ..., 6 for the harder stage) for testing.
 
 const LEVELS := [
 	"res://scripts/level_shop.gd",    # 1: the fruit shop (teach the robot apples)
@@ -14,6 +16,9 @@ const LEVELS := [
 
 var index := 0
 var level: BeltLevel
+var hard := false   # stage 6: the last level, harder, again and again
+var _top_runs := 0  # how many times stage 6 has started in a row (the first gets the newest parasol)
+var _parasol := 0   # stage 6's parasol colours (level_weather.gd PARASOLS)
 
 
 func _ready() -> void:
@@ -22,16 +27,38 @@ func _ready() -> void:
 	_start(0)
 
 
-func _start(i: int) -> void:
+## The stage the kids are on: 1 to 5, then 6 for the harder last level.
+func stage_no() -> int:
+	return LEVELS.size() + 1 if hard else index + 1
+
+
+func _start(i: int, harder := false) -> void:
 	if level != null:
 		remove_child(level)
 		level.queue_free()
 	index = i
+	hard = harder
 	level = load(LEVELS[i]).new()
-	level.finished.connect(func(): _start.call_deferred((index + 1) % LEVELS.size()))
+	if hard:
+		level.hard = true
+		_top_runs += 1
+		var count: int = level.PARASOLS.size()
+		_parasol = Looks.pick(count, count, _top_runs > 1, _parasol)
+		level.set("parasol", _parasol)
+	else:
+		_top_runs = 0
+	level.finished.connect(func(): _next.call_deferred())
 	level.idle.connect(_on_idle)
 	level.look = i   # each level has its own look of the world's fruit-stall theme (belt_level.gd)
 	add_child(level)
+
+
+## A level is won: the next one; after the last, its harder version (stage 6), and that again and again.
+func _next() -> void:
+	if index + 1 < LEVELS.size():
+		_start(index + 1)
+	else:
+		_start(LEVELS.size() - 1, true)
 
 
 func _on_idle() -> void:
@@ -47,3 +74,5 @@ func _unhandled_input(event: InputEvent) -> void:
 		var n := k.keycode - KEY_1
 		if n >= 0 and n < LEVELS.size():
 			_start(n)
+		elif n == LEVELS.size():
+			_start(LEVELS.size() - 1, true)   # 6: the harder stage 6

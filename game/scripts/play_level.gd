@@ -5,14 +5,28 @@ extends BeltLevel
 ## _play_progress(), and its own _draw (draw_table() and draw_level_dots() help).
 ##
 ## Stages: the game's own, plus "level_done" (a short dance, then the next level) and "done" (after the last level:
-## a dance, then back to level 1 after DONE_SECONDS, or sooner with a tap on the robot).
+## a bigger dance for DONE_SECONDS, or less with a tap on the robot).
+##
+## After the last level comes the top stage (the user, 24 Dec 2026: "after beating the last stage of the game, the
+## game will make it harder until stage 4 is the highest difficulty. then it will keep going until the user is
+## inactive for 10 min or return to home"): the last level's game again, harder (`top` is true; each game reads it
+## where it makes its last level), shown as one more level dot. Won, it starts again with fresh picks, on and on.
+## Only the house button or 10 minutes with no touches (BeltLevel.IDLE_RESET, game.gd) end it.
+## The pauses after a win are half what they were (the user: "reduce the waiting for like half after the stage is
+## clear"): 1.5 s between levels (was 3), 5 s after the last level or the top stage (was 10).
 
-const LEVEL_PAUSE := 3.0
-const DONE_SECONDS := 10.0
+const LEVEL_PAUSE := 1.5
+const DONE_SECONDS := 5.0
 
 var robot: Robot
 var level_no := 1
 var stage := ""
+## The top stage: the last level's game, harder, played again and again (see above). level_no stays at
+## level_count(), so a game's last-level code runs as before; it reads `top` to make it harder.
+var top := false
+var _top_runs := 0        # how many times the top stage has started since level 1
+var _top_look := -1       # the look of the top stage now being played
+var _top_look_run := -1   # which top run _top_look was picked for
 
 
 func _ready() -> void:
@@ -29,6 +43,10 @@ func restart() -> void:
 	for t in touches.values():
 		t["card"] = null
 	level_no = 1
+	top = false
+	_top_runs = 0
+	_top_look = -1
+	_top_look_run = -1
 	robot.celebrate = false
 	robot.set_mood("idle", 0.0)
 	phase_time = 0.0
@@ -41,8 +59,29 @@ func level_count() -> int:
 	return 3
 
 
+## Whether the game has a top stage after its last level. A game with no levels to climb (the free sandbox) says no.
+func has_top() -> bool:
+	return true
+
+
+## The stage number the kids see: 1 to level_count(), then level_count() + 1 for the top stage.
+func stage_no() -> int:
+	return level_count() + 1 if top else level_no
+
+
 func _start_level(_n: int) -> void:
 	pass
+
+
+## Which of a game's `count` looks to draw (LOOKS, PAPERS, ...). Each level has its own; the top stage has the
+## last (newest) one the first time, then a random other one each time it starts again (scripts/looks.gd).
+func look_index(count: int) -> int:
+	if not top:
+		return clampi(level_no - 1, 0, count - 1)
+	if _top_look_run != _top_runs or _top_look < 0 or _top_look >= count:
+		_top_look = Looks.pick(stage_no(), count, _top_runs > 1, _top_look)
+		_top_look_run = _top_runs
+	return _top_look
 
 
 func _play_step(_delta: float) -> void:
@@ -77,7 +116,7 @@ func _step(delta: float) -> void:
 				_start_level(level_no)
 		"done":
 			if phase_time > DONE_SECONDS:
-				_done()
+				_after_last()
 		_:
 			_play_step(delta)
 
@@ -94,37 +133,68 @@ func _tap(p: Vector2) -> bool:
 	if p.distance_to(CENTRE) <= Robot.BODY_R + 10:
 		robot.set_mood("giggle", 0.6)
 		if stage == "done" and phase_time > 2.0:
-			_done()
+			_after_last()
 		return true
 	return _play_tap(p)
 
 
+## After the last level or the top stage is won: the top stage starts (again, with fresh picks). A game with no top
+## stage goes back to level 1 as before.
+func _after_last() -> void:
+	if not has_top():
+		_done()
+		return
+	top = true
+	_top_runs += 1
+	robot.celebrate = false
+	stage = ""
+	phase_time = 0.0
+	_start_level(level_no)
+
+
 func _has_progress() -> bool:
-	return level_no > 1 or stage in ["level_done", "done"] or _play_progress()
+	return level_no > 1 or top or stage in ["level_done", "done"] or _play_progress()
+
+
+## The tutorial hand helps on level 1 only (a game's _tutorial_move() says what it shows; empty while the robot is busy).
+func _tutorial_on() -> bool:
+	return level_no == 1 and not stage in ["level_done", "done"]
+
+
+## The scenery (BeltLevel._paint_scenery) usually follows the level and its look: drawn again when either changes,
+## and each time the top stage starts again (it may pick another look).
+func _scenery_key() -> Array:
+	return super() + [level_no, top, _top_runs, _top_look]
 
 
 ## The round table: a cloth in `cloth`, and a wooden rim.
 func draw_table(cloth: Color) -> void:
-	draw_circle(CENTRE, TABLE_R, cloth)
+	cv.draw_circle(CENTRE, TABLE_R, cloth)
 	for i in 48:
 		var a0 := i * TAU / 48.0
-		draw_arc(CENTRE, TABLE_R - 10.0, a0, a0 + TAU / 48.0 + 0.005, 6, Color("e0bf94") if i % 2 == 0 else Color("d8b488"), 20.0)
+		cv.draw_arc(CENTRE, TABLE_R - 10.0, a0, a0 + TAU / 48.0 + 0.005, 6, Color("e0bf94") if i % 2 == 0 else Color("d8b488"), 20.0)
 
 
 ## Which level this is, as dots on both sides of the robot (filled = played), so every side of the table sees it.
+## With a top stage there is one more dot, a little bigger, a star-gold when it's being played or won.
 func draw_level_dots(radius := 132.0, at := CENTRE) -> void:
+	var n := level_count() + (1 if has_top() else 0)
+	var now := stage_no()
 	for side in [-1.0, 1.0]:
-		for i in level_count():
-			var a: float = (PI / 2.0 if side > 0 else -PI / 2.0) + (i - (level_count() - 1) / 2.0) * 0.16 * side
+		for i in n:
+			var a: float = (PI / 2.0 if side > 0 else -PI / 2.0) + (i - (n - 1) / 2.0) * 0.16 * side
 			var p: Vector2 = at + Vector2.from_angle(a) * radius
-			var played := i < level_no - 1 or (i == level_no - 1 and stage in ["level_done", "done"])
-			draw_circle(p, 7.0, Color("6fa866") if played else Color(0.42, 0.35, 0.31, 0.22))
-			if i == level_no - 1 and not played:
-				draw_arc(p, 10.0, 0, TAU, 20, Color(0.42, 0.35, 0.31, 0.5), 2.5)
+			var played := i < now - 1 or (i == now - 1 and stage in ["level_done", "done"])
+			var is_top := has_top() and i == n - 1
+			var r := 9.0 if is_top else 7.0
+			var on := Color("f2b632") if is_top else Color("6fa866")
+			cv.draw_circle(p, r, on if played or (is_top and top) else Color(0.42, 0.35, 0.31, 0.22))
+			if i == now - 1 and not played:
+				cv.draw_arc(p, r + 3.0, 0, TAU, 20, Color(0.42, 0.35, 0.31, 0.5), 2.5)
 
 
 ## Ripples where the table was tapped.
 func draw_ripples() -> void:
 	for r in ripples:
 		var k: float = r[1] / 0.6
-		draw_arc(r[0], 20 + 50 * k, 0, TAU, 32, Color(1, 1, 1, 0.7 * (1.0 - k)), 4.0)
+		cv.draw_arc(r[0], 20 + 50 * k, 0, TAU, 32, Color(1, 1, 1, 0.7 * (1.0 - k)), 4.0)

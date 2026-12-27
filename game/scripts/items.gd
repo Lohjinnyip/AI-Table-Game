@@ -258,6 +258,13 @@ static func draw(ci: CanvasItem, item: Dictionary, at: Vector2, r: float) -> voi
 			ci.draw_circle(top + Vector2(-0.08 * r, -0.04 * r), 0.07 * r, Color(1, 1, 1, 0.7))
 
 
+## The same picture as draw(), as a stamp (see Stamp): drawn once into a texture, then one draw command a frame.
+## Use it in drawing that runs every frame; `rot` turns the picture round its centre.
+static func stamp(ci: CanvasItem, item: Dictionary, at: Vector2, r: float, rot := 0.0, modulate := Color.WHITE) -> void:
+	var half := Vector2.ONE * r * float(item.get("size", 1.0)) * 1.8
+	Stamp.draw(ci, "item %d %.2f" % [item.hash(), r], half, func(c: CanvasItem): draw(c, item, Vector2.ZERO, r), at, rot, modulate)
+
+
 static func _shine(ci: CanvasItem, at: Vector2, r: float) -> void:
 	ci.draw_circle(at + Vector2(-0.35 * r, -0.25 * r), 0.14 * r, Color(1, 1, 1, 0.45))
 

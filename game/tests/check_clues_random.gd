@@ -77,7 +77,7 @@ func _initialize() -> void:
 		if not (start_wrong and solved and n == Clues.BUGS_IN[li] and level.cur.has("tries")):
 			played = false
 			print("   round %d: start wrong %s, solved %s, %d bugs" % [li + 1, start_wrong, solved, n])
-		level.restart()
+		level._done()   # the next round
 		await frames(2)
 	check(played, "a real level plays the random rounds in order (1, 2, 3, then again), each starts wrong and can be solved")
 
