@@ -207,6 +207,17 @@ static func wear_pos(slot: String, at: Vector2, r: float) -> Vector2:
 ## weather: "" (just right), "warm" (too warm: rosy and a drop of sweat), "soggy" (wet: drips and a puddle) or
 ## "chilly" (cold: a little pale, with a puff of breath). All still pictures, nothing shakes.
 static func draw_doll(ci: CanvasItem, at: Vector2, r: float, worn: Dictionary, feel := "") -> void:
+	draw_doll_body(ci, at, r, feel)
+	for slot in ["feet", "body", "head"]:
+		if worn.has(slot) and worn[slot] != null:
+			var it: Dictionary = worn[slot]
+			_piece(ci, it["kind"], it["colour"], wear_pos(slot, at, r), WEAR[slot][1] * r)
+	draw_doll_marks(ci, at, r, feel)
+
+
+## The doll without its clothes and without the marks of its feeling (under the clothes): draw_doll's first layer.
+## (Game 5 shows its dolls as layers of kept pictures: this, each piece, then draw_doll_marks.)
+static func draw_doll_body(ci: CanvasItem, at: Vector2, r: float, feel := "") -> void:
 	var skin := SKIN.lerp(Color("cfe0f0"), 0.45) if feel == "chilly" else SKIN
 	if feel == "soggy":
 		Items._ellipse(ci, at + Vector2(0, 0.98 * r), 0.62 * r, 0.12 * r, Color("9cc9e8", 0.7))   # puddle
@@ -224,10 +235,10 @@ static func draw_doll(ci: CanvasItem, at: Vector2, r: float, worn: Dictionary, f
 	var cheek := Color("f29a9a", 0.75 if feel == "warm" else 0.35)
 	ci.draw_circle(at + Vector2(-0.18 * r, -0.44 * r), (0.07 if feel == "warm" else 0.05) * r, cheek)
 	ci.draw_circle(at + Vector2(0.18 * r, -0.44 * r), (0.07 if feel == "warm" else 0.05) * r, cheek)
-	for slot in ["feet", "body", "head"]:
-		if worn.has(slot) and worn[slot] != null:
-			var it: Dictionary = worn[slot]
-			_piece(ci, it["kind"], it["colour"], wear_pos(slot, at, r), WEAR[slot][1] * r)
+
+
+## The marks of the doll's feeling, over its clothes (a drop of sweat, drips, a puff of breath): draw_doll's last layer.
+static func draw_doll_marks(ci: CanvasItem, at: Vector2, r: float, feel: String) -> void:
 	match feel:
 		"warm":
 			_drop(ci, at + Vector2(0.36 * r, -0.62 * r), 0.07 * r, Color("8fc6ea"))

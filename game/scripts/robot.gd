@@ -311,6 +311,8 @@ func _draw_body(wiggle: float) -> void:
 		bulb = Color("cdb98f")
 	elif _act == "antenna":
 		bulb = [SUN, PEACH, SKY][int(_t * 8.0) % 3]
+	if _bulbs_made != design:
+		_make_bulbs()
 	if design != "" and design != "pebble" and Mascots.FACE.has(design):
 		# Another mascot: its own body and screen, then the same face, moved and scaled onto that screen.
 		var fit: float = Mascots.FIT.get(design, 1.0)   # shrunk to stay clear of the level dots
@@ -379,6 +381,30 @@ func _paint_arm(ci: CanvasItem) -> void:
 
 
 ## Another mascot's body and screen (still arms), in its own frame at full size.
+var _bulbs_made := "-"   # the design whose bulb pictures are all made (see _make_bulbs)
+
+
+## Each bulb colour makes the robot's still body a picture of its own (Stamp), and the bulb blinks peach while the
+## robot thinks: the first think made that picture during play, a stutter on the table (game 5's test runs, 28 Dec
+## 2026). So every bulb colour's picture is made, unseen, when the robot first shows (as a level opens), and kept
+## while the robot is there. (Leaves the transform reset: call it before drawing.)
+func _make_bulbs() -> void:
+	var mascot := design != "" and design != "pebble" and Mascots.FACE.has(design)
+	var all_made := true
+	for b in [SUN, PEACH, Color("cdb98f"), SKY]:
+		var key := "mascot %s %s" % [design, b.to_html()] if mascot else "pebble %s" % b.to_html()
+		if not Stamp.has(key):
+			Stamp.keep(key, self)
+			if mascot:
+				Stamp.draw(self, key, Vector2(150, 160), _paint_mascot.bind(design, b), Vector2.ZERO, 0.0, Color(1, 1, 1, 0))
+			else:
+				Stamp.draw(self, key, Vector2(104, 120), _paint_pebble.bind(0.0, Vector2(0, -BODY_R - 24), b),
+					Vector2.ZERO, 0.0, Color(1, 1, 1, 0))
+		all_made = all_made and Stamp.has(key)
+	if all_made:
+		_bulbs_made = design
+
+
 func _paint_mascot(ci: CanvasItem, kind: String, bulb: Color) -> void:
 	Mascots.draw_body(ci, kind, 0.0, bulb)
 	Mascots.draw_screen(ci, kind)

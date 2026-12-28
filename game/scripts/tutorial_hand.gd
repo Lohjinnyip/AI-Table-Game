@@ -364,6 +364,8 @@ func _work_out_real() -> void:
 
 
 func _draw() -> void:
+	if not _pics_made:
+		_make_pics()
 	if _a <= 0.0:
 		return
 	var a := _a
@@ -389,6 +391,23 @@ func _draw() -> void:
 			var at: Vector2 = (_path[0] if not is_tap() else _tip) if which == 0 else _path[-1]
 			draw_arc(at, 18.0 + 32.0 * k, 0, TAU, 32, Color(RING_COL, RING_COL.a * (1.0 - k) * a), 4.0)
 	_draw_hand(_tip, _press, a)
+
+
+var _pics_made := false
+
+
+## The hand's pictures (Stamp), made unseen as the level opens and kept while the hand is there: made when the hand
+## first showed, they were a stutter on the table at the start of the "How to play" demo (28 Dec 2026).
+func _make_pics() -> void:
+	var pics := [["hand", HAND_HALF, _paint_hand.bind(false)], ["hand shadow", HAND_HALF, _paint_hand.bind(true)],
+		["hand ring", Vector2(48, 48), _paint_ring], ["hand dot", Vector2(5, 5), _paint_dot]]
+	var all_made := true
+	for pic in pics:
+		if not Stamp.has(pic[0]):
+			Stamp.keep(pic[0], self)
+			Stamp.draw(self, pic[0], pic[1], pic[2], Vector2.ZERO, 0.0, Color(1, 1, 1, 0))
+		all_made = all_made and Stamp.has(pic[0])
+	_pics_made = all_made   # (too many new pictures this frame: Stamp draws the hand again next frame, for the rest)
 
 
 ## The dashed "put it here" ring at its resting size (radius 44), white.

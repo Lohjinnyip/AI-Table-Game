@@ -2,6 +2,41 @@
 
 Newest first. Each entry: what was asked, what changed, what is still open.
 
+## 28 Dec 2026: no stutter in Dress the doll's test runs (speed on the real table, part 6)
+
+**Asked:** "yes fix the dress for the weather stutter" (found by the table speed check: 7 slow frames of 26–43 ms in
+game 5 with 1 player, once the "How to play" demo started tapping the lever).
+
+**Why it stuttered:** game 5 made new pictures (Stamp) during play. A probe on the PC listed them: over 6 test runs,
+about 110 new pictures with 1 player and 100 with 4. The test dolls, the lamps and the robot's memory were each one
+picture of exactly what they showed, so every new outfit as a piece popped on, every new row of lamp colours and every
+remembered piece (lit or not) was a new picture; so were the kids' doll after a piece went on, the weather buttons and
+backdrop after a tap, the window drawn over the day ring, the lever handle in a new round's look, and the robot's
+body when its bulb first blinked peach while thinking.
+
+**Changed:**
+- `scripts/level_testfix.gd`: every picture it shows during play is listed in `_level_pics()` and made while the
+  level opens (with the shelf pictures, 18 a frame) and kept for good. The dolls are drawn as layers: body (one per
+  feeling), each piece (one per kind and colour) and the marks of the feeling on top. A lamp is one small picture per
+  colour, a memory piece its disc (lit or not) and its piece. Pieces show in their plain colour (the small random
+  change each piece keeps for the robot was already left out of the shelf pictures: too small to see). About 160
+  pictures more at opening; the "How to play" hand waits until all are made (headless checks don't wait: no picture
+  is ever ready there).
+- `scripts/clothes.gd`: `draw_doll` split into `draw_doll_body`, the pieces, and `draw_doll_marks` (it draws the same).
+- `scripts/robot.gd`: the robot makes its body's bulb colours (sun, peach, sleepy, sky) unseen when it first shows,
+  for the mascots and the pebble bot. This helps every game where the robot thinks.
+- `scripts/tutorial_hand.gd`: the ghost hand makes its pictures (hand, shadow, ring, trail dot) unseen as the level
+  opens; they were made when the demo started, in every game.
+- Looks: before and after pictures (1 and 4 players, mid-run and after a run) match apart from the line shimmer.
+
+**Checks:** the PC probe (6 test runs, rounds won and new rounds) now makes no new picture during play, with 1 or 4
+players, nor during the demo. Script time per frame went down (test run 0.49 → 0.36 ms on the PC, waiting for the
+kids 1.0–1.3 → 0.4–0.5 ms), as the lists are worked out less often. check_testing, check_testing_players,
+check_testing_random, check_tutorial, check_feel, check_play, check_world and check_demo (games 1 and 5) pass.
+Not yet run on the table (it is off): the user will ask for the table speed check after their own changes.
+
+**Still open:** the table speed check for game 5 (`tools/speed_check.ps1 -Worlds testing`), when the user asks.
+
 ## 28 Dec 2026: toy play trial in game 13, Make a critter (eggs to crack, jelly poke, hopping hatchlings)
 
 **Asked:** "now currently its like cards game instead of like pok pok where they press press and drag things around
@@ -167,7 +202,8 @@ the hand **really plays one move** (not only a faded copy), **before every new l
 **Open:**
 - On the real table (speed check, 10:20), the demo itself holds 56.9–57.5 fps (training, testing, next, helpers;
   1 and 4 players), with at most 2 slow frames. Training's demo ended before the probe started counting.
-- Found then, not caused by the demo: game 5's robot test run (tap the lever) makes new pictures as it plays.
+- (Fixed the same day: see "no stutter in Dress the doll's test runs".) Found then, not caused by the demo: game 5's
+  robot test run (tap the lever) makes new pictures as it plays.
   These are the weather windows, each day's doll as its pieces pop on, the lamp rows, memory items and the windup
   mascot. On the table that is 26–43 ms frames, 7 in testing 1p. A kid tapping the lever got this before too, but
   the probe never tapped it. The demo now taps it at the start of each round. To fix: make the windows and mascot

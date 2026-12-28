@@ -82,7 +82,9 @@ straight to a level. To open world 2 without the menu, run `main.tscn`.
   Every doll teaches the same robot. After the first test, a lever only starts a test once every kid has dressed
   their doll since the last one (their light is lit). No rug or wooden shelves with 2 to 4 players. A piece let go
   on the open table stays there for anyone to carry on (at most 6, kept off the robot, levers, buttons, lights and
-  windows; its shelf place fills again); let go by the shelf, it goes back.
+  windows; its shelf place fills again); let go by the shelf, it goes back. Speed: every picture it shows during
+  play is made while it opens and kept (`_level_pics`); the dolls are layers (body, each piece, the marks of their
+  feeling), so a few pictures show every outfit. Add a new picture there, or it is made during play (a stutter).
   `scripts/rest_spot.gd` works out where a thing let go comes to rest (pushed just clear of the tap spots).
 - `scripts/level_clues.gd` (`world_clues.tscn`): world 3, "Find the clues": switch clues on and off and watch the
   robot re-sort eight bugs (the bug pieces in `things.gd`); colour misleads, so the right clue has to be found.

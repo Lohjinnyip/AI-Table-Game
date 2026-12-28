@@ -202,8 +202,7 @@ var shelf_spots: Array[Vector2] = []
 var shelf_seat: Array[int] = []      # whose shelf place each one is (the seat in front of it)
 var corner_turn: Array[float] = []   # 2 to 4 players: how each kid's corner is turned (upright for them)
 var _handle_look := -1          # the lever handle's stamp, for this look (_draw_lever)
-var _handle_key := ""
-var _handle_paint: Callable
+var _handle_pic: Array = []     # its kept picture: [key, half, painter]
 var resting: Array[Card] = []        # pieces let go on the open table: they stay, for anyone to carry on (RESTING_MAX)
 
 
@@ -810,8 +809,13 @@ func _tutorial_on() -> bool:
 	return variant == 0 and _hand_ready()
 
 
+## (Not until every picture is made as the level opens, see _make_shelf_pics: the hand is play, so it must be smooth.
+## Headless checks have no renderer, so no picture is ever ready there: they don't wait.)
 func _hand_ready() -> bool:
-	return phase == Phase.READY
+	return phase == Phase.READY and (_pics_ready or not wait_for_pics)
+
+
+static var wait_for_pics := DisplayServer.get_name() != "headless"
 
 
 ## The demo plays before each round, not before the top stage.
@@ -1013,9 +1017,10 @@ var _pics_ready := false
 const SHELF_PICS_PER_FRAME := 18   # many a frame, so all 108 are made while the level opens (two a frame took ~5 s)
 
 
-## Makes every shelf piece's pictures (resting and lifted; see _shelf_pic) as the level opens, SHELF_PICS_PER_FRAME
-## a frame, and keeps them for good, so they are made once (the first time the world opens) and the next openings
-## find them ready. Called from _draw until they are all made (opening may hitch; play may not).
+## Makes every shelf piece's pictures (resting and lifted; see _shelf_pic), then every other picture the level shows
+## during play (_level_pics), as the level opens, SHELF_PICS_PER_FRAME a frame, and keeps them for good, so they are
+## made once (the first time the world opens) and the next openings find them ready. Called from _draw until they
+## are all made (opening may hitch; play may not).
 func _make_shelf_pics() -> void:
 	if _pics_ready:
 		return
@@ -1035,7 +1040,15 @@ func _make_shelf_pics() -> void:
 		else:
 			still.append(c)
 	_pic_cards = still
-	_pics_ready = _pic_cards.is_empty()
+	var all_made := true
+	for pic in _level_pics():
+		if not Stamp.has(pic[0]) and started < SHELF_PICS_PER_FRAME:
+			Stamp.keep(pic[0])
+			Stamp.draw(cv, pic[0], pic[1], pic[2], Vector2.ZERO, 0.0, Color(1, 1, 1, 0))   # unseen
+			if Stamp.has(pic[0]):
+				started += 1
+		all_made = all_made and Stamp.is_ready(pic[0])
+	_pics_ready = _pic_cards.is_empty() and all_made
 
 
 func _exit_tree() -> void:
@@ -1046,6 +1059,9 @@ func _exit_tree() -> void:
 					Stamp.forget(key)
 			c.free()
 	_pic_cards.clear()
+	for pic in _lvl_pics:   # (their painters may need this level)
+		if Stamp.has(pic[0]) and not Stamp.is_ready(pic[0]):
+			Stamp.forget(pic[0])
 
 
 func shelf_pool() -> Array:
@@ -1388,13 +1404,13 @@ func _draw_day_ring() -> void:
 	# 1 player: the ring is wider than a window and its edge reaches the next windows' frames. It always went over the
 	# window before and under the window after, so the window after is drawn again over it.
 	if not ring and run_i + 1 < DAY_COUNT:
-		var w2: String = days[run_i + 1]
 		var q := day_pos(run_i + 1)
-		Stamp.draw(cv, "testfix window %s %.2f" % [w2, day_scale], WINDOW / 2.0 + Vector2(10, 10),
-			_stamp_paint.bind(_paint_window.bind(w2)), q, facing(q), Color.WHITE, Vector2.ONE * day_scale)
+		var pic := _pic_window(days[run_i + 1])
+		Stamp.draw(cv, pic[0], pic[1], pic[2], q, facing(q), Color.WHITE, Vector2.ONE * day_scale)
 
 
-## The test dolls over their windows: one picture each a frame (Stamp), worked out again only when one changes.
+## The test dolls over their windows, as layers of kept pictures (see _level_pics), worked out again only when one
+## changes.
 func _draw_days() -> void:
 	var mask := 0   # which pieces have popped on
 	var bit := 1
@@ -1416,10 +1432,31 @@ func _build_days() -> Array:
 		for slot in dressed[i]:
 			if shown[i].get(slot, 1.0) >= 0.0:
 				on[slot] = dressed[i][slot]
-		var key := "testfix day %s %s %s %s %s" % [w, judged[i], feel, _look_key(on), _look_key(dressed[i]) if judged[i] else ""]
-		out.append([key, Vector2(64, 90), _stamp_paint.bind(_paint_day.bind(w, on, feel, judged[i], (dressed[i] as Dictionary).duplicate())),
-			p, facing(p), Vector2.ONE * day_scale])
+		var xf := Transform2D(facing(p), Vector2.ONE * day_scale, 0.0, p)
+		_add_doll(out, xf, Vector2(0, DOLL_Y), DAY_DOLL, on, feel)
+		if judged[i] and feel != "":   # a "?" by each wrong or missing piece
+			for slot in Clothes.SLOTS:
+				if not Clothes.slot_ok(dressed[i], slot, w):
+					_add_pic(out, _pic_ask(), xf, Vector2(0, DOLL_Y) + Clothes.WEAR[slot][0] * DAY_DOLL + Vector2(36, 0))
+		if judged[i] and feel == "":   # dressed right: a tick
+			_add_pic(out, _pic_tick(), xf, Vector2(40, 66))
 	return out
+
+
+## A doll as layers (Clothes.draw_doll's): its body, each piece it wears, the marks of its feeling. `at` and its size
+## `r` are in the frame `xf` puts on the table.
+func _add_doll(out: Array, xf: Transform2D, at: Vector2, r: float, worn: Dictionary, feel: String) -> void:
+	_add_pic(out, _pic_body(r, feel), xf, at)
+	for slot in ["feet", "body", "head"]:
+		if worn.has(slot) and worn[slot] != null:
+			_add_pic(out, _pic_piece(_spec_of(worn[slot]), Clothes.WEAR[slot][1] * r), xf, at + Clothes.WEAR[slot][0] * r)
+	if feel != "":
+		_add_pic(out, _pic_marks(r, feel), xf, at)
+
+
+## One kept picture (`pic`: [key, half, painter]) at `at` in the frame `xf`, for _show_stamps.
+func _add_pic(out: Array, pic: Array, xf: Transform2D, at: Vector2) -> void:
+	out.append([pic[0], pic[1], pic[2], xf * at, xf.get_rotation(), xf.get_scale()])
 
 
 ## Speed: working out a stamp's key and painter costs more script time than showing it, so each group of stamps (the
@@ -1437,60 +1474,159 @@ func _show_stamps(set_name: String, sig: int, build: Callable) -> void:
 		Stamp.draw(cv, d[0], d[1], d[2], d[3], d[4], Color.WHITE, d[5])
 
 
-## A short name for what a doll wears (each piece's slot, kind and colour: all its picture depends on), for stamp keys.
-func _look_key(on: Dictionary) -> String:
-	var out := ""
-	for slot in Clothes.SLOTS:
-		if on.has(slot) and on[slot] != null:
-			out += _item_key(on[slot]) + " "
+# ---------------------------------------------------------------- kept pictures
+
+## Every picture the level shows during play, each [key, half, painter] (the same key: the same picture), made while
+## it opens (_make_shelf_pics) and kept for good. Making a new picture during play was a stutter on the table (28 Dec
+## 2026: 7 slow frames of 26 to 43 ms in one test run, and more as kids dressed their doll): the test dolls, the lamps
+## and the memory were each one picture of what they showed, so every new outfit, score or remembered piece was a
+## new picture. Now a doll is layers (its body, each piece, the marks of its feeling), a lamp one picture per colour
+## and a memory piece its disc and its piece, so these few pictures show them all.
+var _lvl_pics: Array = []
+
+
+func _level_pics() -> Array:
+	if not _lvl_pics.is_empty():
+		return _lvl_pics
+	var out := []
+	for r in [DAY_DOLL, doll_r()]:
+		for feel in ["", "warm", "soggy", "chilly"]:
+			out.append(_pic_body(r, feel))
+			if feel != "":
+				out.append(_pic_marks(r, feel))
+	for k in Clothes.KINDS:   # the test dolls wear the robot's wardrobe: one plain piece of each kind
+		out.append(_pic_piece(k, Clothes.WEAR[Clothes.KINDS[k]["slot"]][1] * DAY_DOLL))
+	for spec in shelf_pool():   # the kids' dolls and the memory: every piece the shelf deals (and the plain ones)
+		out.append(_pic_piece(spec, Clothes.WEAR[Clothes.KINDS[spec.get_slice(":", 0)]["slot"]][1] * doll_r()))
+		out.append(_pic_mem_piece(spec))
+	for lit in [false, true]:
+		out.append(_pic_mem_disc(lit))
+	for st in ["-", "g", "a"]:
+		out.append(_pic_lamp(st))
+	out.append(_pic_ask())
+	out.append(_pic_tick())
+	for w in Clothes.WEATHERS:
+		if not ring:
+			out.append(_pic_window(w))
+		out.append(_pic_backdrop(w))
+		for chosen in [false, true]:
+			out.append(_pic_button(w, chosen))
+	if ring:
+		for on in [false, true]:
+			out.append(_pic_light(on))
+	for lk in LOOKS:
+		out.append(_pic_handle(lk))
+	_lvl_pics = out
 	return out
 
 
-func _item_key(it: Dictionary) -> String:
-	return it["kind"] + (it["colour"] as Color).to_html(false)
+## A doll's body in its feeling (Clothes.draw_doll_body), size `r`, centred on (0, 0).
+func _pic_body(r: float, feel: String) -> Array:
+	return ["testfix body %s %.1f" % [feel, r], Vector2(r * 0.9, r * 1.25),
+		func(ci: CanvasItem): Clothes.draw_doll_body(ci, Vector2.ZERO, r, feel)]
 
 
-## A test day's doll, centred on its window: what it wears, a "?" by each wrong or missing piece once judged, or a
-## tick when it is right.
-func _paint_day(w: String, on: Dictionary, feel: String, was_judged: bool, worn_now: Dictionary) -> void:
-	Clothes.draw_doll(cv, Vector2(0, DOLL_Y), DAY_DOLL, on, feel)
-	if was_judged and feel != "":
-		for slot in Clothes.SLOTS:
-			if not Clothes.slot_ok(worn_now, slot, w):
-				var q: Vector2 = Vector2(0, DOLL_Y) + Clothes.WEAR[slot][0] * DAY_DOLL + Vector2(36, 0)
-				cv.draw_circle(q, 12.0, Color("ff9f45"))
-				cv.draw_string(ThemeDB.fallback_font, q + Vector2(-12, 7), "?", HORIZONTAL_ALIGNMENT_CENTER, 24, 20, Color.WHITE)
-	if was_judged and feel == "":
-		cv.draw_circle(Vector2(40, 66), 11.0, Color("6fa866"))
-		cv.draw_polyline(PackedVector2Array([Vector2(34, 66), Vector2(39, 71), Vector2(47, 61)]), Color.WHITE, 3.0)
+## The marks of a doll's feeling, over its clothes (Clothes.draw_doll_marks).
+func _pic_marks(r: float, feel: String) -> Array:
+	return ["testfix marks %s %.1f" % [feel, r], Vector2(r * 0.9, r * 1.25),
+		func(ci: CanvasItem): Clothes.draw_doll_marks(ci, Vector2.ZERO, r, feel)]
+
+
+## A piece as a doll wears it, `s` its size there (Clothes.WEAR), in its spec's plain colour.
+func _pic_piece(spec: String, s: float) -> Array:
+	var it := _shelf_pic(spec)
+	return ["testfix piece %s %.1f" % [spec, s], Vector2.ONE * s * 1.04,
+		func(ci: CanvasItem): Clothes._piece(ci, it["kind"], it["colour"], Vector2.ZERO, s)]
+
+
+## A memory piece's disc, its rim yellow while the robot dresses a doll of its weather.
+func _pic_mem_disc(lit: bool) -> Array:
+	var mr := _mem_r()
+	return ["testfix memdisc %s %.0f" % [lit, mr], Vector2.ONE * (mr + 2.0), func(ci: CanvasItem):
+		ci.draw_circle(Vector2.ZERO, mr, Color("fffaf2"))
+		ci.draw_arc(Vector2.ZERO, mr, 0, TAU, 24, Color("f7d46b") if lit else Color("d8c8b0"), 3.0)]
+
+
+## The piece on a memory disc.
+func _pic_mem_piece(spec: String) -> Array:
+	var mr := _mem_r()
+	var it := _shelf_pic(spec)
+	return ["testfix memitem %s %.0f" % [spec, mr], Vector2.ONE * mr * 0.71,
+		func(ci: CanvasItem): Clothes.draw(ci, it, Vector2.ZERO, mr * 0.65)]
+
+
+## A lamp: "g" green (dressed right), "a" amber (not), "-" not run yet.
+func _pic_lamp(st: String) -> Array:
+	return ["testfix lamp %s" % st, Vector2(12, 12), func(ci: CanvasItem):
+		ci.draw_circle(Vector2.ZERO, 10.0, Color("c9ad86"))
+		if st != "-":
+			ci.draw_circle(Vector2.ZERO, 8.0, Color("6fa866") if st == "g" else Color("eeb050"))
+			ci.draw_circle(Vector2(-3, -3), 2.5, Color(1, 1, 1, 0.5))
+		else:
+			ci.draw_circle(Vector2.ZERO, 8.0, Color("efe2cc"))]
+
+
+## The "?" by a test doll's wrong or missing piece.
+func _pic_ask() -> Array:
+	return ["testfix ask", Vector2(13, 13), func(ci: CanvasItem):
+		ci.draw_circle(Vector2.ZERO, 12.0, Color("ff9f45"))
+		ci.draw_string(ThemeDB.fallback_font, Vector2(-12, 7), "?", HORIZONTAL_ALIGNMENT_CENTER, 24, 20, Color.WHITE)]
+
+
+## The tick by a test doll dressed right.
+func _pic_tick() -> Array:
+	return ["testfix tick", Vector2(12, 12), func(ci: CanvasItem):
+		ci.draw_circle(Vector2.ZERO, 11.0, Color("6fa866"))
+		ci.draw_polyline(PackedVector2Array([Vector2(-6, 0), Vector2(-1, 5), Vector2(7, -5)]), Color.WHITE, 3.0)]
+
+
+## A window (1 player: drawn again over the ring round the day being dressed; see _draw_day_ring).
+func _pic_window(w: String) -> Array:
+	return ["testfix window %s %.2f" % [w, day_scale], WINDOW / 2.0 + Vector2(10, 10), _stamp_paint.bind(_paint_window.bind(w))]
+
+
+## A kid's doll backdrop in its weather.
+func _pic_backdrop(w0: String) -> Array:
+	var r := doll_r()
+	return ["testfix backdrop %s %.1f" % [w0, r], Vector2(r * 1.45 + 3.0, r * 1.42 + 7.0),
+		_stamp_paint.bind(_paint_backdrop.bind(r, w0))]
+
+
+## A weather button (the chosen one bigger, with a green rim).
+func _pic_button(w: String, chosen: bool) -> Array:
+	var br := button_r() * (1.15 if chosen else 1.0)
+	return ["testfix button %s %s %.1f" % [w, chosen, br], Vector2.ONE * (br + 6.0),
+		_stamp_paint.bind(_paint_weather_button.bind(w, chosen, br))]
+
+
+## A part light (2 to 4 players).
+func _pic_light(on: bool) -> Array:
+	return ["testfix light %s" % on, Vector2.ONE * (Players.LIGHT_R * 1.9 + 3.0), _stamp_paint.bind(_paint_part_light.bind(on))]
+
+
+## A lever's handle in look `lk` (each round has its look).
+func _pic_handle(lk: Dictionary) -> Array:
+	return ["testfix handle %s" % (lk["knob"] as Color).to_html(), Vector2(80, 80), _stamp_paint.bind(_paint_handle.bind(lk))]
+
+
+## The piece an item shows as: its spec ("kind" or "kind:colour"), drawn in that plain colour (see _shelf_pic). The
+## robot's wardrobe and the hand-picked rounds' memory are plain pieces with no spec: their kind.
+func _spec_of(it: Dictionary) -> String:
+	return it.get("spec", it["kind"])
 
 
 ## The score: a lamp per day per run, in rows above the windows (newest nearest the robot). Green = dressed right,
 ## amber = not. All still: no blinking.
-## One picture a frame (Stamp) per row of lamps (the ring: per column beside a window), drawn again only when a
-## lamp in it changes.
+## Each lamp is a kept picture, one per colour (see _level_pics).
 func _draw_lamps() -> void:
 	_show_stamps("lamps", hash([runs, ring]), _build_lamps)
 
 
 func _build_lamps() -> Array:
 	var out := []
-	for g in (DAY_COUNT if ring else LAMP_ROWS):
-		var lamps := []   # [row, day] of each lamp in this group
-		for j in (LAMP_ROWS if ring else DAY_COUNT):
-			lamps.append([j, g] if ring else [g, j])
-		var anchor := Vector2.ZERO
-		for l in lamps:
-			anchor += lamp_pos(l[0], l[1])
-		anchor /= lamps.size()
-		var half := Vector2.ZERO
-		var states := ""
-		for l in lamps:
-			var d := (lamp_pos(l[0], l[1]) - anchor).abs()
-			half = Vector2(maxf(half.x, d.x), maxf(half.y, d.y))
-			states += _lamp_state(l[0], l[1])
-		out.append(["testfix lamps %s %d %s" % [ring, g, states], half + Vector2(12, 12),
-			_stamp_paint.bind(_paint_lamps.bind(lamps, anchor, states)), anchor, 0.0, Vector2.ONE])
+	for row in LAMP_ROWS:
+		for i in DAY_COUNT:
+			_add_pic(out, _pic_lamp(_lamp_state(row, i)), Transform2D.IDENTITY, lamp_pos(row, i))
 	return out
 
 
@@ -1500,19 +1636,6 @@ func _lamp_state(row: int, i: int) -> String:
 	if i >= res.size():
 		return "-"
 	return "g" if res[i] else "a"
-
-
-## A group of lamps, round `anchor`, in `states` (a stamp).
-func _paint_lamps(lamps: Array, anchor: Vector2, states: String) -> void:
-	for n in lamps.size():
-		var p := lamp_pos(lamps[n][0], lamps[n][1]) - anchor
-		var st := states[n]
-		cv.draw_circle(p, 10.0, Color("c9ad86"))
-		if st != "-":
-			cv.draw_circle(p, 8.0, Color("6fa866") if st == "g" else Color("eeb050"))
-			cv.draw_circle(p + Vector2(-3, -3), 2.5, Color(1, 1, 1, 0.5))
-		else:
-			cv.draw_circle(p, 8.0, Color("efe2cc"))
 
 
 ## 1 player: the weather button the robot wants shown glows softly. (Only its ring round the button shows, as the
@@ -1525,7 +1648,8 @@ func _draw_button_glow() -> void:
 	cv.draw_arc(bp, br + 5.0, 0, TAU, 32, Color("f7d46b", 0.25 + 0.2 * sin(button_hint_time * 3.0)), 10.0)
 
 
-## The kids' dolls: one picture each a frame (Stamp), worked out again only when what one wears or its weather changes.
+## The kids' dolls, as layers of kept pictures (see _add_doll), worked out again only when what one wears or its
+## weather changes.
 func _draw_kids_dolls() -> void:
 	_show_stamps("dolls", hash([worns, doll_weathers, ring, corner_turn]), _build_kids_dolls)
 
@@ -1535,8 +1659,7 @@ func _build_kids_dolls() -> Array:
 	var r := doll_r()
 	for seat in doll_count():
 		var feel := Clothes.feel_for(worns[seat], doll_weathers[seat], false)
-		out.append(["testfix doll %s %s %.2f" % [_look_key(worns[seat]), feel, r], Vector2(r * 0.9, r * 1.25),
-			_stamp_paint.bind(_paint_kids_doll.bind(r, worns[seat].duplicate(), feel)), doll_pos(seat), doll_rot(seat), Vector2.ONE])
+		_add_doll(out, Transform2D(doll_rot(seat), doll_pos(seat)), Vector2.ZERO, r, worns[seat], feel)
 	return out
 
 
@@ -1549,21 +1672,14 @@ func _draw_kids_corners() -> void:
 ## Each kid's doll backdrop in its weather, its three weather buttons and (2 to 4 players) its part light, as stamps.
 func _build_corners() -> Array:
 	var out := []
-	var r := doll_r()
 	for seat in doll_count():
 		var w0: String = doll_weathers[seat]
-		out.append(["testfix backdrop %s %.1f" % [w0, r], Vector2(r * 1.45 + 3.0, r * 1.42 + 7.0),
-			_stamp_paint.bind(_paint_backdrop.bind(r, w0)), doll_pos(seat), 0.0, Vector2.ONE])
+		_add_pic(out, _pic_backdrop(w0), Transform2D.IDENTITY, doll_pos(seat))
 		for w in Clothes.WEATHERS:
-			var chosen: bool = w == w0
-			var br := button_r() * (1.15 if chosen else 1.0)
-			out.append(["testfix button %s %s %.1f" % [w, chosen, br], Vector2.ONE * (br + 6.0),
-				_stamp_paint.bind(_paint_weather_button.bind(w, chosen, br)), button_pos(w, seat), doll_rot(seat), Vector2.ONE])
+			_add_pic(out, _pic_button(w, w == w0), Transform2D(doll_rot(seat), button_pos(w, seat)), Vector2.ZERO)
 	if ring:
 		for seat in doll_count():
-			var on: bool = part_in[seat]
-			out.append(["testfix light %s" % on, Vector2.ONE * (Players.LIGHT_R * 1.9 + 3.0),
-				_stamp_paint.bind(_paint_part_light.bind(on)), light_pos(seat), 0.0, Vector2.ONE])
+			_add_pic(out, _pic_light(part_in[seat]), Transform2D.IDENTITY, light_pos(seat))
 	return out
 
 
@@ -1579,10 +1695,6 @@ func _paint_weather_button(w: String, chosen: bool, br: float) -> void:
 	cv.draw_circle(Vector2.ZERO, br, Clothes.SKY[w])
 	cv.draw_arc(Vector2.ZERO, br, 0, TAU, 32, Color("6fa866") if chosen else Color("d8c8b0"), 4.0 if chosen else 2.5)
 	Clothes.draw_weather(cv, w, Vector2.ZERO, br * 0.7)
-
-
-func _paint_kids_doll(r: float, worn_now: Dictionary, feel: String) -> void:
-	Clothes.draw_doll(cv, Vector2.ZERO, r, worn_now, feel)
 
 
 ## Kid `seat`'s part light (2 to 4 players), drawn as Players.draw_part_lights draws them (steady: lit warm yellow
@@ -1605,7 +1717,7 @@ func _paint_part_light(on: bool) -> void:
 
 
 ## What the robot remembers: small pieces in three groups round it, each under its weather's picture.
-## (The signs lie in the scenery.) Each piece is one picture a frame (Stamp).
+## (The signs lie in the scenery.) Each piece is two kept pictures: its disc (lit or not) and the piece.
 func _draw_memory() -> void:
 	var day_w: String = days[run_i] if phase == Phase.RUN and run_i < DAY_COUNT else ""
 	_show_stamps("memory", hash([memory, day_w, ring]), _build_memory.bind(day_w))
@@ -1613,14 +1725,18 @@ func _draw_memory() -> void:
 
 func _build_memory(day_w: String) -> Array:
 	var out := []
-	var mr := 15.0 if ring else 20.0
 	for i in memory.size():
 		var p := memory_pos(i)
 		var e: Dictionary = memory[i]
-		var lit: bool = e["weather"] == day_w
-		out.append(["testfix mem %s %s %.0f" % [_item_key(e["item"]), lit, mr], Vector2.ONE * (mr + 2.0),
-			_stamp_paint.bind(_paint_memory_piece.bind(e["item"], lit, mr)), p, facing(p), Vector2.ONE])
+		var xf := Transform2D(facing(p), p)
+		_add_pic(out, _pic_mem_disc(e["weather"] == day_w), xf, Vector2.ZERO)
+		_add_pic(out, _pic_mem_piece(_spec_of(e["item"])), xf, Vector2.ZERO)
 	return out
+
+
+## A memory piece's size.
+func _mem_r() -> float:
+	return 15.0 if ring else 20.0
 
 
 ## The weather pictures over the robot's memory groups (in the scenery: they never change).
@@ -1630,12 +1746,6 @@ func _paint_memory_signs() -> void:
 		var sr := 18.0 if ring else 22.0
 		cv.draw_circle(sp, sr, Color(Clothes.SKY[w], 0.9))
 		Clothes.draw_weather(cv, w, sp, sr * 0.72)
-
-
-func _paint_memory_piece(item: Dictionary, lit: bool, mr: float) -> void:
-	cv.draw_circle(Vector2.ZERO, mr, Color("fffaf2"))
-	cv.draw_arc(Vector2.ZERO, mr, 0, TAU, 24, Color("f7d46b") if lit else Color("d8c8b0"), 3.0)
-	Clothes.draw(cv, item, Vector2.ZERO, mr * 0.65)
 
 
 func _rect_pts(r: Rect2) -> PackedVector2Array:
@@ -1698,9 +1808,8 @@ func _draw_lever(p: Vector2, lk: Dictionary, rot: float) -> void:
 	var nudge := sin(lever_hint * 6.0) * 0.18 * minf(lever_hint, 1.0)   # a slow nudge, not a shake
 	if _handle_look != look:
 		_handle_look = look
-		_handle_key = "testfix handle %s" % (lk["knob"] as Color).to_html()
-		_handle_paint = _stamp_paint.bind(_paint_handle.bind(lk))
-	Stamp.draw(cv, _handle_key, Vector2(80, 80), _handle_paint, p, rot - k * 1.0 + nudge)
+		_handle_pic = _pic_handle(lk)
+	Stamp.draw(cv, _handle_pic[0], _handle_pic[1], _handle_pic[2], p, rot - k * 1.0 + nudge)
 
 
 ## A lever's round base and its shadow (in the scenery).
