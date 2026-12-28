@@ -2,9 +2,9 @@ class_name HowToPlay
 extends Node2D
 ## The "How to play" banner (the user, 28 Dec 2026: at the start of the game "display a word say Tutorial and then
 ## show how to play the game first with the ghost hand, then let the player play"; they picked the words "How to
-## play"). It shows while the tutorial hand plays its real demo (BeltLevel._update_demo): a soft cream pill on the
-## table's wooden rim at every player's seat, facing them, so nothing being played is covered. It fades in and out
-## gently; nothing moves or flickers.
+## play"). It shows for a few seconds as the guided round starts on a world's first level (BeltLevel.GUIDE_WORDS),
+## then not again ("words only at the start"): a soft cream pill on the table's wooden rim at every player's seat,
+## facing them, so nothing being played is covered. It fades in and out gently; nothing moves or flickers.
 ##
 ## Speed (README "Drawing rule"): the pill is one stamp per language, the same picture at every seat (only turned),
 ## made on the level's first frame (where a hitch is allowed) and kept, so showing it later costs one draw call a seat.

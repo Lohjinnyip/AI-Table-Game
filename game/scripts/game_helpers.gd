@@ -92,6 +92,8 @@ var vehicle: Card
 var parade_i := 0
 var step := ""                      # show, drive, done (for the current vehicle)
 var step_time := 0.0
+var wire_taps := 0          # knob taps this level
+var seen_after_tap := false # a vehicle judged after the kids changed a wire (the guided round has taught it all)
 var right_in_row := 0
 var answer := ""                    # the helper that lit ("" none, "?" more than one)
 var changed := {}                   # "home:input" -> time it changed (a glow)
@@ -123,6 +125,8 @@ func _start_level(n: int) -> void:
 	stage = "play"
 	phase_time = 0.0
 	homes.assign(["sky"] if n == 1 else HOMES)
+	wire_taps = 0
+	seen_after_tap = false
 	w.clear()
 	for h in homes:
 		var v := []
@@ -511,11 +515,15 @@ func _play_step(delta: float) -> void:
 
 func _judge(kind: String, got: String) -> void:
 	var ok := is_right(kind, got)
+	seen_after_tap = seen_after_tap or wire_taps > 0
 	if ok:
 		right_in_row += 1
 		Sfx.play("drop")
 		robot.set_mood("happy", 0.5)
-		goal_reached()   # a vehicle went the right way: the tutorial hand waits again
+		# A vehicle went the right way: the tutorial hand waits again. On level 1 only a flyer counts: a car or boat
+		# goes right with no wires at all, which would keep the hand away from kids who haven't started.
+		if level_no > 1 or TRUE_HOME[kind] == "sky":
+			goal_reached()
 	else:
 		right_in_row = 0
 		robot.set_mood("think", 0.6)
@@ -695,11 +703,19 @@ func _pad_tap(p: Vector2) -> bool:
 func _cycle_wire(h: String, i: int) -> void:
 	var order := [0, 1, 2, -1]
 	w[h][i] = order[(order.find(w[h][i]) + 1) % order.size()]
+	wire_taps += 1
 	changed["%s:%d" % [h, i]] = time
 	right_in_row = 0
 	if multi():
 		parts_in[owners[i]] = false   # their wires changed: their light goes out until they tap it again
 	Sfx.play("poke", 1.1)
+
+
+## The guided round (BeltLevel.GUIDE_QUIET) shows how a knob is tapped, and the vehicles show what the wire does;
+## which wires make the helper light up for flyers only the kids work out, with a hint after 10 s. Team play: each
+## kid's wire and light are shown until the first vehicle has gone by.
+func _guide_taught() -> bool:
+	return seen_after_tap if multi() else wire_taps > 0
 
 
 ## The tutorial hand (level 1): a thin wire from "wings" to the sky helper, and no other wire, lights it for exactly
@@ -708,6 +724,8 @@ func _tutorial_move() -> Dictionary:
 	if stage != "play" or level_no != 1 or not w.has("sky") or _any_held():
 		return {}
 	var want := [0, 1, 0, 0, 0]
+	if not multi() and wire_taps == 0:   # the guided round: how a knob is tapped, not which (a knob that isn't wings)
+		return {"at": wire_spot("sky", want.find(0))}
 	for i in INPUTS.size():
 		if w["sky"][i] != want[i]:
 			return {"at": wire_spot("sky", i)}
@@ -1243,35 +1261,3 @@ func _draw_home(h: String, p: Vector2) -> void:
 				var y := -8.0 + k * 16.0
 				cv.draw_polyline(PackedVector2Array([p + Vector2(-34, y), p + Vector2(-17, y - 7), p + Vector2(0, y), p + Vector2(17, y - 7), p + Vector2(34, y)]), Color("fbf7ee"), 4.0)
 	cv.draw_arc(p, 46.0, PI * 1.1, PI * 1.4, 8, Color(1, 1, 1, 0.45), 4.0)
-
-
-## The demo ("How to play", BeltLevel.DEMO_TOUCH), before each level, one real move: level 1 as the helper hand (a sky
-## wire); level 2 the sky helper's wings wire (one tap: a vote for); level 3 the vehicle carried to its right home
-## (team play: to that home's gate, once the robot got one wrong and it parked by a kid).
-func _demo_move() -> Dictionary:
-	if stage != "play" or not w.has("sky") or _any_held() or vehicle == null:
-		return {}
-	match level_no:
-		1:
-			return _tutorial_move()
-		2:
-			var wings := INPUTS.find("wings")
-			return {"at": wire_spot("sky", wings)} if int(w["sky"][wings]) == 0 else {}
-	var want: String = TRUE_HOME[vehicle.item["kind"]]
-	if vehicle.tweened:
-		return {}
-	if multi():
-		if step != "fix":
-			return {}
-		for g in gate_spots():
-			if g[0] == want:
-				return {"from": vehicle.position, "to": g[1], "card": vehicle}
-		return {}
-	if not step in ["show", "fix"]:
-		return {}
-	return {"from": vehicle.position, "to": home_pos(want), "card": vehicle}
-
-
-## Team play's level 3: the demo waits for the robot's first wrong vehicle (about 5 seconds).
-func _demo_wait() -> float:
-	return 9.0 if level_no == 3 and multi() else super()

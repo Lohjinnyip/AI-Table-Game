@@ -770,6 +770,12 @@ func kids_part_done() -> bool:
 	return level_no == 1 and treat != null and steps_between(start_cell, treat_cell(), puddle_cells()) <= TUT_NEAR
 
 
+## The guided round (BeltLevel.GUIDE_QUIET) shows moving the treat near the pup's start (team play: each piece into
+## its outline); then the pup learns by trying on its own.
+func _guide_taught() -> bool:
+	return kids_part_done()
+
+
 ## The tutorial hand (level 1): drag the treat closer, to a tile TUT_NEAR steps from the pup's start (the one nearest
 ## where it is now). The pup then learns its way quickly. Nothing once the treat is that close, or while a piece is held.
 const TUT_NEAR := 3

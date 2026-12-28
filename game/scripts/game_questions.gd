@@ -94,6 +94,8 @@ var release_at := 0.0
 var result := ""           # "", "right", "wrong"
 var result_at := 0.0
 var settle := 0.0          # seconds the forks have all been full and untouched
+var swims := 0             # swims this level (the guided round teaches until the first)
+var swum_wrong := ""       # the forks' stones (_forks_key) when the animals last swam wrong: not again until they change
 var thinking := 0.0        # level 3: the robot is choosing its questions
 var need_change := false   # level 3: its questions didn't work; it waits for the kids to move an animal
 var fixed := false         # true: the old hand-made pools, swim orders and examples (the tests use this)
@@ -195,6 +197,8 @@ func _start_level(n: int) -> void:
 	_stop_swim()
 	thinking = 0.0
 	need_change = false
+	swims = 0
+	swum_wrong = ""
 
 
 func tray_pos(i: int) -> Vector2:
@@ -823,14 +827,26 @@ func _play_progress() -> bool:
 	return result != "" or all_forks_full()
 
 
+## The guided round (BeltLevel.GUIDE_QUIET) shows putting a stone on the fork (team play: and carrying the animals
+## into the cave), and the animals swim; which question sends them all home the kids work out, with a hint after 10 s.
+func _guide_taught() -> bool:
+	return swims > 0
+
+
 ## The tutorial hand (level 1): the stone that sends each animal to its pool, dragged onto the fork. Nothing while
-## the animals swim, the robot thinks, or a stone is held; nothing once the right stone is on.
+## the animals swim, the robot thinks, or a stone is held; nothing once the right stone is on. Before the first swim
+## (the guided round) it shows another stone instead: how a stone goes on the fork, not which one (the kids find out
+## from the swim).
 func _tutorial_move() -> Dictionary:
 	if stage != "play" or level_no != 1 or swimming or result != "" or thinking > 0.0 or _any_held():
 		return {}
 	var want := splitter([pools[0][1]], [pools[1][1]])
 	var on_root = forks["root"]["stone"]
-	if want == "" or (on_root != null and on_root.kind == want):
+	if swims == 0 and on_root == null:
+		for s in stones:
+			if s.kind != want and s.state == "belt" and s.slot == -1:
+				return {"from": s.position, "to": stone_pos("root"), "card": s}
+	if want == "" or (on_root != null and (on_root.kind == want or swims == 0)):
 		# Team play: then every kid's animals into the cave (the one nearest it first).
 		var pick: Card = null
 		for c in team:
@@ -891,7 +907,8 @@ func _play_step(delta: float) -> void:
 		if thinking <= 0.0:
 			thinking = 0.0
 			_robot_chooses()
-	if not swimming and result == "" and all_forks_full() and team_ready() and not _any_held():
+	if not swimming and result == "" and all_forks_full() and team_ready() and not _any_held() \
+			and _forks_key() != swum_wrong:   # (the same stones that just sent them wrong: not again until one changes)
 		settle += delta
 		if settle > 0.8:
 			_start_swim()
@@ -903,7 +920,19 @@ func _play_step(delta: float) -> void:
 		_stop_swim()
 
 
+## What is on the forks now (and, team play, which animals went in): to tell whether the kids changed anything.
+func _forks_key() -> String:
+	var parts := []
+	for k in forks:
+		var st = forks[k]["stone"]
+		parts.append("%s=%s" % [k, st.kind if st != null else ""])
+	parts.sort()
+	return ",".join(parts) + "|%d" % in_cave.size()
+
+
 func _start_swim() -> void:
+	swims += 1
+	swum_wrong = ""
 	swimming = true
 	swimmers.clear()
 	released = 0
@@ -953,6 +982,8 @@ func _swim(delta: float) -> void:
 				all_right = false
 		result = "right" if all_right else "wrong"
 		result_at = time
+		if not all_right:
+			swum_wrong = _forks_key()
 		robot.set_mood("happy" if all_right else "think", 1.0)
 		if not all_right:
 			# Take the stones off the forks so kids can try again (level 3: rearrange the animals).
@@ -1323,23 +1354,3 @@ func _stone_pic(ci: CanvasItem, kind: String, lift: float) -> void:
 			for j in 10:
 				pts.append(Vector2.from_angle(j * PI / 5.0 - PI / 2.0) * (20.0 if j % 2 == 0 else 8.0))
 			ci.draw_colored_polygon(pts, Color("f5c242"))
-
-
-## The demo ("How to play", BeltLevel.DEMO_TOUCH), before each level, one real move: level 1 as the helper hand (the
-## question that sorts the two animals onto the fork); level 2 the root's question (its tick side takes pool 0's
-## animal, its cross side the other two); level 3 an example animal into a pool.
-func _demo_move() -> Dictionary:
-	if level_no == 1:
-		return _tutorial_move()
-	if stage != "play" or swimming or result != "" or thinking > 0.0 or _any_held():
-		return {}
-	if level_no == 2:
-		var want := splitter([pools[0][1]], [pools[1][1], pools[2][1]])
-		for s in stones:
-			if s.kind == want and s.state == "belt" and s.slot == -1:
-				return {"from": s.position, "to": stone_pos("root"), "card": s}
-		return {}
-	for c in examples:
-		if c.belt_angle < 0.0 and c.state == "belt" and not c.tweened:
-			return {"from": c.position, "to": pools[0][0], "card": c}
-	return {}

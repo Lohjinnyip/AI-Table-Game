@@ -818,9 +818,16 @@ func _hand_ready() -> bool:
 static var wait_for_pics := DisplayServer.get_name() != "headless"
 
 
-## The demo plays before each round, not before the top stage.
+## Which round is being played (BeltLevel: the guided round's words), or null on the top stage.
 func _demo_level() -> Variant:
 	return null if top else variant
+
+
+## The guided round (BeltLevel.GUIDE_QUIET) shows pulling the lever; after the robot's test run it shows picking the
+## weather it got wrong and dressing the doll, then the lever again. From the second test on, the kids work out what
+## the robot still gets wrong, with a hint after 10 s.
+func _guide_taught() -> bool:
+	return runs.size() >= 2
 
 
 ## What to do next: pull the lever to test the robot (first, or after showing it something new), pick the weather

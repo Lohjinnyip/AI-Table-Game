@@ -44,6 +44,15 @@ const WARM_QUIET := 3     # frames with no new stamp before warm() makes one (an
 static var _clear_mat: ShaderMaterial
 static var _unpremul_mat: ShaderMaterial
 
+## The pixel look (pixel_screen.gd; the user, 28 Dec 2026: "go ahead with the pieces in pixel art"): every stamp is
+## made as pixel art (pixel_stamp.gdshader): painted at 2 x 2 texels per art pixel, whatever the screen, then each
+## 2 x 2 turned into one art pixel with an outline and shading, like the robots. Not these, by the start of their
+## key: pictures of words (they must stay easy to read) and soft glows.
+const PIXEL_SHADER := preload("res://shaders/pixel_stamp.gdshader")
+const PIXEL_PLAIN := ["how to play", "hand ring", "hand dot", "part light"]
+static var _pixel_mat: ShaderMaterial
+static var _pix_page: Page      # the page new small pixel stamps go on (even places, so 2 x 2 blocks line up)
+
 
 ## A page of small stamps (cards, items, robot parts...). Making a stamp with its own viewports cost ~10-15 ms on the
 ## table (new render targets every time), a stutter whenever new pictures appeared during play (picking up a card
@@ -82,6 +91,7 @@ class Entry:
 	var half: Vector2     # the box the picture fits in, PAD included
 	var made_at := 0      # Engine.get_frames_drawn() when made
 	var scale := 1.0      # screen pixels per game pixel it was made at
+	var pix := false      # made as pixel art (see PIXEL_SHADER)
 	var first: SubViewport   # the first pass, freed once the picture is finished
 	var copy: Sprite2D
 	var vp: SubViewport      # the second pass, which holds the finished picture (a big stamp's own)
@@ -108,7 +118,7 @@ static func draw(ci: CanvasItem, key: String, half: Vector2, paint: Callable, at
 static func draw_xf(ci: CanvasItem, key: String, half: Vector2, paint: Callable, xf: Transform2D,
 		modulate := Color.WHITE) -> void:
 	var e: Entry = _cache.get(key)
-	var screen := _screen_scale(ci)
+	var screen := _want_scale(ci, key)
 	var frame := Engine.get_frames_drawn()
 	if e == null or not is_equal_approx(e.scale, screen):
 		if frame != _made_frame:
@@ -277,7 +287,7 @@ static func _make_warm() -> void:
 			continue
 		_made_frame = frame
 		_made_count = 1
-		_make(ci, w[0], w[1], w[2], _screen_scale(ci))
+		_make(ci, w[0], w[1], w[2], _want_scale(ci, w[0]))
 		_cache[w[0]].used_at = frame
 		keep(w[0], ci)
 		return
@@ -368,9 +378,11 @@ static func clear() -> void:
 	_drew_at.clear()
 	_warm.clear()
 	_warm_keys.clear()
-	if _page != null and _page.live == 0 and is_instance_valid(_page.copy):
-		_page.copy.queue_free()
+	for pg: Page in [_page, _pix_page]:
+		if pg != null and pg.live == 0 and is_instance_valid(pg.copy):
+			pg.copy.queue_free()
 	_page = null
+	_pix_page = null
 
 
 ## A finished picture no longer needs what painted it.
@@ -390,7 +402,7 @@ static func _free(e: Entry) -> void:
 	_finish(e)
 	if e.page != null:
 		e.page.live -= 1
-		if e.page.live <= 0 and e.page != _page and is_instance_valid(e.page.copy):
+		if e.page.live <= 0 and e.page != _page and e.page != _pix_page and is_instance_valid(e.page.copy):
 			e.page.copy.queue_free()   # its first pass is inside it
 		e.page = null
 	elif is_instance_valid(e.vp):
@@ -399,6 +411,21 @@ static func _free(e: Entry) -> void:
 
 static func count() -> int:
 	return _cache.size()
+
+
+## Whether the stamp `key` is made as pixel art (see PIXEL_SHADER).
+static func _pixel(key: String) -> bool:
+	if not PixelScreen.on:
+		return false
+	for k in PIXEL_PLAIN:
+		if key.begins_with(k):
+			return false
+	return true
+
+
+## Texels per game pixel to make the stamp `key` at: the screen's own, or for pixel art 2 per art pixel.
+static func _want_scale(ci: CanvasItem, key: String) -> float:
+	return 2.0 * PixelArt.ART if _pixel(key) else _screen_scale(ci)
 
 
 static func _screen_scale(ci: CanvasItem) -> float:
@@ -443,11 +470,18 @@ void fragment() {
 	}
 }
 """
+	if _pixel_mat == null:
+		_pixel_mat = ShaderMaterial.new()
+		_pixel_mat.shader = PIXEL_SHADER
 	var e := Entry.new()
 	e.half = half + Vector2(PAD, PAD)
 	e.scale = scale
+	e.pix = _pixel(key)
 	e.made_at = Engine.get_frames_drawn()
 	var px := Vector2i((e.half * 2.0 * scale).ceil())
+	if e.pix:   # whole art pixels
+		px = (px + Vector2i.ONE) / 2 * 2
+		e.half = Vector2(px) / scale / 2.0
 	e.src = Rect2(Vector2.ZERO, Vector2(px))
 	var old: Entry = _cache.get(key)
 	if old != null:
@@ -479,9 +513,12 @@ void fragment() {
 	copy.centered = false
 	copy.texture = first.get_texture()
 	copy.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST   # texel for texel
-	var mat := ShaderMaterial.new()
-	mat.shader = _unpremul
-	copy.material = mat
+	if e.pix:
+		copy.material = _pixel_mat
+	else:
+		var mat := ShaderMaterial.new()
+		mat.shader = _unpremul
+		copy.material = mat
 	second.add_child(copy)
 	_holder.add_child(second)
 	e.first = first
@@ -494,16 +531,21 @@ void fragment() {
 ## A small stamp: painted once into a free spot on a page (the same two passes, sharing the page's viewports).
 static func _make_on_page(e: Entry, px: Vector2i, paint: Callable, scale: float) -> void:
 	var at := Vector2i(-1, -1)
-	if _page != null and is_equal_approx(_page.paint.oversampling_override if "oversampling_override" in _page.paint
+	var cur := _pix_page if e.pix else _page
+	if cur != null and is_equal_approx(cur.paint.oversampling_override if "oversampling_override" in cur.paint
 			else scale, scale):
-		at = _page.place(px)
+		at = cur.place(px)
 	if at.x < 0:   # a new page (the full one stays while stamps on it are still used)
-		var full := _page
-		_page = _new_page(scale)
+		var full := cur
+		cur = _new_page(scale)
+		if e.pix:
+			_pix_page = cur
+		else:
+			_page = cur
 		if full != null and full.live <= 0 and is_instance_valid(full.copy):
 			full.copy.queue_free()
-		at = _page.place(px)
-	var pg := _page
+		at = cur.place(px)
+	var pg := cur
 	pg.live += 1
 	e.page = pg
 	e.tex = pg.tex
@@ -534,7 +576,7 @@ static func _make_on_page(e: Entry, px: Vector2i, paint: Callable, scale: float)
 	copy.centered = false
 	copy.position = Vector2(at)
 	copy.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
-	copy.material = _unpremul_mat
+	copy.material = _pixel_mat if e.pix else _unpremul_mat
 	pg.copy.add_child(copy)
 	e.temp = [spot, copy]
 	pg.redraw()

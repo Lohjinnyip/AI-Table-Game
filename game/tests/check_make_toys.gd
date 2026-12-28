@@ -1,7 +1,7 @@
 extends SceneTree
 ## Check: game 13's toy play (docs/TOY-PLAY-IDEAS.md): new critters come in eggs that kids crack open with three taps
 ## (or that open by themselves), a wish comes true when its egg opens, the level waits for the eggs, a quick tap on a
-## critter makes it boing like a jelly, and opened hatchlings potter about their nests. Run from the game folder:
+## critter makes it hop (a toy poke, shared by every game), and opened hatchlings potter about their nests. Run from the game folder:
 ##   godot --headless --path . --script res://tests/check_make_toys.gd
 ## Exits with code 1 if a check fails.
 
@@ -105,7 +105,7 @@ func _initialize() -> void:
 	touch(1, a.position, false)
 	await frames(1)
 	check(a.target_pos == home and not a in level.on_plate and not a in level.resting and a.is_squishing()
-		and a.scale.x > level.CARD_SCALE * 1.1, "a quick tap on a critter: it boings like a jelly and stays home")
+		and a._toy_streak == 1, "a quick tap on a critter: it hops (a toy poke) and stays home")
 
 	# Hatching: the new critters come in sealed eggs, hidden and out of reach.
 	await feed(a, find(["spiky", "blue", "none"]))

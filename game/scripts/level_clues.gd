@@ -559,9 +559,15 @@ func _hand_ready() -> bool:
 	return phase == Phase.SORT
 
 
-## The demo plays before each round, not before the top stage.
+## Which round is being played (BeltLevel: the guided round's words), or null on the top stage.
 func _demo_level() -> Variant:
 	return null if top else round_i
+
+
+## The guided round (BeltLevel.GUIDE_QUIET) shows the first switch to tap (colour off, usually), and the robot sorts
+## the bugs again; which clue sorts them right the kids work out, with a hint after 10 s.
+func _guide_taught() -> bool:
+	return flips > 0
 
 
 ## Tap the switch that helps, on the board nearest the bottom edge (seat 1's).

@@ -11,20 +11,23 @@ extends Node2D
 ##
 ## BeltLevel owns one and decides when it shows (see BeltLevel._update_tutorial). A move is a Dictionary:
 ##   {"from": Vector2, "to": Vector2}   drag something from here to there
-##   {"at": Vector2}                    tap here (twice, gently)
+##   {"at": Vector2}                    tap here (twice, gently; "taps": n for n times, such as an egg that cracks
+##                                      on the third tap)
 ##   {"path": Array}                    trace along these points (drawing a loop, tracing a doodle)
 ## and optionally:
 ##   "card": Card        the real thing the hand presses: it squishes softly; a drag carries a faded copy of it
 ##   "carry": Callable   for a drag of something that isn't on the table yet (an ingredient from a bin, a stone):
 ##                       returns a new Card to carry as the faded copy (called once per move, never every frame)
 ##
-## The real demo (the user, 28 Dec 2026: at the start of each level, "display a word say Tutorial and then show how to
-## play the game first with the ghost hand, then let the player play"; the word became "How to play"): play(m) shows
-## the move once and really does it. As the hand presses, moves and lets go it sends `pressed`, `dragged` and
-## `released`, which BeltLevel turns into a touch, so the game answers exactly as it would to a kid's finger. No faded
-## copy (the real thing moves), one tap instead of two, no repeat; `finished` once the hand has faded away.
-## A move with "show_only": true is shown once without being done (a faded copy, no touch): for a choice that must
-## stay the kids' own (which rule the shop sells, world 2 level 3).
+## The guided round, "How to play" (BeltLevel, GUIDE_QUIET): on a world's first level this same repeating show walks
+## the kids through every step of one round; the hand never does a step itself, a kid does.
+##
+## Playing a move for real: play(m) shows the move once and really does it. As the hand presses, moves and lets go it
+## sends `pressed`, `dragged` and `released`, which BeltLevel turns into a touch (BeltLevel.DEMO_TOUCH), so the game
+## answers exactly as it would to a kid's finger. No faded copy (the real thing moves), one tap, no repeat; `finished`
+## once the hand has faded away. The game itself no longer does this (it was the one-move demo, until the guided round
+## replaced it, 28 Dec 2026); the checks use it to play as a kid who does what the hand shows.
+## A move with "show_only": true is shown once without being done (a faded copy, no touch).
 
 signal pressed(p: Vector2)
 signal dragged(p: Vector2)
@@ -189,13 +192,18 @@ func is_tap() -> bool:
 	return _path.size() == 1
 
 
+## How many times the helper's show taps (see "taps" at the top).
+func _taps() -> int:
+	return maxi(1, int(move.get("taps", 2)))
+
+
 func _duration() -> float:
 	if real:
 		if is_tap():
 			return LEAD + FADE + PRESS + 0.3 + FADE
 		return LEAD + FADE + PRESS + _carry + LIFT + FADE
 	if is_tap():
-		return FADE + TAP_GAP * 2.0 + PRESS + FADE + REST
+		return FADE + TAP_GAP * _taps() + PRESS + FADE + REST
 	return FADE + PRESS + _carry + LIFT + FADE + REST
 
 
@@ -263,15 +271,14 @@ func _work_out() -> void:
 	_press = 0.0
 	_along = 0.0
 	if is_tap():
-		var t1 := FADE
-		var t2 := FADE + TAP_GAP
-		for tp in [t1, t2]:
-			var d: float = t - tp
+		var last := FADE + TAP_GAP * (_taps() - 1)
+		for k in _taps():
+			var d: float = t - (FADE + TAP_GAP * k)
 			if d >= 0.0 and d < PRESS:
 				_press = maxf(_press, sin(d / PRESS * PI))
 			if d >= 0.0:
 				_ring_at = d
-		show_a = _ease(t / FADE) * (1.0 - _ease((t - (t2 + PRESS + 0.25)) / FADE))
+		show_a = _ease(t / FADE) * (1.0 - _ease((t - (last + PRESS + 0.25)) / FADE))
 	else:
 		var t_press := FADE
 		var t_carry := t_press + PRESS

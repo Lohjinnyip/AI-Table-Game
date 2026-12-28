@@ -64,6 +64,7 @@ func _initialize() -> void:
 	check(s.target_pos == open and s.slot == -1 and s in level.resting, "a stone let go on open water stays where it was let go")
 	check(s in level._grabbable(), "...and anyone can pick it up again")
 	check(not level.all_forks_full() and not level.swimming, "...it isn't on the fork, so nothing swims")
+	level.swims = 1   # (after the first swim: before it, the guided round shows how with another stone, not which)
 	var hand: Dictionary = level._tutorial_move()
 	check(not hand.is_empty() and (hand["from"] as Vector2).distance_to(s.position) < 1.0 and hand["card"] == s,
 		"the tutorial hand fetches the right stone from where it rests")

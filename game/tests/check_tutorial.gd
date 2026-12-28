@@ -1,7 +1,8 @@
 extends SceneTree
 ## Check: the tutorial hand (the user: on the first level of each world, after 10 seconds without a goal, a hand
-## shows what to do; never on later levels). For each game: it shows on level 1 after a quiet wait, a touch fades
-## it, it waits again after a goal, and it never shows on level 2. Run from the game folder:
+## shows what to do; never on later levels; since 28 Dec 2026 the guided round shows each step at once while level 1
+## is teaching, see check_guide.gd). For each game: it shows on level 1 after a quiet wait, a touch fades it, it
+## waits again after a goal (unless still teaching), and it never shows on level 2. Run from the game folder:
 ##   godot --headless --path . --script res://tests/check_tutorial.gd
 ## Exits with code 1 if a check fails. Seeded.
 
@@ -171,7 +172,8 @@ func _run() -> void:
 		level.goal_reached()
 		level.last_touch = level.time - 5.0
 		await frames(3)
-		check(not hand.showing, "%s: right after a goal it waits again" % g["name"])
+		# The guided round (BeltLevel.GUIDE_QUIET): while teaching, the next step shows at once; once taught, it waits.
+		check(hand.showing == (not level._guide_taught()), "%s: right after a goal it waits again (unless still teaching)" % g["name"])
 		check(await follow(g), "%s: doing only what the hand shows finishes level 1" % g["name"])
 		var second: Callable = g["second"]
 		if second.is_valid():

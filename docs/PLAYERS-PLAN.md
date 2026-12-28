@@ -66,7 +66,7 @@ asking how many players. then the game will adjust to how much players is there"
 | 12 | Draw and guess | art | Each kid gets their own trace or draw pad |
 | 13 | Critter hatchery | art | Each kid gets their own shelf section and their own wish |
 | 14 | Picnic | art | It already has 4 mats: use 1 to 4 of them, one per seat |
-| 15 | Toy room (sand tray) | README | Each kid gets their own things to start with in their slice, their own buried things there, and the same tray at their seat (bucket, rake, spade, smoother, car, ball), clear of the house buttons; anyone can draw anywhere in the sand |
+| 15 | Toy room (sand tray) | README | Each kid gets their own things to start with in their slice, their own buried things there, and the same tray at their seat (bucket, rake, spade, smoother, watering can, car, ball), clear of the house buttons; anyone can draw anywhere in the sand |
 
 **Rules for every game**
 - Upright for the owner's edge.

@@ -508,9 +508,16 @@ func _hand_ready() -> bool:
 	return phase in [Phase.SETUP, Phase.RESULTS] and _flying == 0
 
 
-## The demo plays before each round, not before the repeating last one (the top stage).
+## Which round is being played (BeltLevel: the guided round's words), or null on the repeating last one (the top
+## stage).
 func _demo_level() -> Variant:
 	return null if round_i >= LEVELS.size() - 1 else round_i
+
+
+## The guided round (BeltLevel.GUIDE_QUIET) teaches writing the steps, showing the robot a sandwich and ringing the
+## bell; after the first bell (a filling gone from the delivery) the kids work out the fix, with a hint after 10 s.
+func _guide_taught() -> bool:
+	return runs > 0
 
 
 ## What to do next: fix the step the rule cook stopped at, write an empty step (bread at the top and bottom), show

@@ -150,8 +150,21 @@ func _initialize() -> void:
 		var drew := true
 		var built := true
 		for s in n:
-			var a0: Vector2 = C + Vector2.from_angle(Players.seats[s]) * (Free.SAND_R - 20.0)
-			var a1: Vector2 = C + Vector2.from_angle(Players.seats[s] + 0.12) * (Free.SAND_R - 20.0)
+			# In front of them, where the finger lands furthest from any piece (a finger on a piece picks it up).
+			var best_off := 0.0
+			var best_room := -1.0
+			for k in 11:
+				var off := (k - 5) * 0.1
+				var p := C + Vector2.from_angle(Players.seats[s] + off) * (Free.SAND_R - 20.0)
+				var room := INF
+				for nd in level.get_children():
+					if nd is Card and nd.visible:
+						room = minf(room, nd.position.distance_to(p))
+				if room > best_room:
+					best_room = room
+					best_off = off
+			var a0: Vector2 = C + Vector2.from_angle(Players.seats[s] + best_off) * (Free.SAND_R - 20.0)
+			var a1: Vector2 = C + Vector2.from_angle(Players.seats[s] + best_off + 0.12) * (Free.SAND_R - 20.0)
 			touch(2, a0, true)
 			await frames(1)
 			for k in 8:
@@ -164,7 +177,8 @@ func _initialize() -> void:
 			var spot: Vector2 = C + Vector2.from_angle(Players.seats[s] - 0.1) * (Free.SAND_R - 28.0)
 			await carry(level.slot_pos(s, 0), spot)
 			built = built and level.castles.size() == before + 1
-		check(drew and built, "%s: every kid can draw in the sand in front of them and build with their own bucket" % tag)
+		check(drew and built, "%s: every kid can draw in the sand in front of them and build with their own bucket%s" % [tag,
+			"" if drew and built else " (drew %s, built %s)" % [drew, built]])
 		root.remove_child(level)
 		level.queue_free()
 		await frames(2)

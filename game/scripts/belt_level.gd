@@ -20,6 +20,8 @@ const BELT_START := 8
 const BASKET_OFFSET := 272.0
 const BASKET_R := 88.0
 const GRAB_R := 82.0
+const TOY_TAP_SECONDS := 0.3   # a piece picked up and let go this quickly ...
+const TOY_TAP_MOVE := 22.0      # ... moved less than this, is a toy poke (Card.toy_poke); further, a robot tips
 const IDLE_RESET := 600.0         # 10 minutes, as the menu (game.gd IDLE_TO_MENU)
 const STUCK_SECONDS := 8.0
 const STUCK_R := 14.0
@@ -41,24 +43,23 @@ const BELT_BAND := 62.0             # the belt: this far either side of BELT_R
 ## never interrupts someone trying), a soft hand shows what to do. Any touch fades it at once.
 const TUTORIAL_AFTER := 10.0
 const TUTORIAL_QUIET := 2.0
-## The demo, "How to play" (the user, 28 Dec 2026: "at the start of the game display a word say Tutorial and then show
-## how to play the game first with the ghost hand, then let the player play"; their picks: the hand really plays one
-## move, before every new level but not the repeating top stage, under the words "How to play", and nobody can skip it,
-## so it stays short). When a level starts (_demo_level() names a level not shown yet), its opening plays as usual
-## ("intro": a robot looking round, customers walking up) until the hand may show a move (_hand_ready()). Then touches
-## wait ("look") and the banner fades in at every seat; as soon as the game has a move to show (_demo_move()), the hand
-## plays it for real ("play"), through the same touch code as a finger (touch DEMO_TOUCH), so the game answers as it
-## would to a kid. DEMO_AFTER seconds later ("after"), while the game answers, the banner fades and the table is the
-## kids' again. A game with nothing to show within _demo_wait() seconds starts without a demo. demo_blocks() says
-## whether kids' touches wait right now.
+## The guided round, "How to play" (the user, 28 Dec 2026, after the one-move demo left a grown-up tester lost: "need
+## to show the whole process but not the entire stage ... tutorial drag the food to the microwave, then the user did,
+## then the hand pointing to the bell in the middle, then user press the bell, then the bot switch the ingredient,
+## then the tutorial need to wait like 10 sec for the user to figure out then the finger shows what to put but need
+## the user input"; their picks: the hand shows and a kid does it, each step guided its own way, a world's first level
+## only, the words only at the start).
+## On a world's first level (_tutorial_on()) the tutorial hand walks the kids through one round: it shows the next
+## step (_tutorial_move(), a soft ghost: it never does the step itself) and waits for a kid to do it. While the level
+## is still teaching (not _guide_taught(): some kind of step not done yet, usually until the robot has had its first
+## turn), the hand shows each step as soon as the table has been quiet for GUIDE_QUIET seconds. After that the kids
+## work things out: the hand only hints after TUTORIAL_AFTER seconds without a goal, as it always did. "How to play"
+## shows at every seat for GUIDE_WORDS seconds as the first step shows, once per level (_demo_level()); kids' touches
+## always count. DEMO_TOUCH is the touch the hand sends when it really plays a move (TutorialHand.play: the checks).
+const GUIDE_QUIET := 1.0
+const GUIDE_WORDS := 4.0
 const DEMO_TOUCH := 1000
-const DEMO_LEAD := 0.5      # a moment after the level starts (cards land, the robot settles) before looking for a move
-const DEMO_WAIT := 4.0
-const DEMO_AFTER := 1.2
-const DEMO_LONGEST := 12.0  # a demo still playing after this long ends anyway
-const DEMO_INTRO := 25.0    # a level whose opening lasts longer than this starts without a demo
-## Whether levels play the demo. Off in headless runs, so the checks play from a level's real start as before (the
-## demo's own check, check_demo.gd, turns it on); on in the game.
+## Whether "How to play" shows. Off in headless runs, so the checks see no words (check_guide.gd turns it on).
 static var demos := DisplayServer.get_name() != "headless"
 ## How far the game is turned. Kept from level to level within a world; the menu sets it back to 0.
 static var shared_turn := 0.0
@@ -86,9 +87,9 @@ var _square_tween: Tween     # easing the game to the nearest quarter turn after
 var _turn_hint: Node2D
 var hand: TutorialHand
 var goal_at := 0.0           # when a goal was last reached (or the first level began): the tutorial hand waits from here
-var demo := ""               # the demo: "" (kids play), "intro", "look" (for a move), "play" (the hand plays), "after"
-var banner: HowToPlay        # the "How to play" words while the demo plays
-var _demo_for: Variant = null   # the level the demo last ran for (_demo_level())
+var demo := ""               # "words" while "How to play" shows at the start of the guided round, else ""
+var banner: HowToPlay        # the "How to play" words
+var _demo_for: Variant = null   # the level the words last showed for (_demo_level())
 var _demo_t := 0.0
 var _down := {}              # real fingers this level listens to: touch index -> last position (level frame)
 ## Speed (measured on the real table, 24 Dec 2026): a level rebuilding all its drawing every frame ran at 8–27 fps.
@@ -122,10 +123,6 @@ func _ready() -> void:
 			touches[DEMO_TOUCH]["screen"] = to_global(p))
 	hand.dragged.connect(func(p: Vector2): _touch_move(DEMO_TOUCH, p))
 	hand.released.connect(func(p: Vector2): _touch_up(DEMO_TOUCH, p, false))
-	hand.finished.connect(func():
-		if demo == "play":
-			demo = "after"
-			_demo_t = 0.0)
 	banner = HowToPlay.new()
 	banner.lang = lang
 	add_child(banner)
@@ -233,30 +230,21 @@ func _tutorial_move() -> Dictionary:
 
 
 ## Whether the game is being played right now (not a dance, the robot's turn or a level change): the tutorial hand,
-## the helper or the demo, may only show a move then. A level overrides this; its _tutorial_on() adds "first level".
+## the guided round and its hints, may only show a move then. A level overrides this; its _tutorial_on() adds "first level".
 func _hand_ready() -> bool:
 	return true
 
 
-## Which level the demo would show now: anything that names it (a number), or null for no demo (the repeating top
-## stage). A new value starts a demo (see DEMO_TOUCH). Off by default.
+## Which level is being played: anything that names it (a number), or null (the repeating top stage). The guided
+## round's words show once for each new value (see GUIDE_QUIET). Off by default.
 func _demo_level() -> Variant:
 	return null
 
 
-## Whether kids' touches wait now: while the demo looks for its move, plays it and shows what it did.
-func demo_blocks() -> bool:
-	return demo in ["look", "play", "after"]
-
-
-## How long the demo waits for a move to show before the level starts without one.
-func _demo_wait() -> float:
-	return DEMO_WAIT
-
-
-## The move the demo plays (see _tutorial_move), checked only while _hand_ready(). Empty: nothing to show yet.
-func _demo_move() -> Dictionary:
-	return _tutorial_move()
+## Whether the guided round has taught every kind of step (see GUIDE_QUIET): from then on the hand only hints after
+## TUTORIAL_AFTER seconds without a goal. A level overrides this; by default there is nothing to teach.
+func _guide_taught() -> bool:
+	return true
 
 
 ## A level calls this whenever the players reach a goal (a step of what the level asks for): the hand waits again.
@@ -429,11 +417,10 @@ func _fly(c: Card, to: Vector2, done: Callable) -> void:
 # ---------------------------------------------------------------- input
 
 func _input(event: InputEvent) -> void:
-	# While the demo runs, new fingers are not listened to (until they lift); see DEMO_TOUCH.
 	if event is InputEventScreenTouch:
 		var e := event as InputEventScreenTouch
 		if e.pressed:
-			if demo_blocks() or e.index == DEMO_TOUCH:
+			if e.index == DEMO_TOUCH:   # (the hand's own touch, when it plays a move for real)
 				return
 			_down[e.index] = to_local(e.position)
 			_touch_down(e.index, to_local(e.position))
@@ -557,6 +544,8 @@ func _touch_down(index: int, p: Vector2) -> void:
 		return   # outside the visible circle
 	var t := {"pos": p, "anchor": p, "still_since": time, "card": null, "ignored": false,
 		"vel": Vector2.ZERO, "vel_pos": p, "vel_at": time}   # vel: how fast the finger moves, for throwing
+	t["down_at"] = time   # toy pokes (a quick tap on a piece) and the roly-poly robot: when and where it began
+	t["toy_from"] = p
 	touches[index] = t
 	_on_touch(p)
 	var c := _card_at(p)
@@ -572,6 +561,10 @@ func _touch_down(index: int, p: Vector2) -> void:
 		Sfx.play("pop")
 		_on_hold(p)
 		return
+	for r in _robots():   # a finger on a robot: dragged, it tips the robot like a roly-poly toy (Robot.lean_to)
+		if p.distance_to(r.position) <= Robot.BODY_R:
+			t["robot"] = r
+			break
 	if _tap(p):
 		return
 	# Everything answers a poke (Pok Pok): cards that can't be picked up now, and the robots' memory pictures.
@@ -609,6 +602,9 @@ func _touch_move(index: int, p: Vector2) -> void:
 	if p.distance_to(t["anchor"]) > STUCK_R:
 		t["anchor"] = p
 		t["still_since"] = time
+	var rb: Variant = t.get("robot")   # (untyped: it may have been freed)
+	if rb != null and is_instance_valid(rb) and p.distance_to(t["toy_from"]) > TOY_TAP_MOVE:
+		rb.lean_to(p)
 	var c: Card = t["card"]
 	if c != null and is_instance_valid(c):
 		c.target_pos = p
@@ -621,15 +617,23 @@ func _touch_up(index: int, p: Vector2, canceled: bool) -> void:
 		return
 	var t: Dictionary = touches[index]
 	touches.erase(index)
+	var rb: Variant = t.get("robot")   # (untyped: it may have been freed)
+	if rb != null and is_instance_valid(rb):
+		rb.let_go()
 	var c: Card = t["card"]
 	if c == null or not is_instance_valid(c):
 		return
+	# Picked up and let go at once, where it was: a toy poke (Card.toy_poke), after the level has handled the drop.
+	var poked: bool = not canceled and not t["ignored"] and time - float(t.get("down_at", -10.0)) < TOY_TAP_SECONDS \
+		and p.distance_to(t.get("toy_from", p)) < TOY_TAP_MOVE
 	_release(c)
 	var b := -1 if canceled or t["ignored"] else basket_at(p)
 	# A quick flick toward a basket throws the card into it.
 	if b < 0 and not canceled and not t["ignored"] and time - t["vel_at"] < 0.12:
 		b = _flick_target(p, t["vel"])
 	_drop(c, b)
+	if poked and is_instance_valid(c) and c.toy_poke() != "":
+		return   # (its own sound)
 	if is_instance_valid(c) and c.state != "flying":
 		Sfx.play("back")
 
@@ -664,12 +668,11 @@ func _process(delta: float) -> void:
 	_update_basket_hints(delta)
 	_check_purring()
 	_step(delta)
-	_update_demo(delta)
-	_update_tutorial()
+	_update_tutorial(delta)
 	# Nobody has touched for a while: start fresh for the next visitors.
 	if time - last_touch > IDLE_RESET and _has_progress():
 		last_touch = time
-		_demo_for = null   # the next visitors see the demo again
+		_demo_for = null   # the next visitors see "How to play" again
 		if idle.get_connections().is_empty():
 			restart()
 		else:
@@ -683,83 +686,36 @@ func _process(delta: float) -> void:
 	queue_redraw()
 
 
-## The tutorial hand shows after TUTORIAL_AFTER seconds without a goal, when the table has been quiet for a moment.
-## Off the first level (or between its steps) the wait starts again from zero.
-func _update_tutorial() -> void:
-	if hand == null or demo != "":
+## The tutorial hand: the guided round on a world's first level (see GUIDE_QUIET). While the level is teaching, the
+## hand shows the next step once the table has been quiet for a moment; after that, only after TUTORIAL_AFTER seconds
+## without a goal. Off the first level (or between its steps) the wait starts again from zero.
+func _update_tutorial(delta: float) -> void:
+	if hand == null or hand.real:   # (playing a move for real: the checks)
 		return
+	if demo == "words":
+		_demo_t += delta
+		if _demo_t >= GUIDE_WORDS:
+			demo = ""
+			banner.on = false
 	if not _tutorial_on():
 		goal_at = time
 		hand.showing = false
 		return
-	var quiet := touches.values().all(func(t): return t["ignored"]) and time - last_touch >= TUTORIAL_QUIET
-	var m: Dictionary = _tutorial_move() if quiet and time - goal_at >= TUTORIAL_AFTER else {}
+	var teaching := not _guide_taught()
+	var calm := GUIDE_QUIET if teaching else TUTORIAL_QUIET
+	var quiet := touches.values().all(func(t): return t["ignored"]) and time - last_touch >= calm
+	var m: Dictionary = _tutorial_move() if quiet and (teaching or time - goal_at >= TUTORIAL_AFTER) else {}
 	if m.is_empty():
 		hand.showing = false
 		return
 	hand.set_move(m)
 	hand.showing = true
-
-
-## The demo (see DEMO_TOUCH): waits for a new level and a move to show, plays it, then gives the table back.
-func _update_demo(delta: float) -> void:
-	if hand == null or not demos:
-		return
 	var lv: Variant = _demo_level()
-	if demo == "":
-		if lv == null or lv == _demo_for:
-			return
+	if teaching and demos and lv != _demo_for:   # the round's first step: "How to play" at every seat, once
 		_demo_for = lv
-		demo = "intro"
+		demo = "words"
 		_demo_t = 0.0
-		return
-	_demo_t += delta
-	if demo in ["intro", "look"] and lv != _demo_for:
-		_end_demo()
-		return
-	match demo:
-		"intro":
-			if _demo_t > DEMO_INTRO:
-				_end_demo()
-			elif _demo_t >= DEMO_LEAD and _hand_ready():
-				demo = "look"
-				_demo_t = 0.0
-				banner.on = true   # already now, so kids see why their touches wait
-				_let_go_all()
-		"look":
-			if _demo_t > _demo_wait():
-				_end_demo()
-			elif _hand_ready():
-				var m := _demo_move()
-				if not m.is_empty():
-					demo = "play"
-					_demo_t = 0.0
-					hand.play(m)
-		"play":
-			if _demo_t > DEMO_LONGEST:
-				_end_demo()
-		"after":
-			if _demo_t >= DEMO_AFTER:
-				_end_demo()
-
-
-func _end_demo() -> void:
-	demo = ""
-	banner.on = false
-	hand.stop()
-	goal_at = time
-	last_touch = time
-	if touches.has(DEMO_TOUCH):
-		_touch_up(DEMO_TOUCH, touches[DEMO_TOUCH]["pos"], true)
-
-
-## Every real finger lets go (as if lifted off the table, cancelled) and is not listened to again until it lifts:
-## the demo is about to start.
-func _let_go_all() -> void:
-	for idx in _down.keys():
-		_end_turn(idx)
-		_touch_up(idx, _down[idx], true)
-	_down.clear()
+		banner.on = true
 
 
 ## While anyone holds a card, both baskets open up; the one under a held card opens a bit more.
@@ -802,8 +758,9 @@ func _poke_at(p: Vector2) -> bool:
 			best_d = d
 			best = c
 	if best != null:
-		best.poke()
-		Sfx.play("poke")
+		if best.toy_poke() == "":   # it answers in its own way (Card.toy_poke)
+			best.poke()
+			Sfx.play("poke")
 		return true
 	for r in _robots():
 		var i := r.memory_at(p)

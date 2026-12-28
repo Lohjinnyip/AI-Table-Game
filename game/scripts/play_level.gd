@@ -165,7 +165,8 @@ func _hand_ready() -> bool:
 	return not stage in ["level_done", "done"]
 
 
-## The demo ("How to play", BeltLevel.DEMO_TOUCH) plays before each level, not before the repeating top stage.
+## Which level is being played (BeltLevel: the guided round's words show once per level; only level 1 has a guided
+## round), or null on the repeating top stage.
 func _demo_level() -> Variant:
 	return null if top else level_no
 

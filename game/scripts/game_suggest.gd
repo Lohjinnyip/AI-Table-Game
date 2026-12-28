@@ -556,7 +556,19 @@ func part_lights() -> Array:
 	return out
 
 
-## The tutorial hand (level 1): a suggestion waiting? Drag it onto its mat (yes, please). Otherwise, unless the
+## The guided round (BeltLevel.GUIDE_QUIET) shows putting a food on a mat; when the robot suggests something, taking
+## it (onto the mat: yes, please) and, for the next suggestion, giving it back (onto the robot: no, thanks). After
+## that the kids choose for themselves, with a hint after 10 s.
+func _guide_taught() -> bool:
+	return yes > 0 and _said_no()
+
+
+func _said_no() -> bool:
+	return mats.any(func(d): return not (d["no"] as Array).is_empty())
+
+
+## The tutorial hand (level 1): a suggestion waiting? Drag it onto its mat (yes, please; in the guided round, after
+## the first yes, the next one onto the robot: no, thanks). Otherwise, unless the
 ## robot is about to suggest, drag a food from the cloth onto the bottom mat (seat 1's; with 2 to 4 players the first
 ## mat whose part isn't done yet): the nearest food not on it.
 func _tutorial_move() -> Dictionary:
@@ -567,6 +579,8 @@ func _tutorial_move() -> Dictionary:
 			continue   # 2 to 4 players: that mat has its yeses; help the others
 		var t: Card = mats[i]["tip"]
 		if t != null and is_instance_valid(t) and not t.tweened:
+			if yes > 0 and not _said_no() and _tutorial_on():
+				return {"from": t.position, "to": CENTRE, "card": t}
 			return {"from": t.position, "to": mat_pos(i), "card": t}
 	for m in mats.size():
 		var d: Dictionary = mats[m]

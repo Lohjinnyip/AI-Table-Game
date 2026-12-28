@@ -8,10 +8,10 @@ extends Node
 ## The user's rule (25 Dec 2026): a hitch is fine while a level opens or the stage changes, never during play. So the
 ## first SKIP seconds of each case and AFTER_STAGE seconds after a stage change are not counted.
 ##
-## The "How to play" demo (28 Dec 2026): while `level.demo_blocks()` is true, kids' touches wait, so the probe drags
-## nothing then; those frames are counted on their own ("demo": the hand playing and the banner at each seat is play
-## time too, so it must be smooth). A case measures SECONDS - SKIP seconds of kids' play after the demo, but gives up
-## waiting for the demo after DEMO_MAX seconds (with a note).
+## "How to play" (28 Dec 2026, the guided round since): while its words show at the start of a world's first level
+## (`level.demo` is "words", a few seconds), the probe drags nothing; those frames are counted on their own ("demo":
+## the words at each seat and the ghost hand are play time too, so they must be smooth). A case measures
+## SECONDS - SKIP seconds of play after that, but gives up waiting after DEMO_MAX seconds (with a note).
 
 const WORLDS := []        # world ids from Menu.WORLDS ("next", "make", ...); empty: every world
 const PLAYERS := [1, 4]
@@ -22,6 +22,7 @@ const AFTER_STAGE := 2.0  # seconds not counted after a stage change
 const BEFORE_STAGE := 0.5 # ... and before it (the win that ends a stage may hitch a moment before the stage moves on)
 const SLOW_MS := 26.0     # a frame longer than this missed a screen refresh (17.5 ms at 57 Hz)
 const DEMO_MAX := 30.0    # longest wait for the demo to let kids play, per case
+const PLAY := ""          # "": drag a piece about (every world). "pour": the sand tray's heaviest water (see _pour_play)
 
 var _cases := []
 var _i := -1
@@ -40,6 +41,11 @@ var _drag_t := -1.0
 var _drag_from := Vector2.ZERO
 var _drag_to := Vector2.ZERO
 var _next_drag := SKIP
+var _fingers := {}         # "pour" play: finger index -> where it is held down (screen)
+var _plan := {}            # "pour" play: the groove's arc and the other kids' drawing spots
+var _phase := ""           # "pour" play: what kid 0 is doing (groove, lift, pick, carry, pour, end), since _phase_at
+var _phase_at := 0.0
+var _log_until := -1.0     # "pour" play: every frame is printed until then (just after each change of _phase)
 
 
 func _ready() -> void:
@@ -74,7 +80,10 @@ func _post() -> void:
 			_recent.append([_t, held, us])
 			# script_ms: the frame's game code and drawing commands (the rest of a slow frame is the GPU or waiting).
 			print("SPEED SLOW %s t=%.2f ms=%.1f held=%s new_pictures=%d script_ms=%.1f%s" % [_cases[_i]["name"], _t,
-				us / 1000.0, held, made, (_pre - _t0) / 1000.0, (" demo=" + demo) if demo != "" else ""])
+				us / 1000.0, held, made, (_pre - _t0) / 1000.0, ((" demo=" + demo) if demo != "" else "") + _play_note()])
+		elif _t <= _log_until:
+			print("SPEED FRAME %s t=%.2f ms=%.1f script_ms=%.1f%s" % [_cases[_i]["name"], _t, us / 1000.0,
+				(_pre - _t0) / 1000.0, _play_note()])
 	_last_post = now
 	while not _recent.is_empty() and _recent[0][0] < _t - BEFORE_STAGE:
 		_recent.pop_front()
@@ -110,6 +119,10 @@ func _process(delta: float) -> void:
 
 
 func _open() -> void:
+	_lift_all()
+	_plan = {}
+	_phase = ""
+	_log_until = -1.0
 	_t = 0.0
 	_quiet_until = 0.0
 	_recent.clear()
@@ -142,11 +155,11 @@ func _jump() -> void:
 		_note = "level_%d_not_reachable_measured_level_1" % LEVEL
 
 
-## The demo's state while it makes kids' touches wait ("look", "play", "after"); "" when kids can play.
+## "words" while "How to play" shows at the start of the guided round; "" otherwise.
 func _demo() -> String:
 	var w: Node = _game().world if _game() != null and "world" in _game() else null
-	if w != null and w.has_method("demo_blocks") and w.demo_blocks():
-		return str(w.demo) if "demo" in w else "on"
+	if w != null and "demo" in w and str(w.demo) != "":
+		return str(w.demo)
 	return ""
 
 
@@ -169,6 +182,11 @@ func _watch_stage() -> void:
 
 
 func _report() -> void:
+	if PLAY == "pour" and _game().world != null and "pools" in _game().world:
+		var most := 0
+		for pl in _game().world.pools:
+			most = maxi(most, pl["cells"].size())
+		_note = ("%s," % _note if _note != "" else "") + "pools_%d_biggest_%d_cells" % [_game().world.pools.size(), most]
 	var held: Array = _real[true]
 	var idle: Array = _real[false]
 	var demo: Array = _real["demo"]
@@ -188,6 +206,9 @@ func _screen(at_canvas: Vector2) -> Vector2:
 ## Plays along like a child: every 1.2 s, presses on a card (or a random spot), drags it 60% of the way to the
 ## middle over 0.6 s and lets go. Nothing while the demo makes touches wait (a drag already going is let go).
 func _play(delta: float) -> void:
+	if PLAY == "pour" and "pools" in _game().world:
+		_pour_play()
+		return
 	if _demo() != "":
 		if _drag_t >= 0.0:
 			var let_go := InputEventScreenTouch.new()
@@ -233,3 +254,132 @@ func _play(delta: float) -> void:
 	down.pressed = true
 	Input.parse_input_event(down)
 	_drag_t = 0.0
+
+
+## "pour" play, the sand tray's heaviest water (28 Dec 2026). Kid 0's finger draws a long groove (an arc about 1.8 rad
+## round, 300 px from the middle), then takes the watering can from its tray and pours along the groove until the case
+## ends, so one pool keeps growing toward its biggest (POOL_CELLS) and is redrawn often. Kids 1 to 3, if any,
+## draw circles in the sand at their own seats all along (four fingers on the sand). All of it counts as "held".
+func _pour_play() -> void:
+	var w: Node = _game().world
+	if _demo() != "":
+		_lift_all()
+		return
+	var u := _kids_t
+	if u <= 0.0:
+		return
+	_drag_t = 0.0
+	if _plan.is_empty():
+		_plan = _make_plan(w)
+	var end := SECONDS - SKIP - 0.5
+	var K: Dictionary = w.get_script().get_script_constant_map()   # (game_free.gd has no class_name)
+	var can_slot: Vector2 = w.slot_pos(0, (K["SLOTS"] as Array).find("can"))
+	var ph := "groove" if u < 2.4 else "lift" if u < 2.6 else "pick" if u < 3.0 else "carry" if u < 3.6 else \
+		"pour" if u < end else "end"
+	if ph != _phase:
+		_phase = ph
+		_phase_at = _t
+		_log_until = _t + 0.4
+	if u < 2.4:
+		_finger(1, _arc_at(u / 2.4))
+	elif u < 2.6:
+		_lift(1)
+	elif u < 3.0:
+		_finger(1, can_slot)
+	elif u < end:
+		var k := clampf((u - 3.6) / maxf(end - 4.6, 1.0), 0.0, 1.0)
+		var target := _arc_at(0.1 + 0.8 * k)
+		var f := target
+		for i in 6:   # a held card faces the nearest edge, so the spout turns as the finger moves
+			f = target - (K["POUR_AT"] as Vector2).rotated(w.facing(f))
+		if u < 3.6:
+			f = can_slot.lerp(f, (u - 3.0) / 0.6)
+		_finger(1, f)
+	else:
+		_lift(1)
+	var circles: Array = _plan["circles"]
+	for s in circles.size():
+		if u < end:
+			_finger(2 + s, (circles[s] as Vector2) + Vector2.from_angle(u * TAU / 3.0) * 55.0)
+		else:
+			_lift(2 + s)
+
+
+## For a "pour" play frame's line: what kid 0 was doing (and for how long), the pools, the last sounds played.
+func _play_note() -> String:
+	if PLAY == "" or _phase == "":
+		return ""
+	var w: Node = _game().world
+	var cells := 0
+	for pl in w.pools:
+		cells = maxi(cells, pl["cells"].size())
+	var heard: Array = Sfx.recent.slice(maxi(0, Sfx.recent.size() - 3))
+	return " play=%s+%.2f pools=%d cells=%d sounds=%s" % [_phase, _t - _phase_at, w.pools.size(), cells,
+		",".join(PackedStringArray(heard))]
+
+
+## Where the groove goes (round kid 0's seat, starting where no piece lies) and where the other kids draw.
+func _make_plan(w: Node) -> Dictionary:
+	var C: Vector2 = BeltLevel.CENTRE
+	var a0: float = (w.slot_pos(0, 0) - C).angle()
+	var plan := {"arc": [a0 - 0.9, a0 + 0.9, 300.0], "circles": []}
+	for j in 21:
+		var am := a0 + (j - 10) * 0.12
+		if _clear(w, C + Vector2.from_angle(am - 0.9) * 300.0):
+			plan["arc"] = [am - 0.9, am + 0.9, 300.0]
+			break
+	for s in range(1, _cases[_i]["players"]):
+		var a: float = (w.slot_pos(s, 0) - C).angle()
+		var c := C + Vector2.from_angle(a) * 330.0
+		for j in 21:
+			var p := C + Vector2.from_angle(a + (j - 10) * 0.08) * 330.0
+			if _clear(w, p + Vector2(55.0, 0.0)):
+				c = p
+				break
+		plan["circles"].append(c)
+	return plan
+
+
+func _clear(w: Node, p: Vector2) -> bool:
+	for n in w.find_children("*", "Node2D", true, false):
+		if n is Card and n.is_visible_in_tree() and (n as Card).target_pos.distance_to(p) < 60.0:
+			return false
+	return true
+
+
+func _arc_at(k: float) -> Vector2:
+	var arc: Array = _plan["arc"]
+	return BeltLevel.CENTRE + Vector2.from_angle(lerpf(arc[0], arc[1], k)) * float(arc[2])
+
+
+## Finger `index` held down at `p` (the level's own coordinates): pressed if it wasn't, else dragged there.
+func _finger(index: int, p: Vector2) -> void:
+	var s := _screen(_game().world.get_global_transform_with_canvas() * p)
+	if not _fingers.has(index):
+		var down := InputEventScreenTouch.new()
+		down.index = index
+		down.position = s
+		down.pressed = true
+		Input.parse_input_event(down)
+	else:
+		var d := InputEventScreenDrag.new()
+		d.index = index
+		d.position = s
+		d.relative = s - (_fingers[index] as Vector2)
+		Input.parse_input_event(d)
+	_fingers[index] = s
+
+
+func _lift(index: int) -> void:
+	if _fingers.has(index):
+		var up := InputEventScreenTouch.new()
+		up.index = index
+		up.position = _fingers[index]
+		up.pressed = false
+		Input.parse_input_event(up)
+		_fingers.erase(index)
+
+
+func _lift_all() -> void:
+	for i in _fingers.keys():
+		_lift(i)

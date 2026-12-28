@@ -296,15 +296,30 @@ func _hand_ready() -> bool:
 	return phase == Phase.FIND and step == "" and queue.is_empty()
 
 
-## The demo plays before each round, not before the top stage.
+## Which round is being played (BeltLevel: the guided round's words), or null on the top stage.
 func _demo_level() -> Variant:
 	return null if top else variant
 
 
+## The guided round (BeltLevel.GUIDE_QUIET): the robot waters first, then the hand shows shaking a hiding place and
+## showing the robot what popped out; once one vegetable has been shown, the kids work out what else it needs to see,
+## with a hint after 10 s.
+func _guide_taught() -> bool:
+	return taught > 0
+
+
 ## What to do next: show the robot a vegetable that's out and would help (drag it onto the robot), or shake the
-## place that hides one. A place whose vegetable is out but doesn't help is blocked (it drops one at a time):
+## place that hides one. (Before the first is shown, the guided round: any place, and whatever pops out.) A place whose vegetable is out but doesn't help is blocked (it drops one at a time):
 ## showing that one to the robot frees it.
 func _tutorial_move() -> Dictionary:
+	if taught == 0:   # the guided round: how to find one and show it, not which (the first place, what pops out)
+		for s in spots:
+			var c: Card = s["card"]
+			if c != null and is_instance_valid(c) and c.state == "loose":
+				return {"from": c.position, "to": CENTRE, "card": c}
+		for i in spots.size():
+			if not (spots[i]["items"] as Array).is_empty() and (spots[i]["card"] == null or not is_instance_valid(spots[i]["card"])):
+				return {"at": spot_pos(i)}
 	for s in spots:
 		var c: Card = s["card"]
 		if c != null and is_instance_valid(c) and c.state == "loose" and helps_item(c.item):

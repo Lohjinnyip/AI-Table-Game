@@ -285,9 +285,11 @@ For a new world, level or feature (28 Dec 2026). Work through it in order.
    `PlayLevel` (`play_level.gd`), which gives levels, the top stage, the robot, cards and touches; and an entry in
    `Menu.WORLDS` with a title in all three languages in `TEXT` (`scripts/menu.gd`). Try it on the PC with F5 (the
    mouse is one touch).
-6. **"How to play":** every level needs a demo move: `_demo_level()`, `_hand_ready()` and `_demo_move()` (or
-   `_tutorial_move()`), one real move that shows what kids do on that level. A choice that must stay the kids' own
-   is shown only (`"show_only": true`). Add the game to `tests/check_demo.gd`.
+6. **"How to play":** level 1 is a guided round. The ghost hand shows each step of one round (`_tutorial_move()`
+   gives the next step from the game's state, including taps on bells and levers), and a kid does it. Say when the
+   level has taught every kind of step in `_guide_taught()`, usually after the robot's first turn. Until then the
+   hand shows each step at once; after it, only after 10 s. Teach how a step is done, not the answer to the puzzle.
+   Also give `_demo_level()` and `_hand_ready()`. Add the game to `tests/check_guide.gd` and `tests/check_tutorial.gd`.
 7. **Round table, any seat:** it must work with 1, 2, 3 or 4 players sitting anywhere round the circle, and face each
    player. Prefer playing together to racing.
 8. **Kids:** no scrolling (everything fits at once); few words, in normal case, never ALL CAPS; English, Malay

@@ -2,7 +2,8 @@
 
 Written 28 Dec 2026 for the user, from research on Pok Pok and a look at all 15 games. These are possibilities to choose from.
 **Built so far:** game 15 is a sand tray (the README chat, 28 Dec); game 13 has the trial (eggs to crack,
-jelly poke, hatchlings that hop; 28 Dec, see the dev log). Everything else here is not built yet.
+hatchlings that hop; 28 Dec, see the dev log); every game has the small toys C, D and H (pieces answer a
+poke, press-press-pop, the roly-poly robot; 28 Dec). Everything else here is not built yet.
 
 ---
 

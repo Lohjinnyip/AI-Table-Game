@@ -618,6 +618,12 @@ const TUT_CLEAR := 165.0             # nothing else this near a home
 var _tut_home := {}                  # group (see group_of) -> Vector2
 
 
+## The guided round (BeltLevel.GUIDE_QUIET) shows gathering the first kind and drawing a loop round it; the other
+## groups the kids find themselves, with a hint after 10 s.
+func _guide_taught() -> bool:
+	return _done_count > 0
+
+
 ## The hand's move is asked for every frame while it shows, and working it out with 2 to 4 kids took ~0.5 ms on the PC
 ## (~6 ms on the table, every frame). So it is worked out again only when something it reads has changed (_tut_state);
 ## otherwise the last answer is given again, which is what working it out again would give.
@@ -1163,27 +1169,3 @@ func _paint_sign(way: String, picked: bool, done: bool, k: String) -> void:
 			cv.draw_circle(Vector2.from_angle(j * TAU / 3.0 - PI / 2.0) * 11.0, 8.0, Color(PAINTS[j]))
 	else:
 		Things.draw(cv, Things.plain(k, Color("b8a58c")), Vector2(0, 2), 20.0)
-
-
-## The demo ("How to play", BeltLevel.DEMO_TOUCH), before each level, one real move: level 1 as the helper hand (a loop,
-## or a plant moved); level 2 a tap on a stone with the wrong number of loops (too few: kinds get mixed, so the kids
-## see why the number matters and still find the right one); level 3 a tap on the colour sign (the kids try shape).
-func _demo_move() -> Dictionary:
-	if level_no == 1:
-		return _tutorial_move()
-	if stage != "play" or not grouping.is_empty() or win_in > 0.0 or _any_held():
-		return {}
-	var spots: Array[Vector2] = []
-	if level_no == 2:
-		var k := 2 if kinds.size() != 2 else 3
-		for side in stone_sides():
-			spots.append(stone_pos(k, side))
-	else:
-		for side in (1 if Players.count == 1 else Players.count):
-			spots.append(sign_pos("colour", side))
-	var front := CENTRE + Vector2.from_angle(Players.seats[0]) * TABLE_R
-	var best: Vector2 = spots[0]
-	for s in spots:
-		if s.distance_to(front) < best.distance_to(front):
-			best = s
-	return {"at": best}

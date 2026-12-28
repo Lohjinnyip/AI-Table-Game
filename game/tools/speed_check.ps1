@@ -9,6 +9,8 @@ From the AI-Table-Game folder:
   powershell -ExecutionPolicy Bypass -File game\tools\speed_check.ps1                       # every world, 1 and 4 players (~10 min)
   powershell -ExecutionPolicy Bypass -File game\tools\speed_check.ps1 -Worlds next,make     # just these worlds (ids in scripts\menu.gd)
   powershell -ExecutionPolicy Bypass -File game\tools\speed_check.ps1 -Worlds next -Players 1,2,3,4 -Level 3
+  powershell -ExecutionPolicy Bypass -File game\tools\speed_check.ps1 -Worlds free -Play pour -Seconds 22
+      # the sand tray's heaviest water: a long groove, the can pouring along it, the other kids drawing
 
 Reading the table: "held" is while a card is being dragged, "idle" the rest, "demo" while the "How to play" demo makes
 kids' touches wait (the ghost hand plays; each case still measures the full time of kids' play after it). 57 fps is
@@ -24,6 +26,7 @@ param(
     [string[]]$Players = @("1", "4"),
     [int]$Level = 1,
     [int]$Seconds = 16,
+    [string]$Play = "",
     [string]$Table = "192.168.100.213:5555",
     [switch]$KeepProbeInstalled
 )
@@ -54,6 +57,7 @@ try {
     $probe = $probe -replace '(?m)^const PLAYERS := \[[^\]]*\]', ("const PLAYERS := [" + ($Players -join ", ") + "]")
     $probe = $probe -replace '(?m)^const LEVEL := \d+', "const LEVEL := $Level"
     $probe = $probe -replace '(?m)^const SECONDS := [\d.]+', "const SECONDS := $Seconds.0"
+    $probe = $probe -replace '(?m)^const PLAY := ""', "const PLAY := `"$Play`""
     [IO.File]::WriteAllText((Join-Path $work "speed_probe.gd"), $probe)
     [IO.File]::AppendAllText((Join-Path $work "project.godot"), "`n[autoload]`n`nSpeedProbe=`"*res://speed_probe.gd`"`n")
 

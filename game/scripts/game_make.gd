@@ -38,7 +38,7 @@ extends "res://scripts/play_level.gd"
 ##          tap squashes the egg and cracks it more; the third pops it open and the critter peeks out. Eggs nobody
 ##          taps open by themselves after EGG_AUTO seconds, one by one, so nobody gets stuck. A wish comes true (the
 ##          glow and the dance) when its egg opens, and the level ends once every egg is open.
-##   Jelly poke: a quick tap on any critter (no drag) makes it boing like a jelly.
+##   Poke a critter: a quick tap makes it hop (Card.toy_poke, shared by every game; the third tap in a row pops).
 ##   Hatchlings potter: an opened critter hops slowly about its nest now and then.
 
 const CritterCard := preload("res://scripts/critter_card.gd")
@@ -60,15 +60,13 @@ const HINT_AFTER := 12.0
 const HINT_EVERY := 6.0
 const RESTING_MAX := 6             # critters lying about on the open table at most (the oldest goes home)
 const HOME_SNAP := 70.0            # let go this close to its own shelf place (or egg), a critter goes home
-# Toy play (see the top): eggs, jelly pokes, hatchlings that potter about.
+# Toy play (see the top): eggs to crack, hatchlings that potter about.
 const EGG_TAPS := 3                # taps that crack a new egg open
 const EGG_AUTO := 6.0              # seconds after which a new egg nobody tapped opens by itself ...
 const EGG_STAGGER := 0.7           # ... one after another
 const EGG_TAP_R := 52.0            # how near a nest a tap counts
 const EGG_SQUISH := 0.3            # seconds an egg squashes after a tap
 const EGG_SCALE := 1.2             # a new egg is a little bigger than the waiting ones
-const POKE_SECONDS := 0.3          # a critter picked up and let go this quickly ...
-const POKE_MOVE := 22.0            # ... without moving this far is a poke: it boings like a jelly
 const HOP_R := 24.0                # an opened hatchling potters about this far from its nest ...
 const HOP_EVERY := Vector2(2.5, 5.0)   # ... every few seconds (random between these)
 
@@ -127,7 +125,6 @@ var egg_age: Array[float] = []     # seconds since the egg came (negative: waiti
 var egg_hit: Array[bool] = []      # its critter makes a wish come true
 var egg_squish: Array[float] = []
 var hop_in: Array[float] = []      # seconds until the hatchling there hops again
-var _picked := {}                  # card -> [time, position] when a finger picked it up (see POKE_SECONDS)
 
 
 func _ready() -> void:
@@ -170,7 +167,6 @@ func _start_level(n: int) -> void:
 	granted = 0
 	idle_time = 0.0
 	hint_time = 0.0
-	_picked.clear()
 	var n_eggs := EGG_ANGLES.size()
 	sealed.resize(n_eggs)
 	sealed.fill(false)
@@ -522,19 +518,9 @@ func _on_hold(p: Vector2) -> void:
 	robot.look_at_pos = p
 
 
-func _held_state(c: Card) -> String:
-	_picked[c] = [time, c.position]
-	return super(c)
-
-
 func _drop(c: Card, _b: int) -> void:
 	c.state = "belt"
 	idle_time = 0.0
-	# Picked up and let go at once, where it was: a poke. It boings like a jelly (wherever it was, it stays).
-	var pk: Array = _picked.get(c, [])
-	_picked.erase(c)
-	if not pk.is_empty() and time - pk[0] < POKE_SECONDS and c.target_pos.distance_to(pk[1]) < POKE_MOVE:
-		_jelly(c)
 	var was := on_plate.find(c)
 	if was >= 0:
 		on_plate[was] = null
@@ -572,13 +558,6 @@ func _let_go(c: Card) -> void:
 		var o: Card = resting.pop_front()
 		if is_instance_valid(o):
 			_go_home(o)
-
-
-## A poked critter boings: it pops up a little bigger, squashes and settles back (one slow bounce, no flicker).
-func _jelly(c: Card) -> void:
-	c.scale = Vector2.ONE * c.scale.x * 1.25
-	c.squish(1.8)
-	Sfx.play("boop", 1.3)
 
 
 func _go_home(c: Card) -> void:
@@ -696,6 +675,12 @@ func _play_tap(p: Vector2) -> bool:
 	return false
 
 
+## The guided round (BeltLevel.GUIDE_QUIET) shows putting two critters on the plates and, once the robot has hatched
+## them, cracking the eggs; the next pair the kids pick themselves, with a hint after 10 s.
+func _guide_taught() -> bool:
+	return hatches > 0 and not sealed.has(true)
+
+
 ## The tutorial hand (level 1): drag a critter that isn't on a plate to an empty plate. Nothing while the robot thinks
 ## or a critter is held.
 func _tutorial_move() -> Dictionary:
@@ -703,7 +688,7 @@ func _tutorial_move() -> Dictionary:
 		return {}
 	var e := sealed.find(true)   # a new egg first: tap it (press, press, press)
 	if e >= 0:
-		return {"at": egg_pos(e)}
+		return {"at": egg_pos(e), "taps": EGG_TAPS}
 	var k := on_plate.find(null)
 	if k < 0:
 		return {}

@@ -139,6 +139,35 @@ func near_card(p: Vector2, r: float) -> bool:
 	return false
 
 
+## Takes the watering can from kid 0's tray with finger 1 and holds it so its water lands on `to` for `n` frames.
+func pour_at(to: Vector2, n: int) -> void:
+	var slot: Vector2 = level.slot_pos(0, Free.SLOTS.find("can"))
+	touch(1, slot, true)
+	await frames(2)
+	var can: Card = level.touches[1]["card"]
+	# Where the finger goes so the water lands on `to`. A held card turns to face the nearest edge wherever it is, so
+	# moving the finger turns the spout too: aiming once (then correcting) could leave it several px off near the
+	# middle, on flat sand that soaks the water up instead of a hole beside it (seen when a busy PC moved the spots).
+	var f: Vector2 = to
+	for k in 8:
+		f = to - Free.POUR_AT.rotated(level.facing(f))
+	for k in 6:
+		drag(1, slot.lerp(f, (k + 1) / 6.0))
+		await frames(1)
+	await wait_until(func(): return level.pour_spot(can).distance_to(to) < 1.5, 200)   # (moved and turned)
+	await frames(n)
+	last_pour = level.pour_spot(can)
+	touch(1, f, false)
+	await frames(3)
+
+
+var last_pour := Vector2.ZERO
+
+
+func heard(sound: String) -> bool:
+	return Sfx.recent.has(sound)
+
+
 ## Rubs back and forth over p with finger 2.
 func rub(p: Vector2) -> void:
 	var pts := []
@@ -268,10 +297,10 @@ func _initialize() -> void:
 	var mid: Vector2 = (sp[0] as Vector2).lerp(sp[1], 0.5)
 	var across: Vector2 = ((sp[1] as Vector2) - sp[0]).normalized().orthogonal()
 	await stroke([sp[0], sp[1]])
-	check(level.height_at(mid) <= Free.GROOVE_H and level.height_at(mid + across * 23.0) > Free.BASE
-		and level.height_at(mid - across * 23.0) > Free.BASE,
+	check(level.height_at(mid) <= Free.GROOVE_H and level.height_at(mid + across * 20.0) > Free.BASE
+		and level.height_at(mid - across * 20.0) > Free.BASE,
 		"a finger on open sand draws a groove (%d) with a ridge each side (%d, %d)" % [level.height_at(mid),
-		level.height_at(mid + across * 23.0), level.height_at(mid - across * 23.0)])
+		level.height_at(mid + across * 20.0), level.height_at(mid - across * 20.0)])
 	check(level.things.all(func(c): return not c.lifted), "drawing picks nothing up")
 	await frames(2)
 	check(not level._sand_dirty and level._img.get_data() == level.hm, "the sand's picture follows the heights (sent once a frame)")
@@ -296,11 +325,11 @@ func _initialize() -> void:
 	across = ((sp[1] as Vector2) - sp[0]).normalized().orthogonal()
 	await stroke([level.slot_pos(0, 1), sp[0], sp[1]], 1)
 	var teeth := 0
-	for o in Free.RAKE_TEETH:
-		if level.height_at(mid + across * o) < Free.BASE - 10:
+	for o in Free.RAKE_TEETH:   # (a tooth is thinner than a cell: the deepest of three probes across it)
+		if [-2.5, 0.0, 2.5].map(func(k): return level.height_at(mid + across * (o + k))).min() < Free.BASE - 10:
 			teeth += 1
 	check(teeth == 3 and level.height_at(mid + across * 6.5) > level.height_at(mid),
-		"the rake draws three thin lines (%d)" % teeth)
+		"the rake draws three thin lines (%d: %s)" % [teeth, str(Free.RAKE_TEETH.map(func(o): return level.height_at(mid + across * o)))])
 	# The spade: a hole with a heap beside it.
 	sp = open_spot(60.0, 95.0)
 	var hole: Vector2 = sp[0]
@@ -336,17 +365,20 @@ func _initialize() -> void:
 	var car: Card = level.toys.filter(func(t): return t.kind == "car" and not t.out)[0]
 	await stroke([car.position, (sp[0] as Vector2).lerp(sp[1], 0.5)], 1)
 	var start: Vector2 = car.target_pos
-	var car_fast := 0.0
+	var went := 0.0   # (averaged over the frames: one frame's step over the next frame's time would be noisy)
+	var took := 0.0
 	var was: Vector2 = car.target_pos
 	var in_groove := true
 	for f in 40:
 		await process_frame
-		car_fast = maxf(car_fast, car.target_pos.distance_to(was) / root.get_process_delta_time())
+		went += car.target_pos.distance_to(was)
+		took += root.get_process_delta_time()
 		was = car.target_pos
 		in_groove = in_groove and level.height_at(car.target_pos) <= Free.GROOVE_H + 6
 	check(car.out and car.target_pos.distance_to(start) > 40.0 and in_groove,
 		"a car put in a groove drives along it (%.0f px)" % car.target_pos.distance_to(start))
-	check(car_fast <= Free.CAR_SPEED * 1.05, "calmly (at most %.0f px a second)" % car_fast)
+	var car_fast := went / maxf(took, 0.001)
+	check(car_fast <= Free.CAR_SPEED * 1.1, "calmly (%.0f px a second)" % car_fast)
 	var lo_d := INF
 	var stayed := true
 	for f in 400:
@@ -361,7 +393,7 @@ func _initialize() -> void:
 	await frames(60)
 	check(car.target_pos.distance_to(rest) < 1.0, "a car on flat sand rests")
 	# The ball rolls down a heap, slows down and stops, staying on the sand.
-	sp = open_spot(60.0, 120.0)
+	sp = open_spot(60.0, 100.0)
 	await stroke([level.slot_pos(0, 2), sp[0]], 1)
 	var top: Vector2 = (sp[0] as Vector2) + ((sp[0] as Vector2) - C).normalized().orthogonal() * 46.0
 	var ball: Card = level.toys.filter(func(t): return t.kind == "ball" and not t.out)[0]
@@ -372,9 +404,83 @@ func _initialize() -> void:
 	check(await wait_until(func(): return ball.vel == Vector2.ZERO, 900) and Free.on_sand(ball.target_pos, Free.BALL_R),
 		"it slows down and stops, on the sand")
 	# Let go over the boards, a toy goes back to its tray.
-	await move(ball, level.slot_pos(0, 5) + Vector2(0, -4))
-	check(not ball.out and await wait_until(func(): return ball.position.distance_to(level.slot_pos(0, 5)) < 3.0, 200),
+	await move(ball, level.slot_pos(0, Free.SLOTS.find("ball")) + Vector2(0, -4))
+	check(not ball.out and await wait_until(func(): return ball.position.distance_to(level.slot_pos(0, Free.SLOTS.find("ball"))) < 3.0, 200),
 		"a toy let go over the boards goes back to its tray")
+
+	# E. Water: the tray's watering can wets the sand where it pours; on flat sand it soaks in.
+	check(level.tool_at(level.slot_pos(0, Free.SLOTS.find("can"))) == Free.SLOTS.find("can"), "every tray holds a watering can")
+	sp = open_spot(10.0, 110.0)
+	var wet_spot: Vector2 = sp[0]
+	Sfx.recent.clear()
+	await pour_at(wet_spot, 40)
+	check(level.wet_at(wet_spot) > 150 and level.water_at(wet_spot) == 0
+		and level._pool_of[level.cell_at(wet_spot)] == 0,
+		"the can pours: flat sand goes wet (%d), the water soaks in" % level.wet_at(wet_spot))
+	check(heard("pour"), "pouring sounds like pouring")
+	await frames(2)
+	check(not level._water_dirty and level._wimg.get_data() == level.ww, "the water's picture follows (sent once a frame)")
+	# Poured beside a spade hole, the water runs down into it and fills it slowly.
+	sp = open_spot(10.0, 85.0)
+	var pit: Vector2 = sp[0]
+	await stroke([level.slot_pos(0, 2), pit], 1)
+	var side: Vector2 = -(pit - C).normalized().orthogonal()   # (the heap is on the other side)
+	for k in 8:   # a side where the sand round the hole is flat (not an earlier groove, which the water would take)
+		var dk := Vector2.from_angle(k * TAU / 8.0)
+		var flat := true
+		for r in [24.0, 30.0, 36.0, 42.0]:
+			for o in [-8.0, 0.0, 8.0]:
+				if level.height_at(pit + dk * r + dk.orthogonal() * o) != Free.BASE:
+					flat = false
+		if flat:
+			side = dk
+			break
+	Sfx.recent.clear()
+	await pour_at(pit + side * 26.0, 20)
+	check(level.pools.size() > 0 and await wait_until(func(): return level.water_at(pit) > 0, 60),
+		"water poured beside a hole runs down into it%s" % ("" if level.water_at(pit) > 0 else
+		" (pools %d, hole %d deep, poured %.0f px from the target, wet there %d)" % [level.pools.size(),
+		level.height_at(pit), last_pour.distance_to(pit + side * 26.0), level.wet_at(pit + side * 26.0)]))
+	check(heard("plip"), "a plip as it reaches the water")
+	var low: int = level.water_at(pit)
+	await pour_at(pit + side * 26.0, 80)
+	await frames(10)
+	check(level.water_at(pit) > low + 20, "more water: the pool fills up (%d, then %d)%s" % [low, level.water_at(pit),
+		"" if level.water_at(pit) > low + 20 else " pools %s, poured %.0f px off, hole %d" % [str(level.pools.map(func(pl):
+		return [int((pl["centre"] as Vector2).distance_to(pit)), snappedf(pl["level"], 0.1), int(pl["vol"]), pl["cells"].size(), pl["filled"]])),
+		last_pour.distance_to(pit + side * 26.0), level.height_at(pit)]])
+	check(level.wet_at(pit + side * 26.0) > 150, "the sand it ran over is wet")
+	# A castle from wet sand is a wet one.
+	Sfx.recent.clear()
+	await stroke([level.slot_pos(0, 0), wet_spot], 1)
+	check(not level.castles.is_empty() and level.castles[-1]["wet"], "a castle from wet sand is a wet one (taller, darker)")
+	check(heard("pat"), "the bucket goes pat-pat")
+	# A ball put in the pool wades in with a splash.
+	Sfx.recent.clear()
+	await move(ball, pit)
+	await wait_until(func(): return ball.wading, 120)   # (let go at the shallow edge, it rolls in)
+	check(ball.out and ball.wading and heard("splash"), "a ball put in the water splashes (and slows down in it)%s" % (
+		"" if ball.out and ball.wading else " (out %s, wading %s, water %d, %.0f px from the hole)" % [ball.out,
+		ball.wading, level.water_at(ball.target_pos), ball.target_pos.distance_to(pit)]))
+	await move(ball, level.slot_pos(0, Free.SLOTS.find("ball")) + Vector2(0, -4))
+	# The water soaks away (here at once), leaving wet sand.
+	for pl in level.pools:
+		pl["vol"] = 0.0
+		pl["paint_in"] = 0.0
+	check(await wait_until(func(): return level.pools.is_empty() and level.water_at(pit) == 0, 300)
+		and level.wet_at(pit) > 150, "a pool soaks away, the sand stays wet")
+	# Sounds for the sand: every one is made, and a finger on dry sand scratches.
+	var names := ["sand", "squish", "rake", "smooth", "dig", "pat", "flag", "crumble", "bury", "pour", "plip", "splash",
+		"putt", "honk", "bonk", "roll", "sparkle", "tink"]
+	check(names.all(func(n): return Sfx._made.has(n)), "every sand tray sound is made")
+	sp = open_spot(50.0, 50.0)
+	Sfx.recent.clear()
+	await stroke([sp[0], sp[1]])
+	check(heard("sand"), "a finger in dry sand scratches")
+	Sfx.recent.clear()
+	sp = open_spot(10.0, 60.0)
+	await stroke([level.slot_pos(0, 2), sp[0]], 1)
+	check(heard("dig"), "the spade crunches")
 
 	# A sandbox: nothing to finish.
 	await frames(300)

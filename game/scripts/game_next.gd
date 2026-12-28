@@ -388,6 +388,12 @@ func _play_tap(p: Vector2) -> bool:
 	return false
 
 
+## The guided round (BeltLevel.GUIDE_QUIET) shows filling the first wagon; what comes next after that the kids work
+## out, with a hint after 10 s.
+func _guide_taught() -> bool:
+	return filled > 0 or pattern_i > 0
+
+
 ## The tutorial hand (level 1): drag the shape that comes next, from the nearest card of it, to the glowing wagon.
 func _tutorial_move() -> Dictionary:
 	if stage != "play" or pause > 0.0 or next_i >= WAGONS or _any_held() or patterns.is_empty():
@@ -694,20 +700,3 @@ func _draw_star(p: Vector2, r: float) -> void:
 		pts.append(p + Vector2.from_angle(j * PI / 5.0 - PI / 2.0) * (r if j % 2 == 0 else r * 0.5))
 	Things._soft_poly(cv, pts, r * 0.12, Robot.SUN)
 	cv.draw_circle(p + Vector2(-r * 0.2, -r * 0.2), r * 0.16, Color(1, 1, 1, 0.6))
-
-
-## The demo ("How to play", BeltLevel.DEMO_TOUCH), before each level, one real move: level 1 as the helper hand (the
-## shape that comes next); levels 2 and 3 the nearest shape into the next wagon (kids load any shapes they like there).
-func _demo_move() -> Dictionary:
-	if level_no == 1:
-		return _tutorial_move()
-	if stage != "play" or next_i >= WAGONS or autofill or _any_held():
-		return {}
-	var to := wagon_pos(next_i)
-	var pick: Card = null
-	for c in _grabbable():
-		if pick == null or c.position.distance_to(to) < pick.position.distance_to(to):
-			pick = c
-	if pick == null:
-		return {}
-	return {"from": pick.position, "to": to, "card": pick}

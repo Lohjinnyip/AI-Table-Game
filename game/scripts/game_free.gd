@@ -16,6 +16,15 @@ extends "res://scripts/play_level.gd"
 ## D. Toys that use what you made: each tray also holds a car and a ball. A car put in a groove drives along it
 ##               (and turns round at the end); a ball rolls down slopes, along grooves and into holes. A finger, car,
 ##               ball or smoother through a castle knocks it down into a heap.
+## E. Water (the user, 28 Dec: "add the water and sand sounds to the sandbox, also lots of sound effects"): each tray
+##               also holds a watering can. Held over the sand it pours: the sand there goes dark (wet, and it stays
+##               wet), and the water runs downhill, leaving a wet trail, into the hole or groove below, which fills
+##               slowly and soaks away again over a minute. Castles from wet sand are a little taller and darker. Cars
+##               wade slowly through water and balls slow down in it, with a splash.
+## Sounds: everything in the tray makes its own (sand scratching under a finger, squelching when wet, the rake's
+##               ticks, the smoother's hush, the spade's crunch, the bucket's pat-pat, a flag's ting, a castle's
+##               crumble, pouring, plips and splashes, the cars' putt-putt and beep, the ball's bonk and roll, a
+##               tink when rubbing near something buried and a sparkle when it comes up). They live in scripts/sfx.gd.
 ## The AI part stays: things that lie together AND look alike to the robot get a soft loop round them, and a reaction
 ## stone from round the robot dropped on a thing teaches it; the robot guesses the rest (nearest neighbour).
 ##
@@ -59,6 +68,7 @@ const HOLE_H := 60                 # deeper than this is a hole (only the spade 
 const GROOVE_H := 108              # deeper than this is a groove a car can drive along
 const FINGER_R := 14.0
 const FINGER_GAP := 7.0            # px between a stroke's stamps
+const RAKE_GAP := 4.0              # (the rake's teeth are thin: closer, so its lines don't show gaps)
 const RAKE_TEETH := [-13.0, 0.0, 13.0]
 const SMOOTH_R := 30.0
 const UNCOVER_R := 40.0            # rubbing this close to a buried thing digs it up a little
@@ -66,11 +76,12 @@ const DUG_AT := 0.3                # cover left when a buried thing pops up
 
 ## The kids' trays: at each seat, round the boards, the same for everyone. Tools stay; the car and ball start there.
 const TRAY_R := 492.0
-const SLOTS := ["bucket", "rake", "spade", "smoother", "car", "ball"]
-const SLOT_STEP := 0.1396          # 8 degrees between slots
+const SLOTS := ["bucket", "rake", "spade", "smoother", "can", "car", "ball"]
+const SLOT_STEP := 0.1222          # 7 degrees between slots (seven slots: with 3 kids, 8 would reach a house button)
 const TOOL_SIZE := 26.0
-const TOOLS := ["bucket", "rake", "spade", "smoother"]
-const TOOL_COLOURS := {"bucket": Color("e27d8c"), "rake": Color("6f8fc4"), "spade": Color("eeb050"), "smoother": Color("8cc084")}
+const TOOLS := ["bucket", "rake", "spade", "smoother", "can"]
+const TOOL_COLOURS := {"bucket": Color("e27d8c"), "rake": Color("6f8fc4"), "spade": Color("eeb050"), "smoother": Color("8cc084"),
+	"can": Color("5fb3c0")}
 const MAX_CASTLES := 16
 const CASTLE_HIT := 26.0           # a finger, car, ball or smoother this close knocks a castle down
 const FLAG_AFTER := 1.0
@@ -85,6 +96,24 @@ const BALL_FRICTION := 1.5
 const BALL_MAX := 170.0
 const BALL_SETTLE := 0.4           # seconds rolling slowly before a ball settles
 const BALL_KICK := 150.0           # a settled ball starts again only on a slope at least this steep
+## Water. The water picture is a second small map (two bytes a cell: how wet, how deep the water), sent to the GPU
+## like the heights. Water lies in pools: each fills the hole (or groove) round its lowest cell up to a level, found
+## by a flood from that cell, at most a few times a second (one pool a frame).
+const POUR_AT := Vector2(14.0, -40.0)   # where the water lands, from the held can (its spout, ahead of the finger)
+const POUR := 900.0                # water a second (height units x cells): a spade hole fills in about 4 s
+const POUR_EVERY := 0.1            # s between the trickles that find their way downhill
+const WET_R := 22.0
+const WALK_STEPS := 80             # cells a trickle runs downhill, at most
+const MAX_POOLS := 12
+const POOL_CELLS := 420            # a pool floods at most this many cells (a long groove fills part way)
+const POOL_PAINT := 0.12           # s between redrawing a pool that is filling
+const POOL_REST := 0.7             # ... and one that is only soaking away
+const SOAK := 55.0                 # water a second soaking away from each pool (a full hole is gone in a minute)
+const DEPTH_SCALE := 4.0           # water depth (height units) to the water picture's byte
+const WET_CASTLE := 120            # sand at least this wet makes a wet castle
+const WADE := 12                   # water deeper than this (the picture's byte) slows toys
+const CAR_WADE := 0.5
+const BALL_WADE := 3.0             # extra friction in water
 
 const TEXT := {
 	"en": {"learned": "We showed the robot a few things, and it guessed the rest by itself!"},
@@ -140,13 +169,16 @@ class StoneCard extends Card:
 ## A sand tool taken from a tray (a copy: the tray keeps its own), working the sand while it is held.
 class ToolCard extends Card:
 	var kind := ""
+	var pouring := false           # a can held over the sand: tipped, pouring
+	var pour_t := 0.0              # water poured since the last trickle (seconds)
 
 	func _look() -> Variant:
-		return [lift, kind]
+		return [lift, kind, pouring]
 
 	func _draw() -> void:
 		draw_circle(Vector2(0, 4 + 10 * lift), TOOL_SIZE * 0.8, Color(0, 0, 0, 0.08 + 0.08 * lift))
-		Stamp.draw(self, "free tool " + kind, Vector2.ONE * (TOOL_SIZE + 4.0), Toys.tool.bind(kind), Vector2.ZERO)
+		Stamp.draw(self, "free tool " + kind, Vector2.ONE * (TOOL_SIZE + 4.0), Toys.tool.bind(kind), Vector2.ZERO,
+			0.35 if pouring else 0.0)   # a pouring can tips toward its spout
 
 
 ## A car or a ball: it starts in its kid's tray, and once put on the sand it drives along grooves (car) or rolls
@@ -161,9 +193,21 @@ class ToyCard extends Card:
 	var roll := 0.0                # ball: how far it has turned, rolling
 	var resting := false           # ball: settled, until the sand under it gets steeper
 	var slow := 0.0                # ball: how long it has been rolling slowly
+	var turning := false           # car: turning round at a groove's end (it beeps as it starts)
+	var wading := false            # in water (it splashes as it goes in)
+	var sound_in := 0.0            # car: till its next putt; ball: till its next rolling rumble
 
 	func _look() -> Variant:
 		return [lift, kind, colour]
+
+	## A quick tap on a car beeps, on a ball it bonks; both hop a little (Card.toy_poke's look, their own sound).
+	func toy_poke() -> String:
+		if tweened or not is_inside_tree():
+			return ""
+		scale *= 1.12
+		squish(0.9)
+		Sfx.play("honk" if kind == "car" else "bonk", 1.0 + 0.08 * colour)
+		return "hop"
 
 	func _draw() -> void:
 		var sh := 1.0 + lift
@@ -206,6 +250,14 @@ class Toys:
 				ci.draw_line(Vector2(0, -2), Vector2(0, -13), wood, 5.0)
 				ci.draw_circle(Vector2(0, -16), 6.0, wood)
 				ci.draw_line(Vector2(-15, 9), Vector2(15, 9), Color(1, 1, 1, 0.35), 2.5)
+			"can":   # a watering can: a round body, a spout up to the right with a rose, a handle at the back
+				ci.draw_line(Vector2(6, 0), Vector2(17, -19), col.darkened(0.15), 5.0)
+				ci.draw_circle(Vector2(18, -21), 5.5, col.darkened(0.15))
+				ci.draw_arc(Vector2(-13, 6), 9.0, PI * 0.5, PI * 1.5, 10, col.darkened(0.3), 3.5)
+				Things._soft_poly(ci, PackedVector2Array([Vector2(-14, -8), Vector2(12, -8), Vector2(12, 20),
+					Vector2(-14, 20)]), 7.0, col)
+				ci.draw_line(Vector2(-10, -6), Vector2(8, -6), col.lightened(0.25), 3.0)
+				ci.draw_line(Vector2(-8, 2), Vector2(-8, 13), Color(1, 1, 1, 0.4), 2.5)
 
 	static func toy(ci: CanvasItem, kind: String, colour: int) -> void:
 		var col: Color = LOOP_COLOURS[colour % LOOP_COLOURS.size()]
@@ -310,10 +362,19 @@ var _tex: ImageTexture
 var _sand: Polygon2D
 var _sand_mat: ShaderMaterial
 var _sand_dirty := false
+## The water: per cell how wet the sand is and how deep the water on it (two bytes, interleaved: the RG picture the
+## shader reads), the pools, and which pool (id + 1) each cell's water belongs to.
+var ww := PackedByteArray()
+var _wimg: Image
+var _wtex: ImageTexture
+var _water_dirty := false
+var pools: Array = []              # {id, cell (its lowest), level, vol, cells, paint_in, centre, reach, filled}
+var _pool_of := PackedByteArray()
+var _sfx_gate := {}                # sound -> when it may play again (so four kids drawing don't drown everything)
 var _origin := CENTRE - Vector2.ONE * SAND_R
 var _warmed := false               # the tools', castles' and toys' pictures are being made (level opening)
 var _premake := true               # the buried things' pictures still need making
-var _demo_path: Array = []         # the demo's stroke in the sand (worked out when the level starts)
+var _demo_path: Array = []         # the guided round's first stroke in the sand (worked out when the level starts)
 
 
 func _ready() -> void:
@@ -382,7 +443,7 @@ func _start_level(_n: int) -> void:
 			if i >= mine.size():
 				_bury(c, true)
 	for seat in Players.count:
-		for k in [4, 5]:
+		for k in [SLOTS.find("car"), SLOTS.find("ball")]:
 			var t := ToyCard.new()
 			t.kind = SLOTS[k]
 			t.seat = seat
@@ -530,11 +591,20 @@ func _reset_sand() -> void:
 	if hm.size() != SAND_N * SAND_N:
 		hm.resize(SAND_N * SAND_N)
 	hm.fill(BASE)
+	if ww.size() != SAND_N * SAND_N * 2:
+		ww.resize(SAND_N * SAND_N * 2)
+		_pool_of.resize(SAND_N * SAND_N)
+	ww.fill(0)
+	_pool_of.fill(0)
+	pools.clear()
 	if _img == null:
 		_img = Image.create_from_data(SAND_N, SAND_N, false, Image.FORMAT_R8, hm)
 		_tex = ImageTexture.create_from_image(_img)
+		_wimg = Image.create_from_data(SAND_N, SAND_N, false, Image.FORMAT_RG8, ww)
+		_wtex = ImageTexture.create_from_image(_wimg)
 		_make_sand_node()
 	_sand_dirty = true
+	_water_dirty = true
 	_sand_mat.set_shader_parameter("sand", floor_col)
 
 
@@ -558,6 +628,7 @@ func _make_sand_node() -> void:
 	_sand_mat.set_shader_parameter("texel", 1.0 / SAND_N)
 	_sand_mat.set_shader_parameter("cushion_r", CUSHION_R)
 	_sand_mat.set_shader_parameter("sand_r", SAND_R)
+	_sand_mat.set_shader_parameter("water", _wtex)
 	_sand.material = _sand_mat
 	add_child(_sand)
 	move_child(_sand, scenery.get_index() + 1)
@@ -583,6 +654,257 @@ func slope_at(p: Vector2) -> Vector2:
 	var y := clampi(int(c.y), 1, SAND_N - 2)
 	var i := y * SAND_N + x
 	return Vector2(hm[i + 1] - hm[i - 1], hm[i + SAND_N] - hm[i - SAND_N]) / (2.0 * CELL)
+
+
+# ---------------------------------------------------------------- the water
+
+const NEAR4 := [-1, 1, -SAND_N, SAND_N]
+const NEAR8 := [-1, 1, -SAND_N, SAND_N, -SAND_N - 1, -SAND_N + 1, SAND_N - 1, SAND_N + 1]
+
+
+## The height map's cell at p (clamped to the map), and the middle of cell i.
+func cell_at(p: Vector2) -> int:
+	var c := (p - _origin) / CELL
+	return clampi(int(c.y), 0, SAND_N - 1) * SAND_N + clampi(int(c.x), 0, SAND_N - 1)
+
+
+func cell_pos(i: int) -> Vector2:
+	return _origin + Vector2(i % SAND_N + 0.5, i / SAND_N + 0.5) * CELL
+
+
+## How wet the sand at p is (0 dry .. 255).
+func wet_at(p: Vector2) -> int:
+	return ww[cell_at(p) * 2]
+
+
+## How deep the water at p is (the water picture's byte: 0 none .. 255).
+func water_at(p: Vector2) -> int:
+	return ww[cell_at(p) * 2 + 1]
+
+
+## Wets the sand round p (radius r), up to `add` wetter in the middle.
+func _wet(p: Vector2, r: float, add: int) -> void:
+	var c := (p - _origin) / CELL
+	var rc := r / CELL
+	var rc2 := rc * rc
+	for y in range(maxi(0, int(c.y - rc)), mini(SAND_N - 1, int(c.y + rc)) + 1):
+		var dy := y + 0.5 - c.y
+		var row := y * SAND_N
+		for x in range(maxi(0, int(c.x - rc)), mini(SAND_N - 1, int(c.x + rc)) + 1):
+			var dx := x + 0.5 - c.x
+			var d2 := dx * dx + dy * dy
+			if d2 < rc2:
+				var j := (row + x) * 2
+				ww[j] = mini(255, ww[j] + int(add * (1.0 - d2 / rc2)) + 1)
+	_water_dirty = true
+
+
+## Water poured at p finds its way: downhill cell by cell (leaving a wet trail) into the pool it reaches, or a new
+## pool at the bottom of a hole or groove. On flat sand it just soaks in, wetting a wider patch.
+func _flow(p: Vector2, amount: float) -> void:
+	var i := cell_at(p)
+	var spread := 0
+	for s in WALK_STEPS:
+		ww[i * 2] = maxi(ww[i * 2], 230)
+		if _pool_of[i] != 0:
+			break
+		var x := i % SAND_N
+		var y := i / SAND_N
+		if x < 2 or y < 2 or x > SAND_N - 3 or y > SAND_N - 3:
+			break
+		var best := i
+		var best_h: int = hm[i]
+		for o in NEAR8:
+			if hm[i + o] < best_h:
+				best_h = hm[i + o]
+				best = i + o
+		if best == i and spread < 3:   # level here: the water spreads a little (2 cells round) and runs on if it can
+			spread += 1
+			for dy in range(-2, 3):
+				for dx in range(-2, 3):
+					var j := i + dy * SAND_N + dx
+					if hm[j] < best_h:
+						best_h = hm[j]
+						best = j
+		if best == i:
+			break
+		i = best
+	_water_dirty = true
+	var pl := _pool(_pool_of[i])
+	if pl.is_empty():
+		if hm[i] >= BASE - 6 or pools.size() >= MAX_POOLS or not on_sand(cell_pos(i), 6.0):
+			_wet(cell_pos(i), 26.0, 50)   # nowhere to collect: it soaks in
+			return
+		pl = {"id": _new_pool_id(), "cell": i, "level": hm[i] + 0.5, "vol": 0.0, "cells": PackedInt32Array(),
+			"paint_in": 0.0, "fed": 0.0, "centre": cell_pos(i), "reach": CELL * 2.0, "filled": false}
+		pools.append(pl)
+	pl["vol"] += amount
+	pl["fed"] = 0.3
+	pl["paint_in"] = minf(pl["paint_in"], POOL_PAINT)
+	_sfx("plip", 0.9 + 0.3 * randf(), 0.4)
+
+
+func _pool(id: int) -> Dictionary:
+	if id != 0:
+		for pl in pools:
+			if pl["id"] == id:
+				return pl
+	return {}
+
+
+func _new_pool_id() -> int:
+	var used := pools.map(func(pl): return pl["id"])
+	for id in range(1, 256):
+		if not id in used:
+			return id
+	return 255
+
+
+## The sand changed round p: pools near it are redrawn soon (the water finds its new shape).
+func _sand_changed(p: Vector2, r: float) -> void:
+	for pl in pools:
+		if p.distance_to(pl["centre"]) < r + float(pl["reach"]):
+			pl["paint_in"] = minf(pl["paint_in"], 0.1)
+
+
+## Rolls from cell i down to the lowest cell near it (the sand under a pool may have changed).
+func _settle(i: int) -> int:
+	for s in 12:
+		var x := i % SAND_N
+		var y := i / SAND_N
+		if x < 1 or y < 1 or x > SAND_N - 2 or y > SAND_N - 2:
+			return i
+		var best := i
+		for o in NEAR8:
+			if hm[i + o] < hm[best]:
+				best = i + o
+		if best == i:
+			return i
+		i = best
+	return i
+
+
+## Redraws one pool: floods from its lowest cell over every connected cell under its level (meeting another pool, it
+## takes it in), then moves the level toward holding its water. Full to the brim, the rest soaks in. Gone once its
+## water has soaked away. Loops only, no calls a cell (GDScript on the table is slow).
+func _paint_pool(pl: Dictionary) -> void:
+	var id: int = pl["id"]
+	for i in pl["cells"]:
+		if _pool_of[i] == id:
+			_pool_of[i] = 0
+			ww[i * 2 + 1] = 0
+	_water_dirty = true
+	var m := _settle(pl["cell"])
+	pl["cell"] = m
+	var other := _pool(_pool_of[m])
+	if not other.is_empty():   # it ran into another pool: one pool now
+		other["vol"] += pl["vol"]
+		other["paint_in"] = 0.0
+		pools.erase(pl)
+		return
+	if pl["vol"] <= 0.0 or hm[m] >= BASE - 2:   # soaked away, or the hole is filled in
+		pools.erase(pl)
+		return
+	var level: float = maxf(pl["level"], hm[m] + 0.5)
+	var cells := PackedInt32Array([m])
+	_pool_of[m] = id
+	var cap := 0.0
+	var full := false
+	var k := 0
+	var nn := SAND_N * SAND_N
+	while k < cells.size():
+		var i := cells[k]
+		k += 1
+		cap += level - hm[i]
+		var x := i % SAND_N
+		for o in NEAR4:
+			if (o == -1 and x == 0) or (o == 1 and x == SAND_N - 1):
+				continue
+			var j: int = i + o
+			if j < 0 or j >= nn or hm[j] >= level:
+				continue
+			var q: int = _pool_of[j]
+			if q == id:
+				continue
+			if q != 0:   # another pool's water: it joins this one
+				var op := _pool(q)
+				for c in op["cells"]:
+					if _pool_of[c] == q:
+						_pool_of[c] = 0
+						ww[c * 2 + 1] = 0
+				pl["vol"] += op["vol"]
+				pools.erase(op)
+			if cells.size() >= POOL_CELLS:
+				full = true
+				continue
+			_pool_of[j] = id
+			cells.append(j)
+	var x0 := SAND_N
+	var x1 := 0
+	var y0 := SAND_N
+	var y1 := 0
+	for i in cells:
+		ww[i * 2 + 1] = mini(255, int((level - hm[i]) * DEPTH_SCALE))
+		ww[i * 2] = 255
+		var x := i % SAND_N
+		var y := i / SAND_N
+		x0 = mini(x0, x)
+		x1 = maxi(x1, x)
+		y0 = mini(y0, y)
+		y1 = maxi(y1, y)
+	var err: float = pl["vol"] - cap
+	if err > 0.0 and (full or level >= BASE - 1.0):
+		pl["vol"] = cap   # full to the brim: the rest soaks into the sand round it
+		pl["filled"] = true
+	else:
+		level = clampf(level + clampf(err / maxf(cells.size(), 6.0), -2.0, 2.5), hm[m] + 0.5, BASE - 1.0)
+	pl["level"] = level
+	pl["cells"] = cells
+	pl["centre"] = _origin + Vector2(x0 + x1 + 1, y0 + y1 + 1) * CELL * 0.5
+	pl["reach"] = Vector2(x1 - x0 + 1, y1 - y0 + 1).length() * CELL * 0.5 + CELL
+	pl["paint_in"] = POOL_PAINT if pl["fed"] > 0.0 or absf(err) > cells.size() * 2.0 else POOL_REST
+
+
+## Every frame: held cans pour, pools soak away, and one pool (the most overdue) is redrawn.
+func _step_water(delta: float) -> void:
+	for c in tools_held:
+		var tc := c as ToolCard
+		if tc.kind != "can":
+			continue
+		var p := pour_spot(tc)
+		var pour := tc.lifted and not tc.tweened and on_sand(p, 8.0)
+		tc.pouring = pour   # (the card redraws itself when this changes: it is in its look)
+		if not pour:
+			continue
+		played = true
+		tc.pour_t += delta
+		_wet(p, WET_R, int(700.0 * delta) + 1)
+		if tc.pour_t >= POUR_EVERY:
+			_flow(p, POUR * tc.pour_t)
+			tc.pour_t = 0.0
+		_sfx("pour", 0.9 + 0.2 * randf(), 0.22)
+	var due: Dictionary = {}
+	for pl in pools:
+		pl["vol"] = maxf(0.0, pl["vol"] - SOAK * delta)
+		pl["fed"] -= delta
+		pl["paint_in"] -= delta
+		if pl["paint_in"] <= 0.0 and (due.is_empty() or pl["paint_in"] < due["paint_in"]):
+			due = pl
+	if not due.is_empty():
+		_paint_pool(due)
+
+
+## Where a held can's water lands: ahead of its spout (the can is drawn with its top toward the middle).
+func pour_spot(tc: Card) -> Vector2:
+	return tc.position + POUR_AT.rotated(tc.rotation)
+
+
+## Plays a sound, but not again within `gap` seconds (four kids drawing at once would otherwise be a roar).
+func _sfx(sound: String, pitch := 1.0, gap := 0.05) -> void:
+	if time < float(_sfx_gate.get(sound, -1.0)):
+		return
+	_sfx_gate[sound] = time + gap
+	Sfx.play(sound, pitch)
 
 
 ## Digs a soft round bowl at p (radius r, its middle `low`, at most `step` deeper a stamp) and pushes the sand into a
@@ -617,6 +939,7 @@ func _dig(p: Vector2, r: float, low: int, step: int, ridge: int) -> void:
 				v = mini(HIGH, v + int(ridge * (1.0 - (sqrt(d2) - rc) / (outer - rc)) + 0.5))
 			hm[i] = v
 	_sand_dirty = true
+	_sand_changed(p, r * 1.9)
 
 
 ## Raises a soft heap at p (radius r, `amount` higher in the middle).
@@ -651,6 +974,7 @@ func _shape(p: Vector2, r: float, amount: int, strength: float) -> void:
 			else:
 				hm[row + x] = v + int((BASE - v) * strength * minf(1.0, k * 2.0))
 	_sand_dirty = true
+	_sand_changed(p, r)
 
 
 ## One stamp of `tool` at p, moving along `dir`: what it does to the sand, castles and buried things there.
@@ -682,21 +1006,38 @@ func _touch_things(p: Vector2, dig: float) -> void:
 			if p.distance_to(t.position) < UNCOVER_R:
 				t.cover_to = maxf(0.0, minf(t.cover_to, t.cover) - dig)
 				t.cover = minf(t.cover, t.cover_to + 0.05)
+				_sfx("tink", 1.0 + (1.0 - t.cover_to) * 0.6, 0.2)   # higher as it comes nearer the top
 
 
-## A stroke of `tool` (finger, rake, smoother) from where its last stamp was to p: stamps every FINGER_GAP px.
+## A stroke of `tool` (finger, rake, smoother) from where its last stamp was to p: stamps every FINGER_GAP px
+## (RAKE_GAP for the rake).
 func _stroke(t: Dictionary, p: Vector2, tool: String) -> void:
 	var last: Vector2 = t["sand"]
 	var d := last.distance_to(p)
-	if d < FINGER_GAP:
+	var gap := RAKE_GAP if tool == "rake" else FINGER_GAP
+	if d < gap:
 		return
 	var dir := (p - last) / d
-	for i in int(d / FINGER_GAP):
-		last += dir * FINGER_GAP
+	for i in int(d / gap):
+		last += dir * gap
 		_work(tool, last, dir)
 	t["sand"] = last
 	played = true
 	robot.look_at_pos = p
+	if time >= float(t.get("sound_at", 0.0)):   # its scratching sound, a few times a second while it moves
+		t["sound_at"] = time + (0.09 if tool == "finger" else 0.13)
+		match tool:
+			"finger":
+				if water_at(p) > WADE:
+					_sfx("splash", 1.5 + 0.2 * randf(), 0.12)
+				elif wet_at(p) > WET_CASTLE:
+					_sfx("squish", 1.0, 0.03)
+				else:
+					_sfx("sand", 1.0, 0.03)
+			"rake":
+				_sfx("rake", 1.0, 0.05)
+			"smoother":
+				_sfx("smooth", 1.0, 0.05)
 
 
 func _spade(p: Vector2) -> void:
@@ -709,16 +1050,17 @@ func _spade(p: Vector2) -> void:
 	for c in buried.duplicate():
 		if p.distance_to(c.position) < UNCOVER_R:
 			(c as ThingCard).cover_to = 0.0
-	Sfx.play("drop", 0.7)
+	_sfx("dig", 0.85 if wet_at(p) > WET_CASTLE else 1.0)
 
 
 func _bucket(p: Vector2) -> void:
 	if castles.size() >= MAX_CASTLES:
 		_crumble(castles[0])
+	var wet := wet_at(p) >= WET_CASTLE and water_at(p) <= WADE   # wet sand (not under water) makes a better castle
 	_smooth(p, 24.0, 1.0)
 	castles.append({"pos": p, "rot": facing(p), "flag": -1, "colour": randi() % LOOP_COLOURS.size(),
-		"flag_in": FLAG_AFTER, "age": 0.0})
-	Sfx.play("drop", 0.9)
+		"flag_in": FLAG_AFTER, "age": 0.0, "wet": wet})
+	_sfx("pat", 0.85 if wet else 1.0)
 	robot.look_at_pos = p
 
 
@@ -727,7 +1069,7 @@ func _crumble(cs: Dictionary) -> void:
 	castles.erase(cs)
 	_pile(cs["pos"], 26.0, 55)
 	ripples.append([cs["pos"], 0.0])
-	Sfx.play("poke", 0.75)
+	_sfx("crumble", 0.9 + 0.2 * randf(), 0.08)
 
 
 ## Puts `c` under the sand at its place: at once (a level opening) or sinking in (dropped into a hole).
@@ -758,7 +1100,7 @@ func _dig_up(c: ThingCard) -> void:
 	c.target_scale = THING_SCALE
 	c.squish(1.4)
 	_smooth(c.target_pos, 22.0, 0.8)
-	Sfx.play("happy", 1.1)
+	_sfx("sparkle", 1.0, 0.1)
 	robot.look_at_pos = c.target_pos
 	robot.set_mood("giggle", 0.6)
 	regroup_in = minf(regroup_in, 0.15)
@@ -924,6 +1266,8 @@ func _drop(c: Card, _b: int) -> void:
 				_bucket(p)
 			elif c.kind == "spade":
 				_spade(p)
+		if c.kind in ["rake", "smoother", "can"]:
+			Sfx.play("back", 1.1)
 		_vanish(c)
 		return
 	if c is ToyCard:
@@ -931,12 +1275,17 @@ func _drop(c: Card, _b: int) -> void:
 		var r := toy.target_pos.distance_to(CENTRE)
 		if r > SAND_R - 8.0:   # let go over the boards: back to its tray
 			_to_tray(toy)
+			Sfx.play("back", 1.0)
 			return
 		var d := toy.target_pos - CENTRE
 		toy.target_pos = CENTRE + d.normalized() * clampf(r, CUSHION_R + 26.0, SAND_R - 26.0)
 		toy.out = true
 		toy.resting = false
 		toy.slow = 0.0
+		toy.turning = false
+		toy.wading = water_at(toy.target_pos) > WADE
+		if toy.wading:
+			_sfx("splash", 1.0, 0.15)
 		toy.heading = toy.rotation - PI / 2.0
 		if toy.kind == "car" and height_at(toy.target_pos) <= GROOVE_H:
 			toy.heading = _groove_way(toy.target_pos, toy.heading)
@@ -946,7 +1295,7 @@ func _drop(c: Card, _b: int) -> void:
 	tc.state = "thing"
 	if on_sand(tc.target_pos, 8.0) and height_at(tc.target_pos) < HOLE_H:   # dropped into a hole: buried
 		_bury(tc)
-		Sfx.play("drop", 0.8)
+		_sfx("bury")
 		return
 	var dd := tc.target_pos - CENTRE
 	tc.target_pos = CENTRE + dd.normalized() * clampf(dd.length(), FIELD_IN - 15.0, FIELD_OUT + 20.0)
@@ -1059,13 +1408,21 @@ func _play_progress() -> bool:
 	return played
 
 
-## The tutorial hand (after 10 s with no goal) helps until the kids have taught a reaction once: it carries the
-## nearest stone onto the nearest thing.
+## The tutorial hand helps until the kids have taught a reaction once. The guided round (BeltLevel.GUIDE_QUIET):
+## first a finger drawing a gentle wave in the sand in front of the first kid (until anyone plays with anything), then
+## the nearest stone carried onto the nearest thing; once a reaction is taught the robot copies it, and the hand is
+## done.
 func _hand_ready() -> bool:
 	return super() and stage == "play" and not things.any(func(c): return c.taught)
 
 
+func _guide_taught() -> bool:
+	return things.any(func(c): return c.taught)
+
+
 func _tutorial_move() -> Dictionary:
+	if not played and not _demo_path.is_empty():
+		return {"path": _demo_path}
 	if not stones.is_empty():
 		return {}
 	var best := {}
@@ -1081,12 +1438,7 @@ func _tutorial_move() -> Dictionary:
 	return best
 
 
-## The "How to play" demo at the start shows the sand itself: a finger drawing a gentle wave in front of the first
-## kid, on open sand.
-func _demo_move() -> Dictionary:
-	return {"path": _demo_path} if not _demo_path.is_empty() else _tutorial_move()
-
-
+## The guided round's first step: a gentle wave in the sand in front of the first kid, on open sand.
 func _find_demo_path() -> Array:
 	var seat: float = Players.seats[0]
 	for r in [300.0, 340.0, 260.0, 380.0]:
@@ -1165,10 +1517,15 @@ func _play_step(delta: float) -> void:
 				_drive(toy, delta)
 			else:
 				_roll(toy, delta)
+	_step_water(delta)
 	if _sand_dirty:   # the sand changed: send it to the GPU, once a frame
 		_sand_dirty = false
 		_img.set_data(SAND_N, SAND_N, false, Image.FORMAT_R8, hm)
 		_tex.update(_img)
+	if _water_dirty:   # and the water
+		_water_dirty = false
+		_wimg.set_data(SAND_N, SAND_N, false, Image.FORMAT_RG8, ww)
+		_wtex.update(_wimg)
 
 
 ## Buried things: sinking in, or coming up as the sand over them is rubbed away (seen through the sand, faintly).
@@ -1191,7 +1548,7 @@ func _step_castles(delta: float) -> void:
 			cs["flag_in"] -= delta
 			if cs["flag_in"] <= 0.0:
 				cs["flag"] = cs["colour"]
-				Sfx.play("pop", 1.4)
+				_sfx("flag", 0.95 + 0.1 * randf(), 0.05)
 
 
 ## A car in a groove drives along it, steering toward the deepest way ahead; where the groove ends it turns round,
@@ -1213,14 +1570,32 @@ func _drive(t: ToyCard, delta: float) -> void:
 	var ahead := t.heading
 	if best_h <= GROOVE_H:
 		ahead = lerp_angle(t.heading, best_a, 1.0 - exp(-6.0 * delta))
-	var np := p + Vector2.from_angle(ahead) * CAR_SPEED * delta
+	var wade := _wade(t)
+	var np := p + Vector2.from_angle(ahead) * CAR_SPEED * (CAR_WADE if wade else 1.0) * delta
 	if best_h > GROOVE_H or height_at(np) > GROOVE_H - 4:   # the groove ends (or bends too sharply): turn round
 		t.heading += CAR_TURN * delta
+		if not t.turning:
+			t.turning = true
+			_sfx("honk", 0.9 + 0.08 * t.colour, 0.3)   # beep beep, turning round
 	else:
+		t.turning = false
 		t.heading = ahead
 		t.target_pos = np
 		_bump_castles(np)
 	t.target_rot = t.heading + PI / 2.0
+	t.sound_in -= delta
+	if t.sound_in <= 0.0:   # a soft putt-putt as it goes
+		t.sound_in = 0.75
+		_sfx("putt", (0.85 + 0.07 * t.colour) * (0.85 if wade else 1.0), 0.12)
+
+
+## Whether toy t is in water now: going in, it splashes.
+func _wade(t: ToyCard) -> bool:
+	var w := water_at(t.target_pos) > WADE
+	if w and not t.wading:
+		_sfx("splash", 1.1 if t.kind == "car" else 1.3, 0.15)
+	t.wading = w
+	return w
 
 
 ## The way along the groove at p for a car just put down: of 16 ways round, the deepest one ahead, the nearest to
@@ -1260,18 +1635,27 @@ func _roll(t: ToyCard, delta: float) -> void:
 		t.slow = 0.0
 		t.resting = true
 		return
-	t.vel = (t.vel + acc * delta) * exp(-BALL_FRICTION * delta)
+	var wade := _wade(t)
+	t.vel = (t.vel + acc * delta) * exp(-(BALL_FRICTION + (BALL_WADE if wade else 0.0)) * delta)
 	t.vel = t.vel.limit_length(BALL_MAX)
 	var np := p + t.vel * delta
 	var d := np - CENTRE
 	var r := d.length()
 	var n := d / maxf(r, 0.001)
 	if r > SAND_R - BALL_R - 4.0 and t.vel.dot(n) > 0.0:
+		if t.vel.dot(n) > 25.0:
+			_sfx("bonk", 0.9 + 0.08 * t.colour, 0.12)
 		t.vel -= 1.6 * t.vel.dot(n) * n
 		np = CENTRE + n * (SAND_R - BALL_R - 4.0)
 	elif r < CUSHION_R + BALL_R + 4.0 and t.vel.dot(n) < 0.0:
+		if t.vel.dot(n) < -25.0:
+			_sfx("bonk", 1.0 + 0.08 * t.colour, 0.12)
 		t.vel -= 1.6 * t.vel.dot(n) * n
 		np = CENTRE + n * (CUSHION_R + BALL_R + 4.0)
+	t.sound_in -= delta
+	if t.sound_in <= 0.0 and t.vel.length() > 50.0 and not wade:   # rolling fast: a soft rumble on the sand
+		t.sound_in = 0.3
+		_sfx("roll", 0.8 + t.vel.length() / BALL_MAX * 0.5, 0.1)
 	t.target_pos = np
 	t.roll += t.vel.length() * delta / BALL_R
 	t.target_rot = facing(np) + t.roll
@@ -1330,14 +1714,23 @@ func _draw() -> void:
 		_warm_pictures()
 	for cs in castles:   # each castle one picture (Stamp), popping up as it is made
 		var pop := minf(1.0, 0.6 + float(cs["age"]) * 1.6)
+		var wet: bool = cs.get("wet", false)
 		Stamp.draw(cv, "free castle %d" % cs["flag"], Vector2(30, 40), Toys.castle.bind(cs["flag"]), cs["pos"],
-			cs["rot"], Color.WHITE, Vector2.ONE * pop * 1.2)
+			cs["rot"], Color(0.86, 0.8, 0.74) if wet else Color.WHITE, Vector2.ONE * pop * (1.35 if wet else 1.2))
 	for c in buried:   # a slow, soft glint where something is buried (no flicker)
 		var t := c as ThingCard
 		if t.cover > 0.6:
 			var a := 0.45 + 0.3 * sin(time * 2.0 + t.phase)
 			Stamp.draw(cv, "free glint", Vector2(10, 10), Toys.glint, t.position + Vector2(18, -14).rotated(facing(t.position)),
 				0.0, Color(1, 1, 1, a))
+	for c in tools_held:   # a pouring can: a few drops falling from its spout to where the water lands
+		var tc := c as ToolCard
+		if tc.pouring:
+			var from := tc.position + Vector2(17, -21).rotated(tc.rotation)
+			var to := pour_spot(tc)
+			for k in 3:
+				var f := fposmod(time * 1.6 + k / 3.0, 1.0)
+				cv.draw_circle(from.lerp(to, f), 3.0 - f, Color(0.62, 0.82, 0.9, 0.9 - 0.5 * f))
 	for key in loops_shown:
 		var lp: Dictionary = loops_shown[key]
 		if lp["alpha"] > 0.0:

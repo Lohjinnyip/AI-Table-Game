@@ -563,20 +563,33 @@ func _hand_ready() -> bool:
 	return phase == Phase.TEACH
 
 
-## The demo ("How to play", BeltLevel.DEMO_TOUCH) plays once as each of world 2's levels opens: serve a customer.
+## Which level (BeltLevel: the guided round's words; only world 2's first level has a guided round, _tutorial_on).
 func _demo_level() -> Variant:
 	return 0
 
 
-## What to do next: hand a waiting customer the fruit they want, from the shelf.
+## The guided round (BeltLevel.GUIDE_QUIET) shows serving the first customer at once; after that the kids read what
+## each customer wants themselves, with a hint after 10 s.
+func _guide_taught() -> bool:
+	return learner.examples.size() > 0
+
+
+## What to do next: hand a waiting customer the fruit they want, from the shelf. With 2 to 4 kids, a customer at a
+## seat whose part isn't in yet first (that kid is the one the robot waits for).
 func _tutorial_move() -> Dictionary:
-	for b in spot_n:
+	var order: Array = range(spot_n)
+	order.sort_custom(func(x, y): return _spot_needs(x) and not _spot_needs(y))
+	for b in order:
 		if not is_waiting(b):
 			continue
 		for c in belt:
 			if c.state == "belt" and wants(c.item, customers[b]["want"]):
 				return {"from": c.position, "to": spot_pos(b), "card": c}
 	return {}
+
+
+func _spot_needs(b: int) -> bool:
+	return b < part_in.size() and not part_in[b]
 
 
 func _drop(c: Card, b: int) -> void:

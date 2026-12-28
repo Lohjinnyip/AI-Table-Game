@@ -70,12 +70,15 @@ func _process(delta: float) -> void:
 	wobble = maxf(0.0, wobble - delta)
 	glow = maxf(0.0, glow - delta)
 	_squish = maxf(0.0, _squish - delta)
+	_sway = maxf(0.0, _sway - delta)
+	var was_spinning := _spin > 0.0
+	_spin = maxf(0.0, _spin - delta)
 	lift = move_toward(lift, 1.0 if lifted else 0.0, delta * 6.0)
-	rotation = _base_rot + sin(_t * 26.0) * 0.16 * minf(wobble, 1.0)
+	rotation = _base_rot + sin(_t * 26.0) * 0.16 * minf(wobble, 1.0) + _toy_turn()
 	# Moving, turning and scaling don't need a redraw (Godot moves the finished picture). A card only redraws when
 	# what it shows changes: measured on the real table (24 Dec 2026), 8 cards redrawing every frame cost ~12 ms.
 	var look: Variant = _look()
-	if look == null or _squish > 0.0 or glow > 0.0 or look != _drawn:
+	if look == null or _squish > 0.0 or glow > 0.0 or was_spinning or look != _drawn:
 		_drawn = look
 		queue_redraw()
 
@@ -110,6 +113,101 @@ func is_squishing() -> bool:
 	return _squish > 0.0
 
 
+# ---------------------------------------------------------------- toy pokes (docs/TOY-PLAY-IDEAS.md, C and D)
+# The user, 28 Dec 2026: "small toys everywhere". A quick tap on any piece makes it answer in its own way (a hop for
+# animals, bugs, critters, toys and vehicles; a jelly squish for food; a slow sway for plants, shapes and doodles),
+# each tap of a streak a little bigger, and the third tap in a row pops: a slow happy spin with a few soft stars.
+# Only the picture's rotation and scale wobble for a moment: never where the card is going (target_*), so a level
+# that steers its pieces keeps steering them. Everything is slow and calm (no flicker).
+const TOY_STREAK := 1.6        # seconds between taps that still count as one streak
+const TOY_POP_TAPS := 3        # the tap that pops
+const SWAY_SECONDS := 0.9
+const SPIN_SECONDS := 1.0
+const HOP_SETS := ["bugs", "pets", "sea", "farm", "critters", "toys", "vehicles"]
+const SWAY_SETS := ["plants", "shapes", "doodles"]
+var _toy_streak := 0
+var _toy_at := -10.0
+var _sway := 0.0               # seconds of sway left
+var _sway_amount := 1.0
+var _spin := 0.0               # seconds of the pop's spin left (stars drawn meanwhile)
+
+
+## A quick tap on this piece (see above). Returns the reaction: "hop", "jelly", "sway" or "pop" ("" if it can't now).
+func toy_poke() -> String:
+	if tweened or not is_inside_tree():   # flying away, or a copy vanishing: leave it be
+		return ""
+	if _t - _toy_at > TOY_STREAK:
+		_toy_streak = 0
+	_toy_streak += 1
+	_toy_at = _t
+	var more := 1.0 + 0.25 * (_toy_streak - 1)   # each tap of a streak a little bigger
+	if _toy_streak >= TOY_POP_TAPS:
+		_toy_streak = 0
+		_spin = SPIN_SECONDS
+		squish(1.2)
+		Sfx.play("happy", 1.15)
+		return "pop"
+	var how := toy_kind()
+	match how:
+		"hop":
+			scale *= 1.0 + 0.12 * more
+			squish(0.9 * more)
+			Sfx.play("boop", 1.35 + 0.12 * _toy_streak)
+		"sway":
+			_sway = SWAY_SECONDS
+			_sway_amount = more
+			squish(0.5)
+			Sfx.play("poke", 1.25 + 0.12 * _toy_streak)
+		_:
+			scale *= 1.0 + 0.06 * more
+			squish(1.6 * more)
+			Sfx.play("boop", 1.05 + 0.12 * _toy_streak)
+	return how
+
+
+## How this piece answers a poke, from its set (see HOP_SETS, SWAY_SETS); fruit, food and anything else: "jelly".
+func toy_kind() -> String:
+	var k: Variant = item.get("kind", "")
+	if k is String and Things.KINDS.has(k):
+		var s: String = Things.KINDS[k].get("set", "")
+		if s in HOP_SETS:
+			return "hop"
+		if s in SWAY_SETS:
+			return "sway"
+	return "jelly"
+
+
+## The extra turn of a toy poke this frame (a slow sway, or the pop's one easy turn).
+func _toy_turn() -> float:
+	var r := 0.0
+	if _sway > 0.0:
+		var k := 1.0 - _sway / SWAY_SECONDS
+		r += sin(k * TAU * 1.5) * 0.2 * _sway_amount * (1.0 - k)
+	if _spin > 0.0:
+		var k := 1.0 - _spin / SPIN_SECONDS
+		r += TAU * (k * k * (3.0 - 2.0 * k))   # smoothstep: starts and ends slowly
+	return r
+
+
+## The pop's stars: six small ones drift out all round the card and fade (drawn upright, whatever the card's turn).
+func _draw_pop_stars() -> void:
+	var k := 1.0 - _spin / SPIN_SECONDS
+	draw_set_transform(Vector2.ZERO, -rotation, Vector2.ONE / maxf(scale.x, 0.01))
+	var a := sin(k * PI) * 0.9
+	for i in 6:
+		var dir := Vector2.from_angle(i * TAU / 6.0 + 0.3)
+		var at := dir * (SIZE * 0.5 + 40.0 * k)
+		_star(at, 11.0 - 3.0 * k, Color(Color("f7d46b"), a))
+	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+
+
+func _star(at: Vector2, r: float, col: Color) -> void:
+	var pts := PackedVector2Array()
+	for j in 10:
+		pts.append(at + Vector2.from_angle(-PI / 2.0 + j * PI / 5.0) * (r if j % 2 == 0 else r * 0.45))
+	draw_colored_polygon(pts, col)
+
+
 func snap_rotation(r: float) -> void:
 	_base_rot = r
 	target_rot = r
@@ -132,6 +230,8 @@ func _draw() -> void:
 	# A lifted card is two: the blank card with its shadow for this lift step (the same for every card, made when the
 	# level opens) and the face without a shadow (the same at every lift step). So picking a card up needs at most
 	# one new picture, its face (making one per lift step was a stutter on the table).
+	if _spin > 0.0:
+		_draw_pop_stars()
 	var step := roundi(lift * LIFT_STEPS)
 	var what := _what()
 	if step == 0:

@@ -2,6 +2,335 @@
 
 Newest first. Each entry: what was asked, what changed, what is still open.
 
+## 28 Dec 2026: game 15, Toy room, measured on the table (with water), and a "pour" play for the speed check
+
+**Asked:** "run the table speed check for the sand tray", "also test pouring water into a long groove", "find what's
+causing the two slow frames".
+
+**Changed:**
+- `tools/speed_probe.gd`: new `PLAY := "pour"` (sand tray only).
+  - Kid 0's finger draws a long groove (an arc 300 px from the middle), then takes the watering can and pours along
+    it until the case ends, so one pool grows to its biggest (420 cells).
+  - With 2–4 players, the other kids draw circles in the sand at their own seats meanwhile.
+  - The SLOW lines, and every frame for 0.4 s after each step, also say the step and the sounds just played.
+- `tools/speed_check.ps1`: `-Play pour` passes it on. Example: `-Worlds free -Play pour -Seconds 22`.
+  Normal runs are as before.
+
+**Results on the table** (held / idle / demo fps, slow frames):
+
+| Run | 1 player | 4 players |
+|---|---|---|
+| Normal, first try | 55.9 / 56.2 / 55.1, 3 slow | 55.3 / 55.8 / 54.0, 1 slow |
+| Pour, first try | 56.0 / 54.6 / 55.0, 2 slow | 56.9 / 56.9 / 54.4, 2 slow |
+| Pour, second try | 57.0 / 56.2 / 57.0, 0 slow | 57.0 / 56.4 / 57.0, 1 slow |
+| Water left out of the sand shader | 57.0 / 57.0 / 57.0, 0 slow: ok | 57.0 / 57.0 / 56.9, 0 slow: ok |
+| Normal, last try (with water) | 57.0 / 56.9 / 57.0, 0 slow: ok | 57.0 / 56.9 / 57.0, 0 slow: ok |
+
+- The first two tries were slow everywhere, even in the demo where nothing pours. The same build later ran at 57 fps,
+  and the shader without water was no faster. So it was the table being busy then, not the water.
+- The first pour try's two slow frames (about 33 ms, 21 ms of game code, at 5.2 s and 7.7 s) didn't come back on
+  the second try with the same play. They were one-offs.
+- The pour play's one slow frame on the second try came 9.3 s into pouring, with the pool at 420 cells and three
+  more fingers drawing (30 ms, 13 ms of game code). That is within the rule (at most 3).
+- In "pour" play, idle is only the few frames before the play starts: too few to judge (56.2–56.4 marks the pour
+  runs "CHECK").
+
+**Still open:**
+- A third pour run didn't build: `scripts/pixel_art.gd` (the pixel-art work, not game 15) didn't compile at about
+  16:40 (`_shape()` given 5 arguments, 6 expected). Run it again once that is fixed.
+- Listening on the table's speakers.
+
+## 28 Dec 2026: the 14 robots in pixel art; text and small eyes kept clear
+
+**Asked:** "go ahead with the 14 robots, i think texts dont need to be too pixelated so its not hard to read, then
+for some assest are too small like their eyes to the point its eyes are starting to disappear".
+
+**Changed:**
+- Text and small details (`scripts/pixel_screen.gd`, new `shaders/pixel_pick.gdshader`, `shaders/pixel.gdshader`):
+  - A small view (`art`, one pixel per art pixel, 640 across on the table) now sits between the game and the screen.
+    The stage is inside it, so it reads the same frame.
+  - Per art pixel it keeps one drawn pixel (as before) and marks fine detail: a line or dot 2 to 5 screen pixels
+    thin that is darker or lighter than both sides of it (letter strokes, small eyes and smiles, thin lines).
+  - The screen shows marked art pixels and the ones round them at full size; everything else is still square art
+    pixels with hard edges. Text in baked pictures (the menu's titles, the How to play pill) is caught too, as the
+    test is on what is drawn.
+  - `_fit(force)`: a screen size to use instead of the window's (for shots at the table's size).
+- The 14 robots (new `scripts/mascot_pixels.gd`, MascotPixels): each mascot redrawn as pixel art in the pebble
+  bot's style, with the same shapes, colours and order as `Mascots.draw_body`:
+  - main shapes shaded round from the top left with soft coloured outlines and a shine on the body; the dark glass
+    screen with glints; rosy cheeks with a light spot; tiny details (sprinkles, bolts, rivets, speckles) flat;
+  - built once per design while the level opens (`Robot._ready` calls `prepare`), already shrunk by FIT, so they
+    are drawn one art pixel per pixel; about 20 ms a design on a PC;
+  - arms rest in the "full" picture; while they swing, the "armless" body and each arm turned on its own; the
+    blinking bulbs (Scout's feelers, Blocky's and Hatch's antennae) are small pictures, so they still blink and dim.
+- `scripts/pixel_art.gd`: new shapes `box`, `poly` (corners rounded like Things._soft_poly) and `arc`.
+- `scripts/robot.gd`: `_pixel_mascot()`, `_draw_pixel_mascot()`; the face goes on each design's screen as before.
+- Shots (scratchpad): `pixel/mascots/still.png`, `pixel/mascots/turned_happy.png` (all 15 robots);
+  `pixel/v5/zoom.png` (text and small faces, before and after).
+
+**Checks:** check_menu, check_language, check_feel, check_play, check_rules_players and check_toys pass.
+(check_toys prints "Lambda capture ... was freed" from its own wait_until after a level is freed; not from the game.)
+
+**Still open:**
+- The user to look at the robots and the text.
+- Not tried on the table (the user will ask). To watch: speed (the fine-detail pass reads 28 pixels per art pixel;
+  the screen 6 per screen pixel; turned pixel art 25 per pixel where a character is) and thin lines shimmering.
+- The pieces in pixel art next, if wanted.
+
+## 28 Dec 2026: the pixel look made sharp (no more blur)
+
+**Asked:** "it looks blurry tho with the pixels compare the last version without pixel texture". Shown four ways to
+sharpen it, the user first picked "Characters pixel, rest sharp", then changed their mind: "rest of the assets also
+pixel as well but try to be the same pixel value as the character and dont look blurry".
+
+**Why it was blurry:** the whole game was drawn 640 across and doubled, so every smooth edge, picture and letter
+became a 2-pixel grey smear; the pebble bot's layer also sampled smoothly and landed between pixels.
+
+**Changed:**
+- `scripts/pixel_screen.gd`: the stage is drawn at the window's full size again (as before the pixel look); the
+  view shows it in art pixels, 640 across (2 x 2 screen pixels on the table). It sets the art pixel size (`block`) for
+  the screen and for PixelArt when the window changes size.
+- `shaders/pixel.gdshader`: each art pixel shows one drawn pixel (the one at its corner), never a blend; the crisp
+  step (soft edge pixels take their nearest neighbour's colour) now works on art pixels; colours x1.15 as before. The
+  outline and colour-steps options are gone (both were off).
+- New `shaders/pixel_art.gdshader`, `PixelArt.layer()` / `material()` / `set_block()`: pixel art pictures drawn
+  on the same art-pixel grid, so they keep clean square pixels when they move or squash. Turned, plain sharp sampling
+  gave a hairy outline, so each art pixel takes its colour from the picture enlarged 4 x with Scale2x twice (the
+  RotSprite idea, worked out in the shader; 25 picture pixels read per screen pixel, only where a character is).
+- `scripts/robot.gd`: the pebble bot's layer uses `PixelArt.layer` (was smooth sampling).
+- Shots (scratchpad): `pixel/before_after.png`; `pixel/v4/*_compare.png` (sharp, pixel, pixel + crisp, per scene);
+  `pixel/robot2/robot_compare.png` (upright, turned, happy).
+
+**Checks:** check_menu, check_language, check_feel, check_play and check_shop pass.
+
+**Still open:**
+- The user to look at the shots.
+- Not tried on the table (the user will ask). To watch for there: speed of the two shaders, and thin lines that
+  could shimmer while things move (one drawn pixel per art pixel means no blending).
+- Then the 14 mascots in the same style, then the pieces.
+
+## 28 Dec 2026: the pixel look, part 2 begins (the pebble bot as real pixel art)
+
+**Asked:** "go with crisp and brighter, start redrawing the robot". Look F (crisp edges, colours x1.15) stays on.
+
+**Changed:**
+- New `scripts/pixel_art.gd` (PixelArt). It builds a picture pixel by pixel at the table's art size (640 / 1080
+  pixels per game unit), from ellipses, round rectangles, circles, lines and single dots given in game units.
+  - Edges are hard steps.
+  - Each shape gets a one-pixel border in a darker, warmer tone of itself.
+  - Shading is round (each shape lit like a dome from the top left) in flat tones: light leans warm yellow, shadow
+    warm pink.
+  - There is an optional shine spot.
+  - Pictures are built once and kept as textures.
+- `scripts/robot.gd`, the pebble bot:
+  - With the pixel look on, the body is real pixel art on its own layer (`_pix`, under the glowing face): body,
+    arms, feet, antenna, a bulb in each colour, the belly light, a glassy screen with glints, and rosy cheeks.
+  - Swinging arms and the wagging antenna still move: arm pictures turn on their own.
+  - The layer samples smoothly: upright, each picture pixel is one art pixel; turned, the outline stays even and the
+    crisp pass re-hardens it (sharp sampling made a ragged outline). (Later the same day: blurry, see above.)
+  - The pose (wiggle, squash, turn) is now worked out once a frame in `_process` (`_pose`), for both layers.
+  - The face, moods, memory pictures and the mascots are as before.
+- Shots: scratchpad `pixel/robot/robot_compare.png` (upright, turned, happy).
+
+**Checks:** check_feel, check_play, check_shop and check_toys pass.
+
+**Still open:**
+- The user to look at the pixel pebble bot.
+- Then the 14 mascots in the same style.
+- Then the pieces.
+
+## 28 Dec 2026: the pixel look, part 1 (the whole game drawn in pixels)
+
+**Asked:** "the ui need to be more kids frendly, hi details pixelated, and cute, get any libary u need", then "now
+start the pixel look". The user's picks:
+- everything changes;
+- small pixels with lots of detail (one art pixel is 2 screen pixels);
+- the current art pixelated first, then the robot and the main characters redrawn as pixel art.
+
+**Changed:**
+- New `scripts/pixel_screen.gd`. Everything (menu, picker, worlds, house buttons) is drawn into a view 640 pixels
+  across that keeps the game's 1080 coordinates (`size_2d_override`). It is shown full screen with nearest filtering,
+  so each art pixel is exactly 2 x 2 screen pixels on the table. `game.gd` puts everything there and passes every
+  touch and key in; levels see the same coordinates as before.
+- The crayon pass is off while the pixel look is on (crayon grain on pixel art clashed, and the crayon pass was the
+  table's biggest GPU cost). P on a PC switches back to the old look to compare.
+- New `shaders/pixel.gdshader`, with four looks tried (shots in the scratchpad `pixel/v3/`):
+  - A: the old crayon look;
+  - B: plain pixels;
+  - E: crisp, where soft edge pixels take the colour of the nearest side, so edges become hard pixel steps;
+  - F: crisp plus a little colour boost (1.15).
+
+  One-pixel outlines were also tried and dropped: on the game's smooth drawing they came out ragged and dotted. F is
+  on for now; the user picks.
+
+**Checks:** a touch at the middle of the window arrives at the game's middle (probe). check_menu and check_language
+pass. Not on the table yet (the user will ask).
+
+**Still open:**
+- The user's pick of look (B, E or F).
+- Speed on the table: the crisp pass reads 4 neighbours for every screen pixel. If it is too slow, do it once per art
+  pixel (in a second 640 x 640 view) before scaling up.
+- Part 2: redraw the robot, the mascots and the pieces as real pixel art.
+
+## 28 Dec 2026: "How to play" becomes a guided round on level 1 (the hand shows each step, a kid does it)
+
+**Asked:** "for the how to play, instead of just dragging one item, need to show the whole process but not the
+entire stage ... example like two cooks, tutorial drag the food to the microwave, then the user did, then the hand
+pointing to the bell in the middle, then user press the bell, then the bot switch the ingredient, then the tutorial
+need to wait like 10 sec for the user to figure out then the finger shows what to put but need the user input".
+The user's picks:
+- the hand shows each step, and a kid does it;
+- each step is guided in its own way;
+- level 1 of each world only;
+- "How to play" only at the start.
+
+**Changed:**
+- `scripts/belt_level.gd`: the one-move demo is gone (no more blocked touches, no `demo_blocks()`, `_demo_move()`
+  or `_demo_wait()`). Level 1's tutorial hand is now the guided round (`GUIDE_QUIET`, `_update_tutorial`):
+  - while the level teaches (until the new `_guide_taught()`), the hand shows the next step as a ghost as soon as the
+    table has been quiet for 1 s;
+  - after that it hints only after 10 s without a goal, as before;
+  - "How to play" shows at every seat for 4 s as the first step shows (`demo` is "words" then), and not again in that
+    level;
+  - `goal_reached()` is kept, and `DEMO_TOUCH` and `TutorialHand.play()` stay for the checks (a kid who does what the
+    hand shows).
+- Each game says when it has taught everything (`_guide_taught()`):
+
+  | Game | Teaching ends when |
+  |---|---|
+  | 1 Two cooks | after the first bell, so the fix is the kids' to work out |
+  | 2 Fruit shop | after the first customer is served |
+  | 3 Bug hunt | after the first switch |
+  | 4 Robot gardener | after the first vegetable is shown |
+  | 5 Dress the doll | after the second test run (lever, weather button, a piece, lever) |
+  | 6 Train ride | after the first wagon |
+  | 7 Robot puppy | once the kids' part is done |
+  | 8 Rock pool | after the first swim |
+  | 9 Busy road | after the first knob tap (team play: after the first vehicle) |
+  | 10 Pet show | after the first mistake is found |
+  | 11 Flower meadow | after the first loop |
+  | 12 Art table | after the first tracing |
+  | 13 Make a critter | after the first eggs are cracked |
+  | 14 Picnic | after one yes and one no |
+  | 15 Toy room | after the first reaction is taught |
+- Teaching shows how, not the answer:
+  - Rock pool's first step puts another stone on the fork, the animals swim wrong, then the kids find the right one;
+  - Busy road taps a knob that isn't wings;
+  - the gardener shakes the first hiding place and shows what pops out.
+- Fixes found on the way:
+  - Rock pool no longer swims again and again with the same wrong stone, so its hint can show;
+  - Busy road only counts a flyer as a goal on level 1 (cars counted by themselves and kept the hint away);
+  - the hand can show more than 2 taps (`"taps"`: an egg cracks on the 3rd);
+  - Fruit shop's hand goes to a seat whose part isn't in first;
+  - Picnic's guided round also shows "no, thanks" (onto the robot);
+  - Toy room starts with the sand wave, then a stone.
+- World 2 levels 3 to 5 lost their demo moves. `tools/speed_probe.gd` counts the start words as "demo" frames.
+- `tests/check_demo.gd` is replaced by `tests/check_guide.gd`. `check_tutorial.gd` and `check_questions_stay.gd` are
+  updated for the teaching steps. README (game and project, section 10 step 6) updated.
+
+**Checks:** check_guide (all 15 games, 1 and 4 players, 235 ok), check_tutorial, check_questions (+ team,
+players, stay, random), check_helpers (+ team, players, random, stay), check_shop, check_shop_players,
+check_rules_players, check_groups_players, check_testing, check_make_toys, check_toys, check_world,
+check_shop_rule, check_drive_players and check_weather_players pass. Not tried on the table (the user will ask).
+
+**Still open:**
+- The user to try the guided round, especially whether showing a wrong stone or knob first feels right.
+- After that, the pixel look (the user's picks: everything, small detailed pixels, the current art pixelated first,
+  then the robot and characters redrawn).
+
+## 28 Dec 2026: small toys in every game (pieces answer a poke, press-press-pop, the roly-poly robot)
+
+**Asked:** after the game 13 trial, "how about the other games?"; the user picked "Small toys everywhere" (ideas C, D
+and H in `docs/TOY-PLAY-IDEAS.md`) and a save point first (commit d7fd6a6 on `save-2026-12-27`, local, not pushed).
+
+**Changed** (old files in the scratchpad, `before_smalltoys/`; belt_level.gd agreed with the README chat):
+- `scripts/card.gd`: `toy_poke()`. A quick tap on any piece makes it answer by its set: animals, bugs, sea, farm,
+  critters, toys and vehicles hop (a little pop in size and a squash); food, sweets, fruit and veg squish like a
+  jelly; plants, shapes and doodles sway slowly. Each tap of a streak (taps under 1.6 s apart) is a little bigger and
+  higher; the third pops: one slow, easy full turn with six small soft stars drifting out and fading. Only the
+  picture's turn and size change for a moment, never where the piece is going (`target_*`), so levels that steer their
+  pieces keep steering them; a piece flying away or vanishing (`tweened`) is left alone. Game 15's cars and balls
+  answer in their own way (the README chat: a car beeps, a ball bonks).
+- `scripts/belt_level.gd`: a piece picked up and let go within 0.3 s, moved under 22 px, is a toy poke (after the
+  level's own `_drop`). A tap on a piece that can't be picked up now (`_poke_at`) is one too. Touches remember
+  `down_at`, `toy_from` and the `robot` they began on.
+- `scripts/robot.gd`: a roly-poly toy. A finger dragged on the robot tips it over on its bottom (at most 0.42 rad);
+  let go, it rocks back upright, slowly (about 1.2 rocks a second, settled in a few seconds). And press-press-pop: each
+  poke of a streak giggles a little higher and bounces a little more, up to the dizzy spell (the 5th poke, as before).
+  Only the body's turn changes: no new pictures.
+- `scripts/game_make.gd`: its own jelly poke (from the trial) is gone; the shared one does it.
+
+**Checks:** new `tests/check_toys.gd`, every game: a quick tap makes a piece answer and stay put, the third pops, a
+drag is not a poke, the robot tips and rocks back upright, giggles build up to dizzy. Games 1, 4, 10 and 12 have no
+piece on the table to poke as they open (game 1's ingredients come out of the bins; the garden's plants, the pets and
+the drawings aren't pieces), so only their robot is checked. All other checks pass. Game 15's new water checks
+failed now and then; none of the new toy code runs in that check (logged). The README chat found the cause: the
+check's aim of the watering can (a held can turns to face the nearest edge), fixed in `tests/check_free.gd`.
+
+**Still open:** the plants, pets and drawings in games 4, 10 and 12 don't answer pokes yet (they aren't pieces);
+that belongs with each game's big idea. Not yet speed-checked on the table (it wasn't connected).
+
+## 28 Dec 2026: game 15, Toy room: water and lots of sounds in the sand tray
+
+**Asked:** "add the water and sand sounds to the sandbox, also lots of sound effects".
+
+**Changed:**
+- `scripts/game_free.gd`:
+  - **Watering can.** Every tray gets a fifth tool, a teal watering can (7 slots now, 7 degrees apart instead of 8:
+    with 3 kids, 8 would reach a house button). Held over the sand it tips and pours just ahead of the finger, with
+    a few drops falling. The sand there goes dark and stays wet.
+  - **Water runs downhill.** A trickle runs down cell by cell, leaving a wet trail. On level sand it spreads a little
+    and runs on if it finds a way down; otherwise it soaks in. It ends in a hole or groove and makes a pool there.
+  - **Pools.** A pool fills the hole or groove round its lowest point up to a level, found by a flood from that point
+    (at most 420 cells). The level rises slowly while pouring, and the pool soaks away over about a minute, leaving
+    wet sand. Pools that meet become one. Digging or smoothing near a pool reshapes its water.
+  - **Water and the other toys.** Castles from wet sand are a little taller and darker. Cars wade at half speed and
+    balls slow down in water, with a splash going in.
+  - **Sounds**, all spaced out so four kids at once don't roar:
+    - sand: scratching under a finger, a squelch on wet sand, a splash in water, the rake's three ticks, the
+      smoother's hush;
+    - tools and castles: the spade's crunch, the bucket's pat-pat, a flag's ting, a castle's crumble, a soft "shff"
+      when something is buried, a tink (rising) when rubbing near something buried, a sparkle when it comes up;
+    - water: pouring, a plip when water reaches a pool, splashes;
+    - toys: a car's soft putt-putt and a beep-beep as it turns round, the ball's bonk off the frame and a rumble
+      when it rolls fast;
+    - tools and toys going back to the tray: a soft "back".
+  - A quick tap on a car beeps; on a ball it bonks (each overrides the new `Card.toy_poke()` from the toy-play work).
+  - The rake now stamps every 4 px instead of 7: its thin teeth could leave gaps.
+- `shaders/sand.gdshader`: reads the water picture (one more texture read, five a pixel). Wet sand is 20% darker;
+  water is a soft blue, deeper in the middle, with a lighter rim. Nothing in it moves.
+- `scripts/sfx.gd` (shared):
+  - 18 new sounds made in code: shaped noise for sand and water, little tones for toys.
+  - All sounds are now made once per app run, not again in every level: about 60 ms on the PC, at start-up.
+  - 12 voices instead of 8, and a free voice is used first, so a long sound isn't cut off by a burst of scratches.
+  - `Sfx.recent` lists the last sounds, for the checks.
+  - Existing sounds are unchanged. (The toy-play session OK'd these edits.)
+
+**Speed (PC; the table is about 12x slower):**
+- Pouring costs about 10 µs a frame per can; the water picture's upload 0.3 µs.
+- Redrawing a pool costs about 0.85 µs a cell: 53 µs for a full spade hole, 217 µs for a long groove. That is about
+  0.6 to 2.6 ms on the table, at most once a frame and about 8 times a second while filling.
+
+**Checks:**
+- `tests/check_free.gd`: 17 new checks (61 in all), on the can, wet sand, flowing into a hole, filling, plips, wet
+  castles, a ball wading, soaking away, every sound made, and scratch and crunch sounds. It passes with seeds 1 to 20.
+- Fixed test flakiness that the new sounds' random pitches showed up (they move the random layout):
+  - the car's speed is averaged over 40 frames (one frame's step over the next frame's time read up to 138 px/s);
+  - the ridge is probed at 20 px;
+  - the rake's teeth are probed three times across;
+  - a few spots need less room;
+  - the can is aimed allowing for its turn (a held card faces the nearest edge, so moving the finger turns the spout).
+    Aimed once, it could pour several px off near the middle, onto flat sand that soaked the water up instead of the
+    hole beside it. A busy PC showed this, because frame timing changes how many sound pitches use up random numbers,
+    and so which spots the test picks. Fixed: seeds 1 to 20 pass with 12 checks running at once.
+- `tests/check_free_players.gd` (30) passes; its drawing spot is now the one furthest from any piece (a finger
+  there picked a thing up).
+- check_tutorial and check_tutorial_layouts (game 15), check_play and check_menu pass.
+
+**Still open:**
+- (Done: measured on the table, see "game 15, Toy room, measured on the table" above.)
+- Listening on the table's speakers: the sounds are placeholders made in code.
+
 ## 28 Dec 2026: no stutter in Dress the doll's test runs (speed on the real table, part 6)
 
 **Asked:** "yes fix the dress for the weather stutter" (found by the table speed check: 7 slow frames of 26–43 ms in

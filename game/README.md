@@ -11,14 +11,19 @@ with fresh picks until the house button or 10 minutes with no touches. Games 6�
 `play_level.gd` (level_no stays at the last level; `stage_no()` gives 4); games 3, 4 and 5 with `top` on the level;
 game 1 with round 4 in `LEVELS`; world 2 with `hard` (world.gd, level_weather.gd). Game 15 (sandbox) has none.
 The pauses after a win are half what they were. `tests/check_top.gd` checks every top stage is harder.
-**How to play:** at the start of every level (not the top stage), a soft ghost hand really plays one move while
-"How to play" shows at every seat; kids' touches wait until it ends (5–8 s), then they play on. A level's opening
-(a robot looking round, customers walking up) plays first. `BeltLevel` runs it (`DEMO_TOUCH`; `demo`,
-`demo_blocks()`); a level says which level it is (`_demo_level()`, null for none), when the hand may play
-(`_hand_ready()`) and what it plays (`_demo_move()`, by default the helper hand's `_tutorial_move()`). The hand's
-real mode is `TutorialHand.play()`; the banner is `scripts/how_to_play.gd`. Off in headless runs
-(`BeltLevel.demos`), so the checks start as before; `tests/check_demo.gd` checks it in every game and level.
-The old helper hand still comes on level 1 after 10 s without a goal.
+**How to play:** level 1 of each world is a guided round. The soft ghost hand shows each step of one round, and a
+kid does it (the hand never does a step itself). "How to play" shows at every seat for a few seconds as the first
+step shows, then not again. Kids' touches always count. Steps are guided in different ways:
+- while the level is teaching (until `_guide_taught()`, usually after the robot's first turn), the hand shows the
+  next step as soon as the table has been quiet for a second;
+- after that the kids work things out, and the hand only hints after 10 s without a goal.
+
+Where the answer is the puzzle (Rock pool's stone, Busy road's wire, the gardener's vegetable), the teaching step
+shows how, not which. No guided round on levels 2 and 3 or the top stage. `BeltLevel` runs it (`GUIDE_QUIET`,
+`_update_tutorial`); a level gives the next step (`_tutorial_move()`, including taps on bells and levers; `"taps": n`
+for a tap shown n times), when the hand may show (`_hand_ready()`), which level it is (`_demo_level()`) and when it
+has taught everything (`_guide_taught()`). The words are `scripts/how_to_play.gd`; off in headless runs
+(`BeltLevel.demos`). `tests/check_guide.gd` checks it in every game with 1 and 4 players.
 World 2 plays levels 1 to 5, then stage 6 (harder magic moves) again and again. On a PC, press **1** to **6** to jump
 straight to a level. To open world 2 without the menu, run `main.tscn`.
 
@@ -27,16 +32,32 @@ straight to a level. To open world 2 without the menu, run `main.tscn`.
 - `scripts/menu.gd`: the menu (placeholder look). The worlds and which ones are made are listed in `Menu.WORLDS`:
   to add a world, give its entry a scene (and a title in `TEXT`, or it shows its number). The first
   `INNER_COUNT` entries go on the inner ring, the rest on the outer ring.
+- `scripts/pixel_screen.gd`, `shaders/pixel_pick.gdshader`, `shaders/pixel.gdshader`: the pixel look (28 Dec 2026).
+  Everything is drawn at full size into a view that uses the game's own 1080 coordinates, then shown on the whole
+  screen in square art pixels, 640 across (2 x 2 screen pixels on the table). A small 640 view (`art`) first picks
+  each art pixel's colour (one drawn pixel, never a blend, so nothing is blurry) and marks fine detail (letters,
+  small eyes, thin lines); the screen shows fine detail at full size, so text stays easy to read and small things
+  don't break up, hardens soft edges into pixel steps, and brightens colours a little. Touches and keys are passed
+  into the view (`game.gd`). With it on, the crayon look is off. On a PC, P switches it off and on.
+- `scripts/pixel_art.gd`, `shaders/pixel_art.gdshader`: real pixel art, built pixel by pixel at the table's art size
+  from simple shapes (ellipses, boxes, polygons, arcs, lines; hard edges, soft coloured outlines, round shading lit
+  from the top left, a shine), kept as textures. A layer made with `PixelArt.layer` draws them on the same art-pixel
+  grid as the screen; turned, the picture is enlarged with Scale2x twice first (the RotSprite idea), so its outline
+  stays clean. The pebble bot uses it in the pixel look (`Robot._draw_pixel_body`, its own layer under the glowing
+  face).
+- `scripts/mascot_pixels.gd`: the 14 game mascots as pixel art in the pebble bot's style (same shapes and colours
+  as `mascots.gd`), built already shrunk by each design's FIT while the level opens; arms turn on their own while
+  they swing, blinking bulbs are small pictures of their own.
 - `scripts/home_button.gd`: the two hold-to-go-home house buttons shown during a world.
 - `scripts/settings_button.gd`: the two gear buttons on the menu's rim. A tap opens a panel to pick the language
   (English, Bahasa Melayu, 中文); `Menu.lang` keeps it. Chinese letters come from the system's font, added once as a
   fallback in `Menu.add_chinese_font()` (no font file in the project).
 - `scripts/world.gd` (`main.tscn`): world 2. Runs its levels in order, and goes back to level 1 after 60 s with no touches.
 - `scripts/belt_level.gd`: what every belt level shares: the table, the card belt, the baskets, multi-touch
-  dragging, cups and elbows (touches that never move), the idle reset, the helper hand and the "How to play" demo.
-- `scripts/tutorial_hand.gd`: the soft ghost hand: the helper's repeating show (level 1, after 10 s without a goal),
-  and the demo's real move (`play()`), which sends touches the level answers like a finger's.
-- `scripts/how_to_play.gd`: the "How to play" words on the rim at every seat while the demo plays.
+  dragging, cups and elbows (touches that never move), the idle reset, and the tutorial hand's guided round ("How to play").
+- `scripts/tutorial_hand.gd`: the soft ghost hand: its repeating show (level 1's guided round and hints), and
+  `play()`, a move done for real with touches the level answers like a finger's (used by the checks).
+- `scripts/how_to_play.gd`: the "How to play" words on the rim at every seat as the guided round starts.
 - `scripts/level_shop.gd`: world 2, level 1, "The fruit shop": animal customers ask for fruit (a picture bubble);
   kids hand it over, and the robot watches every fruit that changes hands; then it serves apple customers itself,
   and a "no thanks" teaches it. No baskets (the sorting version is in `../archive/world2-sorting-levels/`).
@@ -117,15 +138,18 @@ straight to a level. To open world 2 without the menu, run `main.tscn`.
   - `scripts/game_suggest.gd` (`world_suggest.tscn`): game 14, "You might like": picnic mats; the robot suggests food
     from what is on a mat, then from friends who like the same, then steers away from a "no".
   - `scripts/game_free.gd` (`world_free.tscn`): game 15, "Toy room", a sand tray with no goal (28 Dec 2026): a finger
-    draws grooves that stay; every kid's tray holds a bucket (castles), rake, spade (holes and heaps), smoother, car
-    (drives along grooves) and ball (rolls down slopes); things lie buried and come up when the sand is rubbed. The
+    draws grooves that stay; every kid's tray holds a bucket (castles), rake, spade (holes and heaps), smoother,
+    watering can (wet sand; water runs downhill and fills holes and grooves, then soaks away), car (drives along
+    grooves) and ball (rolls down slopes); things lie buried and come up when the sand is rubbed. Everything has its
+    own sound (scratch, crunch, pat-pat, pour, splash, putt-putt ...). The
     robot loops alike things that lie together, live, and copies a reaction (dance, nap, spin, keep still) taught to
-    one thing onto the things that look like it (nearest neighbour). The sand is a small height map shaded by
-    `shaders/sand.gdshader`.
+    one thing onto the things that look like it (nearest neighbour). The sand is a small height map (and a second
+    one for wetness and water) shaded by `shaders/sand.gdshader`.
 - `scripts/learner.gd`: the robot's learning (nearest neighbour over picture clues).
 - `scripts/items.gd`: the picture items, their clues, and placeholder art.
 - `scripts/robot.gd`, `scripts/card.gd`: the robot and the cards.
-- `scripts/sfx.gd`: placeholder sounds made in code (`Sfx.play("pop")`); swap them for recordings later.
+- `scripts/sfx.gd`: placeholder sounds made in code (`Sfx.play("pop")`), once per app run: soft tones, and shaped
+  noise for the sand tray (sand, water); swap them for recordings later.
 - `tools/` (left out of the app): `install_on_table.ps1` builds a release APK and installs it on the table (old copy
   uninstalled first, home icon put back); `speed_check.ps1` measures smoothness on the table with `speed_probe.gd`
   (see the project README, section 10, step 12); `table_common.ps1` and `home_icon.sh` are shared by both;
@@ -153,7 +177,7 @@ godot --headless --path . --script res://tests/check_play.gd
 godot --headless --path . --script res://tests/check_menu.gd
 godot --headless --path . --script res://tests/check_language.gd
 godot --headless --path . --script res://tests/check_top.gd
-godot --headless --path . --script res://tests/check_demo.gd
+godot --headless --path . --script res://tests/check_guide.gd
 godot --headless --path . --script res://tests/check_missing.gd
 godot --headless --path . --script res://tests/check_missing_random.gd
 godot --headless --path . --script res://tests/check_missing_players.gd
@@ -175,6 +199,7 @@ godot --headless --path . --script res://tests/check_make_toys.gd
 godot --headless --path . --script res://tests/check_suggest.gd
 godot --headless --path . --script res://tests/check_free.gd
 godot --headless --path . --script res://tests/check_turn.gd
+godot --headless --path . --script res://tests/check_toys.gd
 ```
 
 Each prints `ok` / `FAIL` per check and exits with code 1 if any fail.

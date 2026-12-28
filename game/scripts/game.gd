@@ -10,14 +10,16 @@ var menu: Menu
 var world: Node
 var picker: PlayerPicker
 var home: HomeButton
+var screen: PixelScreen   # everything is drawn in its stage (the pixel look; with it off, the crayon look)
 var _idle := 0.0
 
 
 func _ready() -> void:
-	add_child(CrayonLayer.new())   # the soft crayon look over the menu and every world
+	screen = PixelScreen.new()
+	add_child(screen)
 	home = HomeButton.new()
 	home.pressed.connect(func(): show_menu.call_deferred())
-	add_child(home)
+	screen.put(home)
 	show_menu()
 
 
@@ -25,19 +27,19 @@ func show_menu() -> void:
 	Players.reset()   # one player at the bottom until the next pick
 	_close_picker()
 	if world != null:
-		remove_child(world)
+		screen.stage.remove_child(world)
 		world.queue_free()
 		world = null
 	if menu != null:   # back from the picker: a fresh menu (the old one is still waiting on the world it chose)
-		remove_child(menu)
+		screen.stage.remove_child(menu)
 		menu.queue_free()
 		menu = null
 	if menu == null:
 		menu = Menu.new()
 		menu.chosen.connect(_on_chosen)
-		add_child(menu)
+		screen.put(menu)
 	home.visible = false
-	move_child(home, -1)   # last child: it gets touches before the level underneath
+	screen.stage.move_child(home, -1)   # last child: it gets touches before the level underneath
 	_idle = 0.0
 
 
@@ -51,9 +53,9 @@ func _on_chosen(id: String) -> void:
 		return
 	picker = PlayerPicker.new()
 	picker.picked.connect(func(n: int, a: float): _open.call_deferred(scene, n, a))
-	add_child(picker)
+	screen.put(picker)
 	home.visible = true   # the house button takes the kids back to the menu from the picker too
-	move_child(home, -1)
+	screen.stage.move_child(home, -1)
 	_idle = 0.0
 
 
@@ -63,19 +65,19 @@ func _open(scene: String, n: int, tap_angle: float) -> void:
 	BeltLevel.shared_turn = Players.turn
 	_close_picker()
 	if menu != null:
-		remove_child(menu)
+		screen.stage.remove_child(menu)
 		menu.queue_free()
 		menu = null
 	world = load(scene).instantiate()
-	add_child(world)
+	screen.put(world)
 	home.visible = true
-	move_child(home, -1)
+	screen.stage.move_child(home, -1)
 	_idle = 0.0
 
 
 func _close_picker() -> void:
 	if picker != null:
-		remove_child(picker)
+		screen.stage.remove_child(picker)
 		picker.queue_free()
 		picker = null
 
@@ -83,6 +85,7 @@ func _close_picker() -> void:
 func _input(event: InputEvent) -> void:
 	if event is InputEventScreenTouch or event is InputEventScreenDrag:
 		_idle = 0.0
+	screen.pass_on(event)   # into the stage, where the menu and worlds are
 
 
 func _unhandled_input(event: InputEvent) -> void:

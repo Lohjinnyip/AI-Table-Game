@@ -72,7 +72,8 @@ function Install-OnTable([string]$Apk, [string]$Table) {
     for ($i = 0; $i -lt 3; $i++) {   # the connection sometimes drops while the file copies: connect and try again
         Connect-Table $Table
         Write-Host "Installing $Apk ..."
-        & $adb -s $Table install $Apk | Out-Host
+        # --no-incremental: the incremental install failed 3 times in a row over Wi-Fi (28 Dec 2026); plain works.
+        & $adb -s $Table install --no-incremental $Apk | Out-Host
         if ($LASTEXITCODE -eq 0) { $ok = $true; break }
         Start-Sleep -Seconds 3
     }
