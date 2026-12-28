@@ -10,6 +10,7 @@
 *.keystore
 *.jks
 export_credentials.cfg
+builds/speed-check-*.txt
 
 # OS
 Thumbs.db

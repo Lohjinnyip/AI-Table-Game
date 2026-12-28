@@ -31,6 +31,8 @@ static var _scale_frame := -1
 static var _pending: Array = []   # entries not ready yet that something drew directly (see _check_pending)
 static var _made_frame := -1
 static var _made_count := 0
+static var _more_frame := -1   # the frame allow_more() was called for
+static var _more := 0
 static var _swept_at := 0
 static var _drew_at := {}   # instance id of each canvas item that drew stamps -> the last frame it did (its latest drawing)
 static var _page: Page          # the page new small stamps go on
@@ -112,7 +114,7 @@ static func draw_xf(ci: CanvasItem, key: String, half: Vector2, paint: Callable,
 		if frame != _made_frame:
 			_made_frame = frame
 			_made_count = 0
-		if _made_count >= MAKE_PER_FRAME:   # made later: draw it directly for now, and redraw next frame
+		if _made_count >= MAKE_PER_FRAME + (_more if _more_frame == frame else 0):   # made later: draw it directly for now, and redraw next frame
 			ci.draw_set_transform_matrix(xf)
 			if modulate.a > 0.999:
 				paint.call(ci)
@@ -244,6 +246,14 @@ static func keep(key: String, owner: Object = null) -> void:
 	_keep[key] = 0 if owner == null else owner.get_instance_id()
 
 
+## Lets `n` more new stamps than MAKE_PER_FRAME be made this frame: only while a level opens, where a hitch is
+## allowed. Many in one frame cost far less than the same spread over frames, as a page is redrawn once a frame
+## however many go on it (54 frames of two took ~4.5 s on the table; 28 Dec 2026).
+static func allow_more(n: int) -> void:
+	_more_frame = Engine.get_frames_drawn()
+	_more = n
+
+
 ## Make the stamp `key` soon, on a quiet frame (no other stamp made for a few frames, one at a time), and keep it
 ## while `ci` is there, so the moment it is first shown doesn't make it: a card's lifted face, made while the card
 ## still rests (each card is its own picture, so it can't be made when the level opens). Nothing is drawn now.
@@ -271,6 +281,17 @@ static func _make_warm() -> void:
 		_cache[w[0]].used_at = frame
 		keep(w[0], ci)
 		return
+
+
+## Free the stamp `key` now (one whose painting can no longer happen, so it isn't kept half made).
+static func forget(key: String) -> void:
+	var e: Entry = _cache.get(key)
+	if e == null:
+		return
+	_free(e)
+	_cache.erase(key)
+	_keep.erase(key)
+	_pending.erase(e)
 
 
 ## Whether the stamp `key` is still kept (see keep).

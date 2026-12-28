@@ -12,6 +12,10 @@ static var _lift_styles: Array[StyleBoxFlat] = []
 static var _face_style: StyleBoxFlat   # the card without its shadow (its face stamp goes over the blank card)
 
 var item: Dictionary
+## What the picture shows, when not `item` (empty: `item`). Dress for the weather shows each shelf piece in its plain
+## colour while `item` keeps its small random change (the robot reads that): a few pictures, all made when the
+## level opens, instead of a new one for every piece dealt during play (a hitch on the table).
+var shown := {}
 var lifted := false      # a finger is holding it: it rises, and its shadow grows and softens
 var lift := 0.0          # 0 = on the table, 1 = fully picked up
 var state := "belt"   # belt, held, flying, test, fix
@@ -32,6 +36,10 @@ var _drawn: Variant = []  # what the last drawing showed (see _look)
 
 
 func _ready() -> void:
+	_make_styles()
+
+
+static func _make_styles() -> void:
 	if _style == null:
 		_style = StyleBoxFlat.new()
 		_style.bg_color = Color("fffaf2")
@@ -76,7 +84,12 @@ func _process(delta: float) -> void:
 ## redraw while they last). The card redraws when this changes. A kind of card with its own drawing adds what its
 ## drawing reads to super(), or returns null to redraw every frame (for a drawing that animates by itself).
 func _look() -> Variant:
-	return [roundi(lift * LIFT_STEPS), question, item.duplicate()]
+	return [roundi(lift * LIFT_STEPS), question, _pic().duplicate()]
+
+
+## The item the picture shows (see `shown`).
+func _pic() -> Dictionary:
+	return item if shown.is_empty() else shown
 
 
 const SQUISH_SECONDS := 0.35
@@ -120,18 +133,66 @@ func _draw() -> void:
 	# level opens) and the face without a shadow (the same at every lift step). So picking a card up needs at most
 	# one new picture, its face (making one per lift step was a stutter on the table).
 	var step := roundi(lift * LIFT_STEPS)
-	var what := "%s %s %s" % [get_script().resource_path, question, item]
-	var face_half := Vector2(h + 16.0, h + 16.0) if question else Vector2(h + 3.0, h + 3.0)
+	var what := _what()
 	if step == 0:
-		Stamp.draw(self, "card rest " + what, Vector2(h + 16.0, h + 16.0) if question else _blank_half(0),
-			_paint_rest.bind(question), Vector2.ZERO, 0.0, Color.WHITE, stretch)
+		Stamp.draw(self, "card rest " + what, _rest_half(), _paint_rest.bind(question), Vector2.ZERO, 0.0, Color.WHITE,
+			stretch)
 		# Its lifted face is made while it rests, on a quiet frame, so the first pick-up makes no picture (a hitch).
-		Stamp.warm(self, "card face " + what, face_half, _paint_card.bind(0, question))
+		Stamp.warm(self, "card face " + what, _face_half(), _paint_card.bind(0, question))
 		return
 	Stamp.draw(self, "card blank %d" % step, _blank_half(step), _paint_blank.bind(step), Vector2.ZERO, 0.0,
 		Color.WHITE, stretch)
-	Stamp.draw(self, "card face " + what, face_half, _paint_card.bind(0, question), Vector2.ZERO, 0.0, Color.WHITE,
+	Stamp.draw(self, "card face " + what, _face_half(), _paint_card.bind(0, question), Vector2.ZERO, 0.0, Color.WHITE,
 		stretch)
+
+
+## What names this card's pictures (its stamps' keys).
+func _what() -> String:
+	return "%s %s %s" % [get_script().resource_path, question, _pic()]
+
+
+func _rest_half() -> Vector2:
+	return Vector2(SIZE / 2.0 + 16.0, SIZE / 2.0 + 16.0) if question else _blank_half(0)
+
+
+func _face_half() -> Vector2:
+	var h := SIZE / 2.0
+	return Vector2(h + 16.0, h + 16.0) if question else Vector2(h + 3.0, h + 3.0)
+
+
+var _pre_keys: Array[String] = []   # premake's two stamp keys, worked out once (a dictionary to text is slow there)
+
+
+## Starts making this card's pictures (resting, and its lifted face), see-through, from inside `ci`'s _draw, and
+## keeps them (while `owner` is there; with none, for good): for a level that knows which cards it will deal during
+## play. Returns how many pictures it started (0-2; Stamp makes at most MAKE_PER_FRAME a frame). The card needn't be
+## shown or in the tree, but must stay until premade() (its pictures are painted then).
+func premake(ci: CanvasItem, owner: Object = null) -> int:
+	_make_styles()
+	var started := 0
+	for i in 2:
+		var key: String = _premake_keys()[i]
+		if not Stamp.has(key):
+			Stamp.keep(key, owner)
+			if i == 0:
+				Stamp.draw(ci, key, _rest_half(), _paint_rest.bind(question), Vector2.ZERO, 0.0, Color(1, 1, 1, 0))
+			else:
+				Stamp.draw(ci, key, _face_half(), _paint_card.bind(0, question), Vector2.ZERO, 0.0, Color(1, 1, 1, 0))
+			if Stamp.has(key):
+				started += 1
+	return started
+
+
+## Whether premake's pictures are finished.
+func premade() -> bool:
+	return Stamp.is_ready(_premake_keys()[0]) and Stamp.is_ready(_premake_keys()[1])
+
+
+func _premake_keys() -> Array[String]:
+	if _pre_keys.is_empty():
+		var what := _what()
+		_pre_keys = ["card rest " + what, "card face " + what]
+	return _pre_keys
 
 
 ## A resting card: its blank card with the resting shadow, then its face (see _paint_card).
@@ -186,4 +247,4 @@ func _paint_card(ci: CanvasItem, step: int, ask: bool) -> void:
 func _paint_face(ci: CanvasItem, _step: int) -> void:
 	var h := SIZE / 2.0
 	_face_style.draw(ci.get_canvas_item(), Rect2(-h, -h, SIZE, SIZE))
-	Items.draw(ci, item, Vector2(0, 4), 40.0)
+	Items.draw(ci, _pic(), Vector2(0, 4), 40.0)

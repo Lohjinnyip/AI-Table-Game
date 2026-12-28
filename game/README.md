@@ -110,6 +110,10 @@ straight to a level. To open world 2 without the menu, run `main.tscn`.
 - `scripts/items.gd`: the picture items, their clues, and placeholder art.
 - `scripts/robot.gd`, `scripts/card.gd`: the robot and the cards.
 - `scripts/sfx.gd`: placeholder sounds made in code (`Sfx.play("pop")`); swap them for recordings later.
+- `tools/` (left out of the app): `install_on_table.ps1` builds a release APK and installs it on the table (old copy
+  uninstalled first, home icon put back); `speed_check.ps1` measures smoothness on the table with `speed_probe.gd`
+  (see the project README, section 10, step 11); `table_common.ps1` and `home_icon.sh` are shared by both;
+  `show_level.gd` and `item_gallery.gd` are art checks.
 
 ## Checks
 Run only the check for what you changed (from this folder):

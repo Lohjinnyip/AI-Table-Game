@@ -3,6 +3,7 @@
 > **For Claude (and anyone new to this repo):** read this file first. It explains what we are building,
 > who it is for, the hardware it runs on, how we like to work, and our last project, AIG, which you can
 > use as a reference. Parts marked **Open** are not decided yet. Ask the user about them instead of guessing.
+> **Making something new?** Follow the checklist in section 10.
 
 ---
 
@@ -262,7 +263,64 @@ must be light 2D on Android. Specifically:
 
 ---
 
-## 10. First steps for Claude in this repo
+## 10. Making something new: checklist
+
+For a new world, level or feature (28 Dec 2026). Work through it in order.
+
+**Before building**
+
+1. **Read first:** this README, `game/README.md` (which file does what) and the top of `docs/DEVELOPMENT.md`. Other
+   chats may be editing the same files: say which world you are working on, and re-read a file just before you
+   change it.
+2. **Agree the idea with the user:** what kids do, which AI idea it teaches (section 4), and how it works for 1, 2
+   and 4 players (section 6). Vary the kind of play; not every level should be card sorting.
+3. **Ask before any look or design choice:** offer a few options, and let the user pick.
+4. **Make a save point** (ask the user first) before a big change, so it can be undone.
+
+**Building**
+
+5. **The pieces of a world:** a scene (`game/world_xxx.tscn`); a script in `game/scripts/`, usually built on
+   `PlayLevel` (`play_level.gd`), which gives levels, the top stage, the robot, cards and touches; and an entry in
+   `Menu.WORLDS` with a title in all three languages in `TEXT` (`scripts/menu.gd`). Try it on the PC with F5 (the
+   mouse is one touch).
+6. **Round table, any seat:** it must work with 1, 2, 3 or 4 players sitting anywhere round the circle, and face each
+   player. Prefer playing together to racing.
+7. **Kids:** no scrolling (everything fits at once); few words, in normal case, never ALL CAPS; English, Malay
+   ("kamu", never "anda") and simplified Chinese, with new lines added to `docs/TRANSLATION-CHECK.md`; no fast or
+   jittery motion (a slight shimmer at most); it goes back to the menu by itself after 10 minutes with no touches.
+8. **Smooth on the table** (section 5, "Drawing rule" and "No stutter during play"). A hitch is fine while a level
+   opens or the stage changes, never during play:
+   - Draw scenery that doesn't move once (`Baked`), and only what really changes each frame live.
+   - Leave anything that changes during play out of `_scenery_key()`: redrawing the scenery is a 9–52 ms hitch.
+   - Draw small moving pictures as stamps (`Stamp.draw`). Put in a stamp's key only what changes the picture, never
+     time or position. Make pictures needed during play when the level opens (`Stamp.keep`), or on a quiet frame
+     (`Stamp.warm`).
+   - Avoid big see-through layers (every pixel costs the GPU, even an invisible one) and hundreds of shapes a frame.
+   - Remember the answer to costly game logic until what it depends on changes.
+9. **Keep the `game` folder clean:** everything in it goes into the app, except `tests/` and `tools/`. Put
+   screenshots and scratch files elsewhere.
+
+**Checking**
+
+10. **Write a check** in `game/tests/check_<world>.gd` (and `_players`, `_random` ones like the other worlds) and
+    run it headless (`game/README.md`, "Checks"). Run the checks for what you changed; the user runs them all at
+    the end.
+11. **Test on the real table,** not just the PC: the PC is about 12× faster, so smooth on the PC proves nothing.
+    Build and install: `game\tools\install_on_table.ps1` (it uninstalls the old copy first, as the user wants).
+    Measure smoothness: `game\tools\speed_check.ps1 -Worlds <id> -Players 1,2,3,4` (and `-Level 2`, `3` ...). Each
+    case should say "ok": 56.5 fps or more, at most 3 slow frames. For a slow frame, the full log says whether new
+    pictures were made, or whether the game's code took long (high `script_ms`) or the GPU did (low `script_ms`).
+12. **Look at it:** take screenshots for 1 and 4 players and check them (compare with the old ones when changing a
+    look).
+
+**After**
+
+13. **Write it down:** a new entry at the top of `docs/DEVELOPMENT.md` with what was asked (the user's words), what
+    changed, how it was checked and what is still open. Update `game/README.md` for new files.
+14. **Commit only when the user asks** (on a branch, never pushed without asking). Give a 0–100% progress figure in
+    every reply.
+
+## 11. First steps for Claude in this repo
 
 1. Ask the user the **Open** questions in sections 5, 7 and 8 (table model and specs, engine choice, mascot).
 2. Once the engine is chosen, make the tiny touch test (circle + 10 touches + frame rate) and have the user run it

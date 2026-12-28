@@ -990,6 +990,55 @@ func make_item(spec: String) -> Dictionary:
 	return it
 
 
+## A shelf piece's picture: the piece in its plain colour, without the small random change its item keeps for the
+## robot (too small to see). So the shelf has a few pictures, all made when the level opens (_make_shelf_pics),
+## instead of a new one for every piece dealt during play: each was a hitch on the table (28 Dec 2026).
+func _shelf_pic(spec: String) -> Dictionary:
+	return Clothes.plain(spec.get_slice(":", 0), Color(spec.get_slice(":", 1)) if spec.contains(":") else Color(0, 0, 0, 0))
+
+
+var _pic_cards: Array[Card] = []   # one card (never shown) per shelf piece whose pictures are still being made
+var _pics_ready := false
+
+
+const SHELF_PICS_PER_FRAME := 18   # many a frame, so all 108 are made while the level opens (two a frame took ~5 s)
+
+
+## Makes every shelf piece's pictures (resting and lifted; see _shelf_pic) as the level opens, SHELF_PICS_PER_FRAME
+## a frame, and keeps them for good, so they are made once (the first time the world opens) and the next openings
+## find them ready. Called from _draw until they are all made (opening may hitch; play may not).
+func _make_shelf_pics() -> void:
+	if _pics_ready:
+		return
+	Stamp.allow_more(SHELF_PICS_PER_FRAME)
+	if _pic_cards.is_empty():
+		for spec in shelf_pool():
+			var c := Card.new()
+			c.item = _shelf_pic(spec)
+			_pic_cards.append(c)
+	var started := 0
+	var still: Array[Card] = []
+	for c in _pic_cards:
+		if started < SHELF_PICS_PER_FRAME:
+			started += c.premake(cv)
+		if c.premade():
+			c.free()
+		else:
+			still.append(c)
+	_pic_cards = still
+	_pics_ready = _pic_cards.is_empty()
+
+
+func _exit_tree() -> void:
+	for c in _pic_cards:   # the level closed before they were all made: none may stay half made
+		if is_instance_valid(c):
+			for key in c._premake_keys():
+				if Stamp.has(key) and not Stamp.is_ready(key):
+					Stamp.forget(key)
+			c.free()
+	_pic_cards.clear()
+
+
 func shelf_pool() -> Array:
 	var out := []
 	for k in Clothes.KINDS:
@@ -1030,6 +1079,7 @@ func _fill_shelf(i: int) -> void:
 		pick = it
 		break
 	var c := _new_card(pick, shelf_pos(i))
+	c.shown = _shelf_pic(pick["spec"])
 	c.state = "shelf"
 	c.snap_rotation(shelf_rot(i))
 	c.scale = Vector2.ONE * 0.2
@@ -1228,6 +1278,7 @@ func _scenery_key() -> Array:
 ## the dashed line. Each doll, lamp group, memory piece and handle is one picture (Stamp); what only changes on a tap
 ## (the kids' backdrops and buttons, the part lights, the memory signs, the lever bases) lies in the scenery.
 func _draw() -> void:
+	_make_shelf_pics()
 	_draw_kids_corners()   # first: under all the rest, as when they were in the scenery
 	_draw_day_ring()
 	_draw_days()

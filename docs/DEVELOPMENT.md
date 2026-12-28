@@ -2,6 +2,76 @@
 
 Newest first. Each entry: what was asked, what changed, what is still open.
 
+## 28 Dec 2026: no hitch when the shelf refills in "dress for the weather" (speed on the real table, part 5)
+
+**Asked:** "yes fix the dress for the weather stutter" (testing 4p "CHECK" in the entry below).
+
+**Cause:** every piece dealt to a shelf is a new item with its own small random colour change, so each one made 2 new
+pictures (the card at rest and lifted) during play: about 9–13 ms of script each on the table, so a slow frame.
+
+**Changed:**
+- `card.gd`: a card can show a picture other than its item (`shown`; empty = the item as before). `premake()` starts
+  making a card's resting and lifted pictures without showing them; `premade()` says they are finished. The style
+  setup moved to `_make_styles()` so a card that is never added to the tree can still paint.
+- `level_testfix.gd`: a shelf piece shows `_shelf_pic()`, the piece in its plain colour without the random change (too
+  small to see; the item keeps it, since the robot's features use the exact colour). That gives 54 pictures in all
+  (9 kinds × 6 colours), each with 2 pictures, 108 in total. `_make_shelf_pics()` makes them all as the level opens,
+  using cards that are never shown, and keeps them for good (`Stamp.keep` with no owner). So only the first opening
+  of the world per app start pays; later openings find them ready. If the level closes before they are done, the
+  half-made ones are forgotten (`_exit_tree`).
+- `stamp.gd`:
+  - `forget(key)` drops a stamp at once.
+  - `allow_more(n)` lets n more new stamps than `MAKE_PER_FRAME` be made in this frame. A page is redrawn once a
+    frame however many stamps go on it, so a batch costs far less than the same pictures spread over frames.
+  - The shelf makes 18 a frame (`SHELF_PICS_PER_FRAME`). At two a frame it took about 5 s at about 12 fps on the
+    table and spilled into play; with batches it all happens in the opening.
+- Gameplay is the same: the same pieces, colours and robot rules, and the 3 testing checks are unchanged.
+
+**Checks:**
+- PC: all 73 checks pass, and check_testing (38), check_testing_players (80) and check_testing_random (20) pass
+  again with the final code. The PC key log showed no new card pictures during play, and a 4-player screenshot looks
+  right.
+- Table (release build, `speed_check.ps1 -Worlds testing`, 1p first, so on a fresh install it measures the first
+  opening): 1p 57.0 fps held / 56.9 idle and 2p 57.0 / 56.9, both with 0 slow frames. In the earlier run with the
+  same shelf code, 4p was 57.0 / 56.9 with 0 slow frames.
+- The release APK with this fix was built and installed on the table (old copy uninstalled first; icon put back).
+
+**For later work:** any world that deals new items during play has the same trap (a new random colour or new text
+means a new picture). Either show a picture that is shared and made at opening, as here, or use `Stamp.warm`. Big
+one-off batches belong in the opening, with `Stamp.allow_more`, never during play.
+
+**Note on the tools:** `install_on_table.ps1` finishes ("Done.") but, when run from another script with its output
+captured, the window can stay open because the adb server it starts keeps the output pipe open. In a normal terminal
+this doesn't show.
+
+## 28 Dec 2026: a checklist for making something new, and table tools in the project
+
+**Asked:** "yes add the speed check tool and the checklist".
+
+**Changed:**
+- README section 10, "Making something new: checklist": the steps for a new world, level or feature (read first,
+  agree and ask, build, the round table and kids rules, smooth on the table, checks, test on the table, log); the
+  old "First steps" is now section 11.
+- `game/tools/` (left out of the app by the export's `tools/*` filter):
+  - `install_on_table.ps1`: builds the release APK and installs it (old copy uninstalled first, home icon put back,
+    game started). `-NoBuild` installs `builds/ai-table-game.apk` as it is.
+  - `speed_check.ps1` + `speed_probe.gd`: the table speed probe from parts 3–4, made reusable. It copies the game,
+    adds the probe, installs the copy, prints a table per world and player count (fps while a card is held and idle,
+    slow frames, ok/CHECK) and puts the real game back. Options: `-Worlds`, `-Players`, `-Level` (world 2 and the
+    PlayLevel games; others measure level 1 with a note), `-Seconds`. The first 3 s and 2 s after a stage change are
+    not counted (allowed to hitch). Full log: `builds/speed-check-latest.txt` (ignored by git).
+  - `table_common.ps1`, `home_icon.sh`: shared by both.
+
+**Checks:** the probe ran on the PC (3 worlds, level 2: worlds 2 and 6 reached stage 2; clues noted level 1); the
+result table was checked with sample lines; the build and the error paths ran. The first try on the table stopped
+when the table left the network (the script's connection test also wrongly took adb's "cannot connect" for success:
+fixed). **Full run on the table** (every world, 1 and 4 players, release build): 28 of 30 cases "ok", at 56.6–57.0 fps.
+The real game was put back afterwards, icon included.
+- testing 4p "CHECK": 5 slow frames while a card was held, 4 of them making a new picture (script 9–13 ms):
+  pictures still made during play there. Fixed: see the entry above.
+- trying 1p "CHECK": a 112 ms frame 0.1 s *before* its stage number changed (the win that ends stage 1), which is
+  allowed. The probe now also skips slow frames in the 0.5 s before a stage change (`BEFORE_STAGE`).
+
 ## 27 Dec 2026: release build, no hitch on a card's first pick-up, a git save point (speed on the real table, part 4)
 
 **Asked:** "1-4" of four follow-ups offered: (1) measure fruit shop again, (2) a release build, (3) make the pictures
