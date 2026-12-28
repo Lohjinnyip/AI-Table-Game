@@ -1,10 +1,12 @@
 # Translation check: Malay and Chinese
 
 This is all the text in the AI table game. It's a puzzle game on a round touch table in a museum, for children
-aged 5 to 12, and it teaches how AI learns. The games are almost all pictures. Text appears in only two places:
+aged 5 to 12, and it teaches how AI learns. The games are almost all pictures. Text appears in only three places:
 
 - **Titles:** the name of each game, shown on the menu.
 - **End messages:** one short sentence shown when a game is finished, saying what the robot learned.
+- **"How to play":** a short label at each child's edge of the table while a hand shows how to play, at the start of
+  every level (#34). It sits on a small label, so please keep it short.
 
 The Malay and Chinese were written by an AI, not by a native speaker. Please check that each line:
 
@@ -58,6 +60,7 @@ Lines we are unsure about:
 | 31 | Game 13: end message | The robot made new critters, but only out of the critters we showed it! | Robot mencipta makhluk baru, tetapi hanya daripada makhluk yang kita tunjukkan! | |
 | 32 | Game 14: end message | The robot suggests things from what we like, and what friends like us like! | Robot mencadangkan benda daripada apa yang kita suka, dan apa yang kawan seperti kita suka! | |
 | 33 | Game 15: end message | We decided what the robot learned. It learned our groups from our examples! | Kita yang tentukan apa robot belajar. Ia belajar kumpulan kita daripada contoh kita! | |
+| 34 | Every game: start of each level | How to play | Cara bermain | |
 
 ## Chinese (simplified)
 
@@ -101,6 +104,7 @@ Lines we are unsure about:
 | 31 | Game 13: end message | The robot made new critters, but only out of the critters we showed it! | 机器人做出了新的小怪物，但只能用我们给它看过的小怪物来做！ | |
 | 32 | Game 14: end message | The robot suggests things from what we like, and what friends like us like! | 机器人根据我们喜欢的东西，还有和我们一样的朋友喜欢的东西来推荐！ | |
 | 33 | Game 15: end message | We decided what the robot learned. It learned our groups from our examples! | 我们决定机器人学什么。它从我们的例子里学会了我们的分组！ | |
+| 34 | Every game: start of each level | How to play | 怎么玩 | |
 
 ## Not in this list
 

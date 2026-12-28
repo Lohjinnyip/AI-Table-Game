@@ -158,7 +158,16 @@ func _has_progress() -> bool:
 
 ## The tutorial hand helps on level 1 only (a game's _tutorial_move() says what it shows; empty while the robot is busy).
 func _tutorial_on() -> bool:
-	return level_no == 1 and not stage in ["level_done", "done"]
+	return level_no == 1 and _hand_ready()
+
+
+func _hand_ready() -> bool:
+	return not stage in ["level_done", "done"]
+
+
+## The demo ("How to play", BeltLevel.DEMO_TOUCH) plays before each level, not before the repeating top stage.
+func _demo_level() -> Variant:
+	return null if top else level_no
 
 
 ## The scenery (BeltLevel._paint_scenery) usually follows the level and its look: drawn again when either changes,

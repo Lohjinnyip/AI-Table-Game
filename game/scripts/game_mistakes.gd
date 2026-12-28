@@ -814,7 +814,7 @@ func clear_spot(p: Vector2, skip: Card = null) -> Vector2:
 
 ## The tutorial hand (level 1): tap a pet whose tag is wrong.
 func _tutorial_move() -> Dictionary:
-	if stage != "play" or level_no != 1:
+	if stage != "play":
 		return {}
 	if multi():
 		# Team play: carry a label to the pet that needs it; then check every pet not checked yet.
@@ -1140,3 +1140,19 @@ func _draw_dashed(a: Vector2, b: Vector2, c: Color) -> void:
 		pts.append(a.lerp(b, float(k + 1) / n))
 	if not pts.is_empty():
 		cv.draw_multiline(pts, c, 3.0)
+
+
+## The demo ("How to play", BeltLevel.DEMO_TOUCH), before each level: as the helper hand (tap a pet with a wrong tag;
+## team play: carry a label to it), except team play's level 2, where the label goes to the robot's wrong photo.
+func _demo_move() -> Dictionary:
+	if not (multi() and level_no == 2):
+		return _tutorial_move()
+	if stage != "play" or _any_held():
+		return {}
+	for c in labels:
+		if c.tweened:
+			continue
+		for m in memory.size():
+			if memory[m][0] != memory[m][1] and memory[m][0] == c.item["kind"]:
+				return {"from": c.position, "to": mem_tag_pos(m), "card": c}
+	return {}

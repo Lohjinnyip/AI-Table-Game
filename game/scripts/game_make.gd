@@ -31,6 +31,15 @@ extends "res://scripts/play_level.gd"
 ## relayed across, "it will encourage team work"): a critter let go on open table stays there for anyone to pick up
 ## and carry on (`resting`, the newest RESTING_MAX of them; nudged off the robot, plates, eggs, wish clouds and
 ## house buttons). Let go near its own shelf place (or egg), or off the table, it goes home. Plates work as before.
+##
+## Toy play (the user, 28 Dec 2026: "its like cards game instead of like pok pok where they press press and drag things
+## around to have an effect"; the trial world for docs/TOY-PLAY-IDEAS.md):
+##   Crack the eggs: the robot's new critters come in new eggs that rock gently in the nests. Press, press, press: each
+##          tap squashes the egg and cracks it more; the third pops it open and the critter peeks out. Eggs nobody
+##          taps open by themselves after EGG_AUTO seconds, one by one, so nobody gets stuck. A wish comes true (the
+##          glow and the dance) when its egg opens, and the level ends once every egg is open.
+##   Jelly poke: a quick tap on any critter (no drag) makes it boing like a jelly.
+##   Hatchlings potter: an opened critter hops slowly about its nest now and then.
 
 const CritterCard := preload("res://scripts/critter_card.gd")
 
@@ -51,6 +60,17 @@ const HINT_AFTER := 12.0
 const HINT_EVERY := 6.0
 const RESTING_MAX := 6             # critters lying about on the open table at most (the oldest goes home)
 const HOME_SNAP := 70.0            # let go this close to its own shelf place (or egg), a critter goes home
+# Toy play (see the top): eggs, jelly pokes, hatchlings that potter about.
+const EGG_TAPS := 3                # taps that crack a new egg open
+const EGG_AUTO := 6.0              # seconds after which a new egg nobody tapped opens by itself ...
+const EGG_STAGGER := 0.7           # ... one after another
+const EGG_TAP_R := 52.0            # how near a nest a tap counts
+const EGG_SQUISH := 0.3            # seconds an egg squashes after a tap
+const EGG_SCALE := 1.2             # a new egg is a little bigger than the waiting ones
+const POKE_SECONDS := 0.3          # a critter picked up and let go this quickly ...
+const POKE_MOVE := 22.0            # ... without moving this far is a poke: it boings like a jelly
+const HOP_R := 24.0                # an opened hatchling potters about this far from its nest ...
+const HOP_EVERY := Vector2(2.5, 5.0)   # ... every few seconds (random between these)
 
 const PAINTS := {"pink": "f2b7c6", "yellow": "f5c242", "blue": "8fbfe0", "green": "9ccb69", "purple": "c497d6",
 	"orange": "f08a4b"}
@@ -100,6 +120,14 @@ var granted := 0
 var wish_wobble := 0.0
 var idle_time := 0.0
 var hint_time := 0.0
+# Per nest (by egg place): the new egg's state. A sealed egg holds hatched[j], hidden until it opens.
+var sealed: Array[bool] = []
+var egg_taps: Array[int] = []
+var egg_age: Array[float] = []     # seconds since the egg came (negative: waiting for its turn to open by itself)
+var egg_hit: Array[bool] = []      # its critter makes a wish come true
+var egg_squish: Array[float] = []
+var hop_in: Array[float] = []      # seconds until the hatchling there hops again
+var _picked := {}                  # card -> [time, position] when a finger picked it up (see POKE_SECONDS)
 
 
 func _ready() -> void:
@@ -142,7 +170,21 @@ func _start_level(n: int) -> void:
 	granted = 0
 	idle_time = 0.0
 	hint_time = 0.0
-	lv = LEVELS[n - 1].duplicate(true) if fixed else make_level(n, _wish_count(n))
+	_picked.clear()
+	var n_eggs := EGG_ANGLES.size()
+	sealed.resize(n_eggs)
+	sealed.fill(false)
+	egg_taps.resize(n_eggs)
+	egg_taps.fill(0)
+	egg_age.resize(n_eggs)
+	egg_age.fill(0.0)
+	egg_hit.resize(n_eggs)
+	egg_hit.fill(false)
+	egg_squish.resize(n_eggs)
+	egg_squish.fill(0.0)
+	hop_in.resize(n_eggs)
+	hop_in.fill(1.0)
+	lv =LEVELS[n - 1].duplicate(true) if fixed else make_level(n, _wish_count(n))
 	_lay_out()
 	for j in lv["shelf"].size():
 		var s: Array = lv["shelf"][j]
@@ -373,48 +415,74 @@ func _hatch() -> void:
 			resting.erase(hatched[j])
 			hatched[j].queue_free()
 		hatched[j] = null
+	# Each new critter comes in a new egg (hidden in it until the egg is cracked open, or opens by itself). What the
+	# robot made, and which wishes it makes come true, is settled now; the glow, the dance and the end of the level
+	# wait for the eggs to open.
 	var w := wish()
-	var hit: Card = null
 	var hit_seats := []   # 2 to 4 players: the seats whose wish hatched
+	var any_hit := false
+	sealed.fill(false)
+	egg_hit.fill(false)
 	for j in mini(made.size(), EGG_ANGLES.size()):
 		var m: Array = made[j]
 		var c := _card(make_critter(m[0], m[1], m[2]), egg_pos(j))
-		c.squish(1.0)
+		c.visible = false
 		hatched[j] = c
+		sealed[j] = true
+		egg_taps[j] = 0
+		egg_age[j] = -EGG_STAGGER * j
+		egg_squish[j] = EGG_SQUISH   # it lands in the nest with a little squash
 		if Players.count > 1:
 			for s in active.size():
 				if not wish_of(s).is_empty() and m == wish_of(s) and not s in hit_seats:
 					hit_seats.append(s)
-					c.glow = 2.0
-					hit = c
+					egg_hit[j] = true
 		elif m == w:
-			hit = c
+			egg_hit[j] = true
+		any_hit = any_hit or egg_hit[j]
 	hatches += 1
 	goal_reached()   # a hatching: the tutorial hand waits again
-	if Players.count > 1 and hit != null:
-		var all: Array = lv.get("wishes", [])
+	if Players.count > 1:
 		for s in hit_seats:   # those kids' clouds show their next wish
 			granted += 1
 			var q: Array = seat_q[s]
 			active[s] = q.pop_front() if not q.is_empty() else -1
 		wish_i = granted
+	elif any_hit:
+		granted += 1
+		wish_i += 1
+	if made.is_empty():
+		Sfx.play("oops")
+		robot.set_mood("oops", 0.8)   # two critters that look the same: nothing new to make
+		_check_won()
+		return
+	Sfx.play("drop", 0.8)
+	robot.set_mood("happy", 0.8)
+
+
+## Opens the new egg in nest j: its critter pops out (and a wish it makes comes true). Once every new egg is open, the
+## level may be won.
+func _open_egg(j: int) -> void:
+	if not sealed[j]:
+		return
+	sealed[j] = false
+	egg_taps[j] = 0
+	hop_in[j] = randf_range(HOP_EVERY.x, HOP_EVERY.y)
+	var c: Card = hatched[j]
+	if c != null and is_instance_valid(c):
+		c.visible = true
+		c.scale = Vector2.ONE * 0.3   # it pops out, growing to its size
+		c.squish(1.4)
+		if egg_hit[j]:
+			c.glow = 2.0
+	if egg_hit[j]:
 		wish_wobble = 1.0
 		robot.set_mood("dance", 1.2)
 		Sfx.play("tada", 1.1)
-		_check_won()
-		return
-	Sfx.play("tada", 1.1)
-	if made.is_empty():
-		robot.set_mood("oops", 0.8)   # two critters that look the same: nothing new to make
-	elif hit != null:
-		hit.glow = 2.0
-		granted += 1
-		wish_i += 1
-		wish_wobble = 1.0
-		robot.set_mood("dance", 1.2)
 	else:
-		robot.set_mood("happy", 0.8)
-	_check_won()
+		Sfx.play("happy", 0.9 + 0.05 * j)
+	if not sealed.has(true):
+		_check_won()
 
 
 func _check_won() -> void:
@@ -445,7 +513,7 @@ func _grabbable() -> Array[Card]:
 	if stage != "play" or think_in > 0.0:
 		return out
 	for c in shelf + hatched:
-		if c != null and is_instance_valid(c) and not c.tweened:
+		if c != null and is_instance_valid(c) and not c.tweened and c.visible:   # (one still in its egg is hidden)
 			out.append(c)
 	return out
 
@@ -454,9 +522,19 @@ func _on_hold(p: Vector2) -> void:
 	robot.look_at_pos = p
 
 
+func _held_state(c: Card) -> String:
+	_picked[c] = [time, c.position]
+	return super(c)
+
+
 func _drop(c: Card, _b: int) -> void:
 	c.state = "belt"
 	idle_time = 0.0
+	# Picked up and let go at once, where it was: a poke. It boings like a jelly (wherever it was, it stays).
+	var pk: Array = _picked.get(c, [])
+	_picked.erase(c)
+	if not pk.is_empty() and time - pk[0] < POKE_SECONDS and c.target_pos.distance_to(pk[1]) < POKE_MOVE:
+		_jelly(c)
 	var was := on_plate.find(c)
 	if was >= 0:
 		on_plate[was] = null
@@ -494,6 +572,13 @@ func _let_go(c: Card) -> void:
 		var o: Card = resting.pop_front()
 		if is_instance_valid(o):
 			_go_home(o)
+
+
+## A poked critter boings: it pops up a little bigger, squashes and settles back (one slow bounce, no flicker).
+func _jelly(c: Card) -> void:
+	c.scale = Vector2.ONE * c.scale.x * 1.25
+	c.squish(1.8)
+	Sfx.play("boop", 1.3)
 
 
 func _go_home(c: Card) -> void:
@@ -556,6 +641,10 @@ func _play_step(delta: float) -> void:
 			think_in = -1.0
 			_hatch()
 			return
+	_step_eggs(delta)
+	if stage != "play":   # the last egg opened and the level was won
+		return
+	_step_hatchlings(delta)
 	hint_time += delta
 	if idle_time > HINT_AFTER and hint_time > HINT_EVERY:
 		hint_time = 0.0
@@ -563,11 +652,58 @@ func _play_step(delta: float) -> void:
 			c.wobble = 0.8
 
 
+## New eggs: their squash after a tap wears off, and one nobody opened opens by itself after EGG_AUTO seconds.
+func _step_eggs(delta: float) -> void:
+	for j in sealed.size():
+		egg_squish[j] = maxf(0.0, egg_squish[j] - delta)
+		if sealed[j]:
+			egg_age[j] += delta
+			if egg_age[j] >= EGG_AUTO:
+				_open_egg(j)
+				if stage != "play":
+					return
+
+
+## Opened hatchlings in their nests hop slowly to another spot near it now and then (not while held, fed or resting
+## somewhere else).
+func _step_hatchlings(delta: float) -> void:
+	for j in hatched.size():
+		var c: Card = hatched[j]
+		if c == null or sealed[j] or not is_instance_valid(c) or c.lifted or c.tweened or c in on_plate or c in resting:
+			continue
+		if c.target_pos.distance_to(egg_pos(j)) > HOP_R + 1.0:   # on its way home from somewhere else
+			continue
+		hop_in[j] -= delta
+		if hop_in[j] <= 0.0:
+			hop_in[j] = randf_range(HOP_EVERY.x, HOP_EVERY.y)
+			c.follow = 3.0   # a slow, soft hop (picking it up sets its own speed again)
+			c.target_pos = egg_pos(j) + Vector2.from_angle(randf() * TAU) * randf_range(8.0, HOP_R)
+			c.squish(0.6)
+
+
+## A tap on a new egg: it squashes and cracks a little more; the EGG_TAPS-th tap opens it.
+func _play_tap(p: Vector2) -> bool:
+	for j in sealed.size():
+		if sealed[j] and p.distance_to(egg_pos(j)) <= EGG_TAP_R:
+			egg_taps[j] += 1
+			egg_squish[j] = EGG_SQUISH
+			idle_time = 0.0
+			if egg_taps[j] >= EGG_TAPS:
+				_open_egg(j)
+			else:
+				Sfx.play("poke", 0.85 + 0.15 * egg_taps[j])
+			return true
+	return false
+
+
 ## The tutorial hand (level 1): drag a critter that isn't on a plate to an empty plate. Nothing while the robot thinks
 ## or a critter is held.
 func _tutorial_move() -> Dictionary:
-	if level_no != 1 or stage != "play" or think_in > 0.0 or _any_held():
+	if stage != "play" or think_in > 0.0 or _any_held():
 		return {}
+	var e := sealed.find(true)   # a new egg first: tap it (press, press, press)
+	if e >= 0:
+		return {"at": egg_pos(e)}
 	var k := on_plate.find(null)
 	if k < 0:
 		return {}
@@ -664,9 +800,17 @@ func _draw() -> void:
 	# while a wish waits, lit once their part is done. Live stamps, not scenery, as it changes during play.
 	Players.stamp_part_lights(cv, part_lights(), WISH_R)
 	# Nothing still is drawn over these, and they don't reach the next nest or a plate, so they can sit on top.
+	_make_new_eggs()
 	for j in EGG_ANGLES.size():
 		var p := egg_pos(j)
-		if hatched[j] != null:
+		if hatched[j] != null and sealed[j]:
+			# A new egg: it rocks slowly (something is inside), squashes when tapped, and cracks more with each tap.
+			var rock := sin(time * 1.6 + j * 1.3) * 0.07
+			var sq := egg_squish[j] / EGG_SQUISH
+			var sz := Vector2(1.0 + 0.14 * sq, 1.0 - 0.14 * sq) * EGG_SCALE
+			Stamp.draw(cv, "make new egg %d" % mini(egg_taps[j], EGG_TAPS - 1), Vector2(24, 32),
+				_stamp_paint.bind(_draw_new_egg.bind(egg_taps[j])), p, facing(p) + rock, Color.WHITE, sz)
+		elif hatched[j] != null:
 			stamp("make shell %d" % j, Vector2(86, 86), _draw_shell.bind(p, Vector2.ZERO), p)
 		else:
 			stamp("make egg", Vector2(24, 32), _draw_egg, p, facing(p))
@@ -712,6 +856,36 @@ func _draw_egg() -> void:
 	for d in [Vector2(-8, -6), Vector2(7, -12), Vector2(9, 6), Vector2(-6, 12), Vector2(1, -1)]:
 		cv.draw_circle(d, 2.6, Color(LILAC, 0.6))
 	Items._ellipse(cv, Vector2(-8, -11), 4.0, 6.0, Color(1, 1, 1, 0.8), 0.3)
+
+
+## The new eggs' pictures (one for each crack stage) are made when the level first draws, and kept: making one the
+## moment an egg is tapped would be a hitch on the table. Drawn see-through while being made (nothing shows).
+func _make_new_eggs() -> void:
+	for k in EGG_TAPS:
+		var key := "make new egg %d" % k
+		if not Stamp.has(key):
+			Stamp.keep(key)
+			Stamp.draw(cv, key, Vector2(24, 32), _stamp_paint.bind(_draw_new_egg.bind(k)), Vector2.ZERO, 0.0,
+				Color(1, 1, 1, 0))
+
+
+const NEW_SHELL := Color("eedcf5")   # the robot's new eggs: a little lilac, so they read as new
+const CRACK := Color("a8875f")
+
+## A new egg from the robot, centred on (0, 0) upright, with `cracks` cracks (0 to EGG_TAPS - 1).
+func _draw_new_egg(cracks: int) -> void:
+	Items._ellipse(cv, Vector2(0, 4), 21.0, 26.0, Color(0, 0, 0, 0.08))
+	Items._ellipse(cv, Vector2.ZERO, 21.0, 26.0, NEW_SHELL)
+	for d in [Vector2(-9, -8), Vector2(8, -13), Vector2(10, 8), Vector2(-7, 13), Vector2(2, 2)]:
+		cv.draw_circle(d, 2.8, Color(LILAC, 0.75))
+	Items._ellipse(cv, Vector2(-8, -11), 4.0, 6.0, Color(1, 1, 1, 0.85), 0.3)
+	if cracks >= 1:
+		cv.draw_polyline(PackedVector2Array([Vector2(-17, -3), Vector2(-9, -8), Vector2(-2, -2), Vector2(5, -9),
+			Vector2(12, -4), Vector2(18, -7)]), CRACK, 2.5)
+	if cracks >= 2:
+		cv.draw_polyline(PackedVector2Array([Vector2(-18, 7), Vector2(-10, 3), Vector2(-3, 9), Vector2(4, 3),
+			Vector2(11, 9), Vector2(19, 5)]), CRACK, 2.5)
+		cv.draw_line(Vector2(-2, -2), Vector2(-3, 9), CRACK, 2.0)
 
 
 ## The two halves of the broken shell, either side of the nest at p, with zigzag edges and speckles, drawn round

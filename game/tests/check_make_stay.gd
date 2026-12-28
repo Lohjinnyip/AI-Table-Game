@@ -59,6 +59,8 @@ func feed(a: Card, b: Card) -> void:
 	await carry(a, level.plate_pos(0))
 	await carry(b, level.plate_pos(1))
 	await wait_until(func(): return level.hatches > before or level.stage != "play", 600)
+	# The new critters come in eggs (toy play): nobody taps them here, so they open by themselves.
+	await wait_until(func(): return not level.sealed.has(true) or level.stage != "play", 900)
 
 
 func _initialize() -> void:

@@ -1243,3 +1243,35 @@ func _draw_home(h: String, p: Vector2) -> void:
 				var y := -8.0 + k * 16.0
 				cv.draw_polyline(PackedVector2Array([p + Vector2(-34, y), p + Vector2(-17, y - 7), p + Vector2(0, y), p + Vector2(17, y - 7), p + Vector2(34, y)]), Color("fbf7ee"), 4.0)
 	cv.draw_arc(p, 46.0, PI * 1.1, PI * 1.4, 8, Color(1, 1, 1, 0.45), 4.0)
+
+
+## The demo ("How to play", BeltLevel.DEMO_TOUCH), before each level, one real move: level 1 as the helper hand (a sky
+## wire); level 2 the sky helper's wings wire (one tap: a vote for); level 3 the vehicle carried to its right home
+## (team play: to that home's gate, once the robot got one wrong and it parked by a kid).
+func _demo_move() -> Dictionary:
+	if stage != "play" or not w.has("sky") or _any_held() or vehicle == null:
+		return {}
+	match level_no:
+		1:
+			return _tutorial_move()
+		2:
+			var wings := INPUTS.find("wings")
+			return {"at": wire_spot("sky", wings)} if int(w["sky"][wings]) == 0 else {}
+	var want: String = TRUE_HOME[vehicle.item["kind"]]
+	if vehicle.tweened:
+		return {}
+	if multi():
+		if step != "fix":
+			return {}
+		for g in gate_spots():
+			if g[0] == want:
+				return {"from": vehicle.position, "to": g[1], "card": vehicle}
+		return {}
+	if not step in ["show", "fix"]:
+		return {}
+	return {"from": vehicle.position, "to": home_pos(want), "card": vehicle}
+
+
+## Team play's level 3: the demo waits for the robot's first wrong vehicle (about 5 seconds).
+func _demo_wait() -> float:
+	return 9.0 if level_no == 3 and multi() else super()

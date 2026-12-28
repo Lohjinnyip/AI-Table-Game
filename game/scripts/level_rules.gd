@@ -501,7 +501,16 @@ func _has_progress() -> bool:
 
 ## The tutorial hand helps in the first round only, while the kids can act (not while the cooks cook).
 func _tutorial_on() -> bool:
-	return round_i == 0 and phase in [Phase.SETUP, Phase.RESULTS] and _flying == 0
+	return round_i == 0 and _hand_ready()
+
+
+func _hand_ready() -> bool:
+	return phase in [Phase.SETUP, Phase.RESULTS] and _flying == 0
+
+
+## The demo plays before each round, not before the repeating last one (the top stage).
+func _demo_level() -> Variant:
+	return null if round_i >= LEVELS.size() - 1 else round_i
 
 
 ## What to do next: fix the step the rule cook stopped at, write an empty step (bread at the top and bottom), show

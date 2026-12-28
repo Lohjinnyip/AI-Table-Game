@@ -289,7 +289,16 @@ func _has_progress() -> bool:
 
 ## The tutorial hand: round 1 only, while kids search (not while the robot waters).
 func _tutorial_on() -> bool:
-	return variant == 0 and phase == Phase.FIND and step == "" and queue.is_empty()
+	return variant == 0 and _hand_ready()
+
+
+func _hand_ready() -> bool:
+	return phase == Phase.FIND and step == "" and queue.is_empty()
+
+
+## The demo plays before each round, not before the top stage.
+func _demo_level() -> Variant:
+	return null if top else variant
 
 
 ## What to do next: show the robot a vegetable that's out and would help (drag it onto the robot), or shake the

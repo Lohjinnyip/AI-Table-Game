@@ -783,3 +783,24 @@ func _paint_glow(i: int, o: Vector2) -> void:
 	for b in 10:
 		if absf(wrapf(_basket_angle(b) - START, -PI, PI)) >= 0.4 and absf(angle_difference(mid, _basket_angle(b))) < reach:
 			_draw_fruit_basket(b, false, o)
+
+
+# ---------------------------------------------------------------- the demo ("How to play")
+
+const DEMO_REACH := 1.0   # the demo drives the cart this far along the road (radians), then lets the kids go on
+
+## The demo (BeltLevel.DEMO_TOUCH): once, as the level opens, the hand drives the cart a little way along the road
+## for real (the robot remembers it like any kid's driving), then lets go for the kids to go on.
+func _hand_ready() -> bool:
+	return stage == "teach" and morph >= 1.0 and cart_theta - START < 0.05 and _cart_finger() == null
+
+
+func _demo_level() -> Variant:
+	return 0
+
+
+func _demo_move() -> Dictionary:
+	var path := []
+	for i in 13:
+		path.append(point(START + i * DEMO_REACH / 12.0, 0.0))
+	return {"path": path, "card": cart}

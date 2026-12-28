@@ -10,10 +10,12 @@ From the AI-Table-Game folder:
   powershell -ExecutionPolicy Bypass -File game\tools\speed_check.ps1 -Worlds next,make     # just these worlds (ids in scripts\menu.gd)
   powershell -ExecutionPolicy Bypass -File game\tools\speed_check.ps1 -Worlds next -Players 1,2,3,4 -Level 3
 
-Reading the table: "held" is while a card is being dragged, "idle" the rest. 57 fps is the most the screen shows.
+Reading the table: "held" is while a card is being dragged, "idle" the rest, "demo" while the "How to play" demo makes
+kids' touches wait (the ghost hand plays; each case still measures the full time of kids' play after it). 57 fps is
+the most the screen shows.
 "slow" counts frames that missed a refresh (over 26 ms). The first 3 s of each case and 2 s after a stage change are
 not counted (the user's rule: a hitch is fine while loading or changing stage, never during play). A case is "ok" at
-56.5 fps or more with at most 3 slow frames. For each slow frame the full log says how many new pictures were made
+56.5 fps or more (held, idle and demo) with at most 3 slow frames in all. For each slow frame the full log says how many new pictures were made
 and how long the game's code took (script_ms): high script_ms points at game code or drawing, a low one at the GPU.
 Why not the PC: GDScript runs about 12x slower on the table, and its GPU is far weaker.
 #>
@@ -64,8 +66,8 @@ try {
     Start-Game $Table
 
     # 3. Wait for the probe to finish.
-    $limit = (Get-Date).AddSeconds($cases * ($Seconds + 5) + 120)
-    Write-Host "Measuring $cases cases ($Seconds s each, about $([math]::Ceiling($cases * ($Seconds + 2) / 60)) min). Don't touch the table."
+    $limit = (Get-Date).AddSeconds($cases * ($Seconds + 35) + 120)   # + up to 30 s of demo a case
+    Write-Host "Measuring $cases cases ($Seconds s each, about $([math]::Ceiling($cases * ($Seconds + 12) / 60)) min with the demos). Don't touch the table."
     $lines = @()
     while ((Get-Date) -lt $limit) {
         Start-Sleep -Seconds 10
@@ -81,13 +83,14 @@ try {
 
     # 4. The table.
     $rows = foreach ($l in $lines) {
-        if ($l -match '^SPEED RESULT (\S+ \d+p) held_fps=(\S+) idle_fps=(\S+) slow_held=(\d+) slow_idle=(\d+) stage=(\S+)(?: note=(\S+))?') {
-            $h = $Matches[2]; $i = $Matches[3]; $slow = [int]$Matches[4] + [int]$Matches[5]
-            $fpsOk = (($h -eq "-") -or ([double]$h -ge 56.5)) -and (($i -eq "-") -or ([double]$i -ge 56.5))
+        if ($l -match '^SPEED RESULT (\S+ \d+p) held_fps=(\S+) idle_fps=(\S+) slow_held=(\d+) slow_idle=(\d+) demo_fps=(\S+) slow_demo=(\d+) stage=(\S+)(?: note=(\S+))?') {
+            $h = $Matches[2]; $i = $Matches[3]; $d = $Matches[6]
+            $slow = [int]$Matches[4] + [int]$Matches[5] + [int]$Matches[7]
+            $fpsOk = (@($h, $i, $d) | Where-Object { $_ -ne "-" -and [double]$_ -lt 56.5 }).Count -eq 0
             [pscustomobject]@{
-                case = $Matches[1]; stage = $Matches[6]; held = $h; idle = $i; slow_held = [int]$Matches[4]
-                slow_idle = [int]$Matches[5]; result = $(if ($fpsOk -and $slow -le 3) { "ok" } else { "CHECK" })
-                note = $Matches[7]
+                case = $Matches[1]; stage = $Matches[8]; held = $h; idle = $i; demo = $d; slow_held = [int]$Matches[4]
+                slow_idle = [int]$Matches[5]; slow_demo = [int]$Matches[7]
+                result = $(if ($fpsOk -and $slow -le 3) { "ok" } else { "CHECK" }); note = $Matches[9]
             }
         }
     }

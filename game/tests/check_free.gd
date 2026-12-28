@@ -1,6 +1,6 @@
 extends SceneTree
-## Check: game 15, "Free play" as a sandbox (move things, the robot's live loops, teaching reactions), with
-## simulated touches. Run from the game folder:
+## Check: game 15, the Toy room sand tray (move things, the robot's live loops, teaching reactions; drawing in the
+## sand, the tray's tools, buried things, the car and the ball), with simulated touches. Run from the game folder:
 ##   godot --headless --path . --script res://tests/check_free.gd
 ## Exits with code 1 if a check fails. Seeded, so a failure can be run again the same way.
 
@@ -73,8 +73,82 @@ func set_of(c: Card) -> String:
 	return Things.KINDS[c.item["kind"]]["set"]
 
 
+## A finger (index 2) drawn along `pts`, a few px a frame.
+func stroke(pts: Array, idx := 2) -> void:
+	touch(idx, pts[0], true)
+	await frames(1)
+	for k in range(1, pts.size()):
+		var a: Vector2 = pts[k - 1]
+		var b: Vector2 = pts[k]
+		var n := maxi(1, int(a.distance_to(b) / 10.0))
+		for s in n:
+			drag(idx, a.lerp(b, (s + 1.0) / n))
+			await frames(1)
+	touch(idx, pts[-1], false)
+	await frames(2)
+
+
+## A straight stretch of open sand `length` px long (flat, nothing on it or near it), as [start, end].
+func open_spot(length: float, room := 75.0) -> Array:
+	var C: Vector2 = BeltLevel.CENTRE
+	for guard in 4000:
+		var a := randf() * TAU
+		var r := randf_range(Free.CUSHION_R + 50.0, Free.SAND_R - 45.0)
+		var p0: Vector2 = C + Vector2.from_angle(a) * r
+		var dir := Vector2.from_angle(a).orthogonal()
+		var p1 := p0 + dir * length
+		var ok := true
+		for k in 6:
+			var q := p0.lerp(p1, k / 5.0)
+			if not Free.on_sand(q, 40.0):
+				ok = false
+				break
+			for n in level.get_children():
+				if n is Card and n.visible and n.target_pos.distance_to(q) < room:
+					ok = false
+			for b in level.buried:
+				if b.target_pos.distance_to(q) < room:
+					ok = false
+			for cs in level.castles:
+				if (cs["pos"] as Vector2).distance_to(q) < room:
+					ok = false
+			for o in [Vector2.ZERO, dir.orthogonal() * 40.0, -dir.orthogonal() * 40.0]:
+				if level.height_at(q + o) != Free.BASE:
+					ok = false
+			if not ok:
+				break
+		if ok:
+			return [p0, p1]
+	# none (the sand is too busy): fail and stop, rather than stopping on a script error that never quits
+	check(false, "open sand %.0f px long to try things on" % length)
+	print("game 15 checks: %d failed" % failed)
+	quit(1)
+	return [C, C + Vector2(length, 0)]
+
+
+## Carries a tray tool or toy from `from` to `to` with finger 1, a few px a frame, and lets go.
+func carry_slow(from: Vector2, to: Vector2) -> void:
+	await stroke([from, to], 1)
+
+
+## Whether any card that shows lies within `r` of p.
+func near_card(p: Vector2, r: float) -> bool:
+	for n in level.get_children():
+		if n is Card and n.visible and n.target_pos.distance_to(p) < r:
+			return true
+	return false
+
+
+## Rubs back and forth over p with finger 2.
+func rub(p: Vector2) -> void:
+	var pts := []
+	for k in 8:
+		pts.append(p + Vector2(-28 if k % 2 == 0 else 28, -18 + k * 5))
+	await stroke(pts)
+
+
 func _initialize() -> void:
-	seed(15)
+	seed(int(OS.get_environment("SEED")) if OS.has_environment("SEED") else 15)   # SEED=n tries another run
 	Engine.time_scale = 4.0
 	level = Free.new()
 	var finished := [false]
@@ -144,7 +218,13 @@ func _initialize() -> void:
 	check(twin.reaction == "nap" and twin.taught and a.reaction == "dance", "teach the twin to nap: it naps, the first still dances")
 	# A stone dropped on the empty floor does nothing.
 	var reactions_before: Array = level.things.map(func(c): return level.guess_for(c))
-	await carry(level.stone_pos(level.REACTIONS.find("spin")), C + Vector2(0, 200).rotated(2.0))
+	var empty: Vector2 = C + Vector2(0, 230)
+	for k in 36:   # a spot on the sand with no thing on it
+		var q: Vector2 = C + Vector2(0, 240).rotated(k * TAU / 36.0)
+		if level.thing_at(q) == null and not near_card(q, 80.0):
+			empty = q
+			break
+	await carry(level.stone_pos(level.REACTIONS.find("spin")), empty)
 	await frames(5)
 	check(level.things.map(func(c): return level.guess_for(c)) == reactions_before, "a stone dropped on nothing changes nothing")
 
@@ -164,6 +244,137 @@ func _initialize() -> void:
 		last = a.rotation
 	check(hi - lo > 0.1 and hi - lo < 0.45, "dancing sways a little (%.2f rad)" % (hi - lo))
 	check(fastest < 0.1, "and slowly (at most %.3f rad a frame at 4x speed)" % fastest)
+
+	# ---- The sand tray (the user, 28 Dec 2026: ideas A to D).
+	# C. Things buried when the level opened: each under a small bump.
+	var bumps := true
+	for b in level.buried:
+		bumps = bumps and level.height_at(b.target_pos) > Free.BASE and not b.visible
+	check(level.buried.size() == Free.buried_each() and bumps,
+		"%d things start buried, each under a small bump" % Free.buried_each())
+	var n_things: int = level.things.size()
+	var treasure: Card = null
+	for b in level.buried:
+		if treasure == null and not near_card(b.target_pos, 85.0):
+			treasure = b
+	check(treasure != null, "a buried thing with room round it")
+	await rub(treasure.position + Vector2(5, 0))
+	check(await wait_until(func(): return treasure in level.things, 120) and level.things.size() == n_things + 1
+		and treasure.visible, "rubbing over a bump digs up a buried thing, which joins the rest")
+	# A. A finger on open sand draws a groove with a ridge beside it, and picks nothing up.
+	var cards_before: int = level.get_children().filter(func(n): return n is Card).size()
+	var sp: Array = open_spot(140.0)
+	check(not sp.is_empty(), "there is open sand to draw on")
+	var mid: Vector2 = (sp[0] as Vector2).lerp(sp[1], 0.5)
+	var across: Vector2 = ((sp[1] as Vector2) - sp[0]).normalized().orthogonal()
+	await stroke([sp[0], sp[1]])
+	check(level.height_at(mid) <= Free.GROOVE_H and level.height_at(mid + across * 23.0) > Free.BASE
+		and level.height_at(mid - across * 23.0) > Free.BASE,
+		"a finger on open sand draws a groove (%d) with a ridge each side (%d, %d)" % [level.height_at(mid),
+		level.height_at(mid + across * 23.0), level.height_at(mid - across * 23.0)])
+	check(level.things.all(func(c): return not c.lifted), "drawing picks nothing up")
+	await frames(2)
+	check(not level._sand_dirty and level._img.get_data() == level.hm, "the sand's picture follows the heights (sent once a frame)")
+	var groove_h: int = level.height_at(mid)
+	# B. The smoother, dragged over it, brings it flat again.
+	await stroke([level.slot_pos(0, 3), sp[0], sp[1], sp[0], sp[1]], 1)
+	check(absi(level.height_at(mid) - Free.BASE) < absi(groove_h - Free.BASE) / 3
+		and absi(level.height_at(mid + across * 23.0) - Free.BASE) < 12,
+		"the smoother drags the groove and its ridges flat again (%d)" % level.height_at(mid))
+	await frames(10)
+	check(level.get_children().filter(func(n): return n is Card).size() == cards_before,
+		"a carried tool goes when let go; the one in the tray stays")
+	# The rake draws three thin lines.
+	touch(1, level.slot_pos(0, 1), true)
+	await frames(2)
+	check(level.touches[1]["card"] is Free.ToolCard and level.touches[1]["card"].kind == "rake",
+		"a finger on the tray's rake takes a rake")
+	touch(1, level.slot_pos(0, 1), false)
+	await frames(3)
+	sp = open_spot(120.0)
+	mid = (sp[0] as Vector2).lerp(sp[1], 0.5)
+	across = ((sp[1] as Vector2) - sp[0]).normalized().orthogonal()
+	await stroke([level.slot_pos(0, 1), sp[0], sp[1]], 1)
+	var teeth := 0
+	for o in Free.RAKE_TEETH:
+		if level.height_at(mid + across * o) < Free.BASE - 10:
+			teeth += 1
+	check(teeth == 3 and level.height_at(mid + across * 6.5) > level.height_at(mid),
+		"the rake draws three thin lines (%d)" % teeth)
+	# The spade: a hole with a heap beside it.
+	sp = open_spot(60.0, 95.0)
+	var hole: Vector2 = sp[0]
+	await stroke([level.slot_pos(0, 2), hole], 1)
+	var heap: Vector2 = hole + (hole - C).normalized().orthogonal() * 46.0
+	check(level.height_at(hole) < Free.HOLE_H and level.height_at(heap) > Free.BASE + 40,
+		"the spade digs a hole (%d) with a heap beside it (%d)" % [level.height_at(hole), level.height_at(heap)])
+	# C. A thing dropped in the hole is buried; rubbing the sand there digs it up again.
+	var hidden: Card = level.things.filter(func(c): return set_of(c) != set_of(a))[-1]
+	var on_top: int = level.things.size()   # (tools carried from the tray may have dug things up on the way)
+	await move(hidden, hole)
+	await frames(40)
+	check(hidden in level.buried and not hidden in level.things and not hidden.visible,
+		"a thing dropped into the hole is buried")
+	check(level._grabbable().find(hidden) < 0, "a buried thing can't be picked up")
+	await rub(hidden.position)
+	check(await wait_until(func(): return hidden in level.things, 120) and level.things.size() == on_top
+		and hidden.visible, "rubbing the sand over it digs it up")
+	# B. The bucket builds a castle, which gets a flag; a finger through it knocks it into a heap.
+	sp = open_spot(60.0, 90.0)
+	var at: Vector2 = sp[0]
+	var castles_before: int = level.castles.size()
+	await stroke([level.slot_pos(0, 0), at], 1)
+	check(level.castles.size() == castles_before + 1 and (level.castles[-1]["pos"] as Vector2).distance_to(at) < 2.0,
+		"the bucket dropped on the sand builds a castle there")
+	check(await wait_until(func(): return level.castles[-1]["flag"] >= 0, 120), "the castle soon gets a flag")
+	await stroke([at + Vector2(-40, 0), at + Vector2(40, 0)])
+	check(level.castles.size() == castles_before and level.height_at(at + Vector2(0, 19)) > Free.BASE + 10,
+		"a finger through the castle knocks it into a heap")
+	# D. A car put in a groove drives along it, calmly, turning round at the end; on flat sand it rests.
+	sp = open_spot(180.0, 65.0)
+	await stroke([sp[0], sp[1]])
+	var car: Card = level.toys.filter(func(t): return t.kind == "car" and not t.out)[0]
+	await stroke([car.position, (sp[0] as Vector2).lerp(sp[1], 0.5)], 1)
+	var start: Vector2 = car.target_pos
+	var car_fast := 0.0
+	var was: Vector2 = car.target_pos
+	var in_groove := true
+	for f in 40:
+		await process_frame
+		car_fast = maxf(car_fast, car.target_pos.distance_to(was) / root.get_process_delta_time())
+		was = car.target_pos
+		in_groove = in_groove and level.height_at(car.target_pos) <= Free.GROOVE_H + 6
+	check(car.out and car.target_pos.distance_to(start) > 40.0 and in_groove,
+		"a car put in a groove drives along it (%.0f px)" % car.target_pos.distance_to(start))
+	check(car_fast <= Free.CAR_SPEED * 1.05, "calmly (at most %.0f px a second)" % car_fast)
+	var lo_d := INF
+	var stayed := true
+	for f in 400:
+		await process_frame
+		lo_d = minf(lo_d, minf(car.target_pos.distance_to(sp[0]), car.target_pos.distance_to(sp[1])))
+		stayed = stayed and level.height_at(car.target_pos) <= Free.GROOVE_H + 6
+	check(stayed and lo_d < 40.0,
+		"it reaches the groove's end, turns round and stays in the groove (%s, %.0f px from an end)" % [stayed, lo_d])
+	sp = open_spot(40.0, 90.0)
+	await move(car, sp[0])
+	var rest: Vector2 = car.target_pos
+	await frames(60)
+	check(car.target_pos.distance_to(rest) < 1.0, "a car on flat sand rests")
+	# The ball rolls down a heap, slows down and stops, staying on the sand.
+	sp = open_spot(60.0, 120.0)
+	await stroke([level.slot_pos(0, 2), sp[0]], 1)
+	var top: Vector2 = (sp[0] as Vector2) + ((sp[0] as Vector2) - C).normalized().orthogonal() * 46.0
+	var ball: Card = level.toys.filter(func(t): return t.kind == "ball" and not t.out)[0]
+	await stroke([ball.position, top + Vector2(9, 9)], 1)
+	var from_top: float = ball.target_pos.distance_to(top)
+	await frames(20)
+	check(ball.out and ball.target_pos.distance_to(top) > from_top + 5.0, "a ball put on the side of a heap rolls down it")
+	check(await wait_until(func(): return ball.vel == Vector2.ZERO, 900) and Free.on_sand(ball.target_pos, Free.BALL_R),
+		"it slows down and stops, on the sand")
+	# Let go over the boards, a toy goes back to its tray.
+	await move(ball, level.slot_pos(0, 5) + Vector2(0, -4))
+	check(not ball.out and await wait_until(func(): return ball.position.distance_to(level.slot_pos(0, 5)) < 3.0, 200),
+		"a toy let go over the boards goes back to its tray")
 
 	# A sandbox: nothing to finish.
 	await frames(300)

@@ -378,3 +378,18 @@ func _paint_rule_sign(r: String) -> void:
 	cv.draw_circle(Vector2.ZERO, 26.0, Color("fffaf2"))
 	cv.draw_arc(Vector2.ZERO, 26.0, 0, TAU, 32, RuleToken.colour(r), 4.0)
 	RuleToken.draw_icon(cv, r, Vector2.ZERO, 0.45)
+
+
+# ---------------------------------------------------------------- the demo ("How to play")
+
+## The demo (BeltLevel.DEMO_TOUCH): the first thing to do is choose the rule, and that choice must stay the kids'
+## own, so the hand only shows it (a faded token carried onto the robot) without choosing.
+func _hand_ready() -> bool:
+	return stage == "choose" and tokens.any(func(t): return t.state == "belt" and not t.tweened)
+
+
+func _demo_move() -> Dictionary:
+	for t in tokens:
+		if t.state == "belt" and not t.tweened:
+			return {"from": t.position, "to": CENTRE, "card": t, "show_only": true}
+	return {}

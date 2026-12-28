@@ -2,6 +2,182 @@
 
 Newest first. Each entry: what was asked, what changed, what is still open.
 
+## 28 Dec 2026: toy play trial in game 13, Make a critter (eggs to crack, jelly poke, hopping hatchlings)
+
+**Asked:** "now currently its like cards game instead of like pok pok where they press press and drag things around
+to have an effect" (the ideas are in `docs/TOY-PLAY-IDEAS.md` and the mockup canvas), then "continue". Built the
+trial suggested there, in one game first, mechanics only: the critters are still cards (whether pieces become things
+lying on the table is still the user's choice).
+
+**Changed (`scripts/game_make.gd`; the old file is in the scratchpad, `before_toyplay/`):**
+- Eggs to crack. The robot's new critters now come in new eggs: a little lilac, slightly bigger than the empty-nest
+  eggs, rocking slowly. Press, press, press: each tap squashes the egg and adds a crack (rising "poke" sound); the
+  third tap pops it open and the critter grows out of it. An egg nobody taps opens by itself after 6 s (one after
+  another, 0.7 s apart), so nobody gets stuck. A closed egg's critter is hidden and can't be picked up.
+- What was made, and which wishes come true, is still decided at the hatching (the counters and seat lights are as
+  before); the glow, the robot's dance and "tada" now come when the wished-for critter's egg opens, and the level
+  ends once every new egg is open.
+- Jelly poke: picking a critter up and letting go at once (under 0.3 s, moved under 22 px) makes it boing (it pops a
+  little bigger, squashes and settles, "boop"). It stays where it was.
+- Opened hatchlings potter: every 2.5 to 5 s they hop slowly to a spot within 24 px of their nest. Not while held,
+  on a plate or resting elsewhere.
+- Speed: the three egg pictures (0, 1, 2 cracks) are made when the level opens and kept (`Stamp.keep`); the rock and
+  squash only turn and scale a kept picture. Nothing new is made during play.
+- The tutorial hand (level 1) taps a closed egg first, when there is one, then shows the next feeding.
+
+**Checks:** new `tests/check_make_toys.gd` (closed eggs hidden and out of reach, two taps crack but don't open, the
+third opens, eggs open by themselves, hatchlings stay near their nests, the level waits for its eggs, a wish glows
+when its egg opens, the jelly poke stays home). `check_make_players` and `check_make_stay` now wait for the eggs to
+open by themselves after each feeding (their feeding helper only). All game 13 checks, top, top looks, tutorial,
+the game 13 demo (`DEMO_ONLY="13 "`) and the game 13 tutorial layouts pass. (The full `check_demo` run, all games,
+took over 10 minutes here and was stopped; only game 13 changed.)
+
+**Still open:** the user plays it on the table and says whether it feels like toy play; whether pieces become things
+instead of cards; critters bumping into each other (not built); real sounds (still the placeholder tones). Not yet
+speed-checked on the table.
+
+## 28 Dec 2026: game 15, Toy room, becomes a sand tray (ideas A to D)
+
+**Asked:** "for the sandbox is there anything else can add? it doesnt feel like an actual sandbox that can play
+around creatively ... go research why irl sandbox is fun for kids, is it the sand or the toys". Then: "A until D".
+
+**Research (short):** the fun is mostly the sand: a material with no right way to use it, that changes and keeps the
+change (dig, pile, smooth, start again). The toys matter for what they let kids do to it and the stories they start.
+Nicholson's "loose parts" idea: the more things kids can move, shape and combine, the more they invent. Kids repeat
+a few play patterns ("schemas"), and sand fits them all: carrying, walling in (castle walls), rolling, hiding and
+finding. The old sandbox only let kids move fixed cards, so nothing could be made.
+
+**Changed:**
+- `scripts/game_free.gd` (rewritten around the old code; the old file is in the scratchpad, `catchup/before_sand`):
+  - A. The rug is now a sand tray. A finger on open sand draws a soft groove with a small ridge each side, and the
+    marks stay.
+  - B. Every kid has the same tray at their seat on the boards: bucket (drop: a sand castle, which gets a flag a
+    moment later), rake (drag: three thin lines), spade (drop: a hole with a heap beside it), smoother (drag: flat
+    again). A finger takes a copy; the tray keeps its own. The trays turn together by whole degrees, if needed, to
+    stay clear of the house buttons (with 3 kids, by 13°).
+  - C. A few things start buried (3 for one kid, 2 each for two, 1 each for three or four), a third copy of one of
+    that kid's own kinds, under a small bump with a slow soft glint. Rubbing the sand there brings them up, and they
+    join the rest. A thing dropped into a spade hole is buried again, for a friend to find.
+  - D. Each tray also holds a car and a ball. A car in a groove drives along it at 60 px/s and turns round at the end.
+    A ball rolls down heaps, along grooves and into holes, slows down and settles. A finger, the smoother, a car or
+    a ball knocks a castle into a heap. A toy let go over the boards goes back to its tray.
+  - The AI part is unchanged: the robot's live loops round alike things that lie together, and reaction stones that
+    the robot copies to lookalikes (nearest neighbour). The tutorial hand still shows the stones; the "How to play"
+    demo draws a wave in the sand in front of the first kid.
+  - A finger only picks up what is right under it now (a thing within 49 px, not the shared 82), so drawing between
+    things works.
+- `shaders/sand.gdshader` (new): shades the height map as sand lit from the top left (4 texture reads a pixel), and
+  draws the robot's cushion. The baked scenery now only keeps the ring outside the sand (`Baked.ring`), so the table's
+  middle is drawn once.
+- Speed: the sand is a 192 × 192 byte height map, changed only under fingers and sent to the GPU at most once a
+  frame. On the PC a finger stamp costs about 17 µs and a smoother stamp about 19 µs, so four fast fingers take about
+  0.2 ms a frame (maybe 2–2.5 ms on the table). Every picture (held tools, castles with each flag, glint, stones, the
+  buried things' cards) is made while the level opens and kept.
+- Looks I picked (please change any): 3 sand colours (golden, pale, a little pink), the bucket pink, the rake blue,
+  the spade yellow, the smoother green, the cars and balls in the four loop colours, sand castles in a darker sand.
+  The toys put away by the wall are gone (the trays are there now, and "no decorations" with 3 or 4 kids).
+
+**Checks:** check_free (44 checks, 17 of them new for the sand: groove and ridge, smoother, rake, spade, burying,
+digging up, castle, flag, knock-down, car drive and turn, car at rest, ball roll and settle, back to the tray) passes
+with seeds 1–6 and 15 (`SEED=n` tries another). check_free_players (30 checks, new: the same trays clear of the house
+buttons, a car and ball each, buried things in each kid's slice, every kid draws and builds) passes. check_tutorial
+and check_tutorial_layouts for game 15 (24/24), check_top and check_menu pass.
+
+**Still open:** measure on the table with `tools/speed_check.ps1 -Worlds free -Players 1,4`, and try drawing with four
+fingers at once there. (The demo chat has since added game 15 to check_demo: it passes for 1 and 4 players.)
+
+## 28 Dec 2026: the speed check waits for the "How to play" demo and measures it too
+
+**Asked:** the demo chat asked for the probe to wait while `level.demo_blocks()` is true, and to also measure the
+demo itself (the hand playing and the banner at each seat is play time).
+
+**Changed:** `game/tools/speed_probe.gd` drags nothing while the demo makes touches wait (a drag already going is
+let go). Those frames go in their own "demo" count. Each case still measures `SECONDS - SKIP` seconds of kids' play
+after the demo, but stops waiting after 30 s (`DEMO_MAX`, with the note `demo_still_on_after_…`). Slow-frame lines
+show `demo=<state>`. `speed_check.ps1` shows `demo` and `slow_demo` columns, and a case is "ok" only if held, idle
+and demo are all 56.5 fps or more, with at most 3 slow frames in all. Its time limit allows for the demos.
+
+**Checks:** a PC run with the demos on (testing and next, 1 player): the demo frames were counted, and drags started
+after the demo. The result table was tested with sample lines. Not yet run on the table: wait until the demo work is
+finished.
+
+## 28 Dec 2026: "How to play" at the start of every level (the ghost hand plays one real move)
+
+**Asked:** "some games are confusing ... i beta test with my coworker, he doesnt understand the game at all and he is
+an adult so it will be worst for kids to understand as well. why not at the start of the game display a word say
+"Tutorial" and then show how to play the game first with the ghost hand, then let the player play". The user's picks:
+the hand **really plays one move** (not only a faded copy), **before every new level** (not the repeating top stage),
+**no skip** (keep it short), and the words **"How to play"** (Cara bermain, 怎么玩).
+
+**Changed:**
+- `belt_level.gd`: the demo.
+  - When a level starts, its opening plays as before ("intro": the gardener looking round, customers walking up),
+    until the level says the hand may play (`_hand_ready()`).
+  - Then touches wait and the banner shows ("look"). As soon as the level has a move (`_demo_move()`, by default the
+    helper hand's `_tutorial_move()`), the hand plays it ("play"). Its touches go through `_touch_down` /
+    `_touch_move` / `_touch_up` as touch `DEMO_TOUCH` (1000), so every game answers exactly as it would to a kid.
+  - 1.2 s later ("after") the table is the kids' again.
+  - Fingers already down when the demo starts are let go (as cancelled). Fingers that land during it are ignored
+    until they lift: `_input` keeps the fingers it listens to in `_down`.
+  - A level with no move within `_demo_wait()` (4 s) starts without a demo. `_demo_level()` names the level, and
+    null means no demo (the top stage, world 2's stage 6). A new value starts a demo.
+  - After the 10-minute idle reset, the next visitors see it again.
+  - Off in headless runs (`static var demos`), so every check starts a level as before.
+- `tutorial_hand.gd`: `play(m)` is the real mode.
+  - The hand hovers (`LEAD`), presses once, carries or taps, and fades. It sends `pressed` / `dragged` / `released`,
+    then `finished`. It doesn't repeat and makes no faded copy, because the real thing moves.
+  - Until it presses, it follows its card (belts turn, things glide into place).
+  - `"show_only": true` shows a move with the faded copy and no touch.
+  - `stop()` ends it.
+- `how_to_play.gd` (new): the words on a cream pill on the wooden rim at every seat, facing that kid, fading in and
+  out. It is one stamp per language, made on the level's first frame and kept (drawing rule).
+- Each level says when the hand may play (`_hand_ready()`, split out of `_tutorial_on()`, which is now "first level
+  and `_hand_ready()`") and which level it is. Each level's move:
+  - Games 1, 3, 4, 5, 7, 10, 13, 14 and world 2 levels 1–2: the helper hand's move, now on every level (the
+    `level_no != 1` checks inside the moves went; `_tutorial_on()` still keeps the helper to level 1).
+  - Game 6: levels 2–3 load the nearest shape into the next wagon.
+  - Game 8: level 2 puts the root's question on, level 3 puts an example animal in a pool.
+  - Game 9: level 2 taps the sky helper's wings wire, level 3 carries the vehicle home. In team play it goes to its
+    gate once the robot got one wrong, and the wait is 9 s there.
+  - Game 10: team play's level 2 carries the label to the wrong memory photo.
+  - Game 11: level 2 taps a stone with too few loops, so the kids see kinds mixed and still find the right number.
+    Level 3 taps the colour sign.
+  - Game 12: on the pad nearest seat 1, level 1 traces one line, and levels 2–3 draw the whole picture in one stroke
+    (the robot guesses 1.2 s after a lift).
+  - World 2 level 3 (pick the rule): **shown only**, because the rule must stay the kids' choice.
+  - Level 4: the hand drives the cart a little way along the road.
+  - Level 5: the hand draws the taught weather's suggested move in front of seat 1.
+  - Game 15 (sand tray, from the chat that rebuilt it): a gentle wave drawn in open sand in front of seat 1.
+- `docs/TRANSLATION-CHECK.md`: line 34, "How to play".
+- README section 2 (no more "no tutorial wall") and the checklist (new step 6). `game/README.md` describes the demo.
+
+**Checked:**
+- New `tests/check_demo.gd` runs every game, every level, with 1 and 4 players. For each level:
+  - the demo starts and the words show;
+  - the move stays on the table, and a drag really picks its thing up;
+  - a kid's touch waits during it and counts after it;
+  - the demo's touch lifts.
+  - The top stage and stage 6 have none, and neither does game 15 starting its one level again. All pass.
+- Pictures for 1 and 4 players (train, shop, art table) show the hand carrying the real card and the words at each
+  seat.
+- Every game's main check plus the shared ones still pass with demos off: check_tutorial, feel, play, turn, players,
+  rest, menu, language, top, next, trying, questions, helpers, mistakes, groups, draw, make, suggest, rules, clues,
+  missing, testing, shop, shop_more, shop_rule, level4, level5 and world. The `_input` change touches every game.
+
+**Open:**
+- On the real table (speed check, 10:20), the demo itself holds 56.9–57.5 fps (training, testing, next, helpers;
+  1 and 4 players), with at most 2 slow frames. Training's demo ended before the probe started counting.
+- Found then, not caused by the demo: game 5's robot test run (tap the lever) makes new pictures as it plays.
+  These are the weather windows, each day's doll as its pieces pop on, the lamp rows, memory items and the windup
+  mascot. On the table that is 26–43 ms frames, 7 in testing 1p. A kid tapping the lever got this before too, but
+  the probe never tapped it. The demo now taps it at the start of each round. To fix: make the windows and mascot
+  at opening, draw lamps one stamp each (3 states), and draw the day dolls in layers from premade pieces.
+- The words and pill are a first look for the user to review.
+
+## 28 Dec 2026: ideas for toy play (Pok Pok feel), not built yet
+
+The user: the games feel like a card game, not like Pok Pok where kids press and drag things to have an effect. Research on what makes Pok Pok fun, a shared "toy layer" (things instead of cards, light physics, poke reactions, press-press-pop, gentle breaking, making more, little machines, a pokeable robot, real sounds), one big idea for each game, and the assets it would need are in `docs/TOY-PLAY-IDEAS.md`. Waiting for the user's choices before anything is built.
+
 ## 28 Dec 2026: no hitch when the shelf refills in "dress for the weather" (speed on the real table, part 5)
 
 **Asked:** "yes fix the dress for the weather stutter" (testing 4p "CHECK" in the entry below).

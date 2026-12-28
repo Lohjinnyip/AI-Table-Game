@@ -17,6 +17,19 @@ extends Node2D
 ##   "card": Card        the real thing the hand presses: it squishes softly; a drag carries a faded copy of it
 ##   "carry": Callable   for a drag of something that isn't on the table yet (an ingredient from a bin, a stone):
 ##                       returns a new Card to carry as the faded copy (called once per move, never every frame)
+##
+## The real demo (the user, 28 Dec 2026: at the start of each level, "display a word say Tutorial and then show how to
+## play the game first with the ghost hand, then let the player play"; the word became "How to play"): play(m) shows
+## the move once and really does it. As the hand presses, moves and lets go it sends `pressed`, `dragged` and
+## `released`, which BeltLevel turns into a touch, so the game answers exactly as it would to a kid's finger. No faded
+## copy (the real thing moves), one tap instead of two, no repeat; `finished` once the hand has faded away.
+## A move with "show_only": true is shown once without being done (a faded copy, no touch): for a choice that must
+## stay the kids' own (which rule the shop sells, world 2 level 3).
+
+signal pressed(p: Vector2)
+signal dragged(p: Vector2)
+signal released(p: Vector2)
+signal finished
 
 const FADE := 0.35
 const PRESS := 0.3
@@ -30,6 +43,8 @@ const GHOST_ALPHA := 0.6
 const HAND_COL := Color("fffdf8")
 const LINE_COL := Color("8f7867")   # solid, so overlapping parts of the outline don't show darker seams
 const RING_COL := Color(1, 1, 1, 0.85)
+const LEAD := 0.7                # the real demo: the hand hovers this long before it presses, so eyes find it
+const TAP_HOLD := 0.15           # the real demo: how long a tap stays down
 
 var move := {}
 var showing := false             # BeltLevel turns this on and off
@@ -49,14 +64,47 @@ var _a := 0.0
 var _drawn_a := 0.0   # _a when last drawn
 var _ring_at := -1.0
 var _end_ring := -1.0
+var real := false                # playing the real demo (play()), not the helper's repeating show
+var _touch := 0                  # the real demo's touch: 0 not yet down, 1 down, 2 let go
+var _pretend := false            # the real demo shows this move without doing it ("show_only")
 
 
 func _init() -> void:
 	z_index = 60
 
 
+## The real demo: shows `m` once and does it for real (see the top of this file).
+func play(m: Dictionary) -> void:
+	real = true
+	move = m
+	_pretend = m.get("show_only", false)
+	_t = 0.0
+	_touch = 0
+	_build()
+	alpha = 1.0
+	showing = true
+
+
+## Ends the real demo at once (BeltLevel gave up on it), sending no more touches.
+func stop() -> void:
+	if not real:
+		return
+	real = false
+	showing = false
+	alpha = 0.0
+	move = {}
+	_path = []
+	_a = 0.0
+	if _ghost != null:
+		_ghost.visible = false
+	queue_redraw()
+
+
 ## Shows `m` from the beginning (only when it is a different move from the one showing).
 func set_move(m: Dictionary) -> void:
+	if real:   # (BeltLevel never does this during a demo; just in case, the demo ends quietly)
+		real = false
+		move = {}
 	if _same(m, move):
 		move = m   # keep the timing; the card may have moved a little
 		return
@@ -110,7 +158,7 @@ func _make_ghost() -> void:
 	if _ghost != null:
 		_ghost.queue_free()
 		_ghost = null
-	if not move.has("from"):
+	if (real and not _pretend) or not move.has("from"):
 		return
 	var g: Node2D = null
 	if move.has("carry"):
@@ -142,12 +190,33 @@ func is_tap() -> bool:
 
 
 func _duration() -> float:
+	if real:
+		if is_tap():
+			return LEAD + FADE + PRESS + 0.3 + FADE
+		return LEAD + FADE + PRESS + _carry + LIFT + FADE
 	if is_tap():
 		return FADE + TAP_GAP * 2.0 + PRESS + FADE + REST
 	return FADE + PRESS + _carry + LIFT + FADE + REST
 
 
 func _process(delta: float) -> void:
+	if real:
+		_t += delta
+		_work_out_real()
+		if _t >= _duration():
+			if _touch == 1:
+				released.emit(_path[-1])
+			real = false
+			showing = false
+			alpha = 0.0
+			move = {}
+			_path = []
+			_a = 0.0
+			if _ghost != null:
+				_ghost.visible = false
+			finished.emit()
+		queue_redraw()
+		return
 	alpha = move_toward(alpha, 1.0 if showing and not _path.is_empty() else 0.0, delta / FADE)
 	if alpha > 0.0 or showing:
 		_t += delta
@@ -226,6 +295,72 @@ func _work_out() -> void:
 		_ghost.visible = _press > 0.4 and _a > 0.0
 		_ghost.position = _tip
 		_ghost.modulate.a = GHOST_ALPHA * _a * _press
+
+
+## The real demo's hand this frame (as _work_out, after a hover of LEAD seconds), and the touch it sends.
+func _work_out_real() -> void:
+	_ring_at = -1.0
+	_end_ring = -1.0
+	_press = 0.0
+	_along = 0.0
+	if _ghost != null:
+		_ghost.visible = false
+	if _path.is_empty():
+		_a = 0.0
+		return
+	var t := _t - LEAD
+	var show_a := 1.0
+	# Until the hand presses, it follows its card (on a turning belt, or still gliding into place).
+	var c = move.get("card")
+	if _touch == 0 and not _pretend and c is Card and is_instance_valid(c) and move.has("from") \
+			and (c as Card).position.distance_to(_path[0]) > 2.0:
+		_path[0] = (c as Card).position
+		_length = (_path[1] as Vector2).distance_to(_path[0]) if _path.size() == 2 else _length
+	if is_tap():
+		var d := t - FADE
+		if d >= 0.0 and d < PRESS:
+			_press = sin(d / PRESS * PI)
+		if d >= 0.0:
+			_ring_at = d
+		show_a = _ease(_t / FADE) * (1.0 - _ease((d - PRESS - 0.3) / FADE))
+		_tip = _path[0]
+		if _pretend:
+			pass
+		elif _touch == 0 and d >= PRESS * 0.4:
+			_touch = 1
+			pressed.emit(_tip)
+		elif _touch == 1 and d >= PRESS * 0.4 + TAP_HOLD:
+			_touch = 2
+			released.emit(_tip)
+	else:
+		var t_press := FADE
+		var t_carry := t_press + PRESS
+		var t_lift := t_carry + _carry
+		_press = _ease((t - t_press) / PRESS) * (1.0 - _ease((t - t_lift) / LIFT))
+		_along = _ease((t - t_carry) / _carry) if t >= t_carry else 0.0
+		if t >= t_press + PRESS * 0.6:
+			_ring_at = t - (t_press + PRESS * 0.6)
+		if t >= t_lift:
+			_end_ring = t - t_lift
+		show_a = _ease(_t / FADE) * (1.0 - _ease((t - t_lift - LIFT) / FADE))
+		_tip = _point_at(_along)
+		if _ghost != null:
+			_ghost.visible = _press > 0.4 and show_a > 0.0
+			_ghost.position = _tip
+			_ghost.modulate.a = GHOST_ALPHA * show_a * _press
+		if _pretend:
+			pass
+		elif _touch == 0 and t >= t_press + PRESS * 0.6:
+			_touch = 1
+			pressed.emit(_path[0])
+		elif _touch == 1:
+			if t >= t_lift:
+				_touch = 2
+				dragged.emit(_path[-1])
+				released.emit(_path[-1])
+			else:
+				dragged.emit(_tip)
+	_a = show_a
 
 
 func _draw() -> void:

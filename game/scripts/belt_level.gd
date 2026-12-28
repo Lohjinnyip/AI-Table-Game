@@ -41,6 +41,25 @@ const BELT_BAND := 62.0             # the belt: this far either side of BELT_R
 ## never interrupts someone trying), a soft hand shows what to do. Any touch fades it at once.
 const TUTORIAL_AFTER := 10.0
 const TUTORIAL_QUIET := 2.0
+## The demo, "How to play" (the user, 28 Dec 2026: "at the start of the game display a word say Tutorial and then show
+## how to play the game first with the ghost hand, then let the player play"; their picks: the hand really plays one
+## move, before every new level but not the repeating top stage, under the words "How to play", and nobody can skip it,
+## so it stays short). When a level starts (_demo_level() names a level not shown yet), its opening plays as usual
+## ("intro": a robot looking round, customers walking up) until the hand may show a move (_hand_ready()). Then touches
+## wait ("look") and the banner fades in at every seat; as soon as the game has a move to show (_demo_move()), the hand
+## plays it for real ("play"), through the same touch code as a finger (touch DEMO_TOUCH), so the game answers as it
+## would to a kid. DEMO_AFTER seconds later ("after"), while the game answers, the banner fades and the table is the
+## kids' again. A game with nothing to show within _demo_wait() seconds starts without a demo. demo_blocks() says
+## whether kids' touches wait right now.
+const DEMO_TOUCH := 1000
+const DEMO_LEAD := 0.5      # a moment after the level starts (cards land, the robot settles) before looking for a move
+const DEMO_WAIT := 4.0
+const DEMO_AFTER := 1.2
+const DEMO_LONGEST := 12.0  # a demo still playing after this long ends anyway
+const DEMO_INTRO := 25.0    # a level whose opening lasts longer than this starts without a demo
+## Whether levels play the demo. Off in headless runs, so the checks play from a level's real start as before (the
+## demo's own check, check_demo.gd, turns it on); on in the game.
+static var demos := DisplayServer.get_name() != "headless"
 ## How far the game is turned. Kept from level to level within a world; the menu sets it back to 0.
 static var shared_turn := 0.0
 
@@ -67,6 +86,11 @@ var _square_tween: Tween     # easing the game to the nearest quarter turn after
 var _turn_hint: Node2D
 var hand: TutorialHand
 var goal_at := 0.0           # when a goal was last reached (or the first level began): the tutorial hand waits from here
+var demo := ""               # the demo: "" (kids play), "intro", "look" (for a move), "play" (the hand plays), "after"
+var banner: HowToPlay        # the "How to play" words while the demo plays
+var _demo_for: Variant = null   # the level the demo last ran for (_demo_level())
+var _demo_t := 0.0
+var _down := {}              # real fingers this level listens to: touch index -> last position (level frame)
 ## Speed (measured on the real table, 24 Dec 2026): a level rebuilding all its drawing every frame ran at 8–27 fps.
 ## So a level's still scenery (table, cloth, rim, decorations: whatever doesn't change from frame to frame) is drawn
 ## once into `scenery`, a texture under everything else, and only what moves is drawn every frame in _draw.
@@ -92,6 +116,19 @@ func _ready() -> void:
 	add_child(_turn_hint)
 	hand = TutorialHand.new()
 	add_child(hand)
+	hand.pressed.connect(func(p: Vector2):
+		_touch_down(DEMO_TOUCH, p)
+		if touches.has(DEMO_TOUCH):
+			touches[DEMO_TOUCH]["screen"] = to_global(p))
+	hand.dragged.connect(func(p: Vector2): _touch_move(DEMO_TOUCH, p))
+	hand.released.connect(func(p: Vector2): _touch_up(DEMO_TOUCH, p, false))
+	hand.finished.connect(func():
+		if demo == "play":
+			demo = "after"
+			_demo_t = 0.0)
+	banner = HowToPlay.new()
+	banner.lang = lang
+	add_child(banner)
 
 
 ## Turns the whole level round the centre of the table (its children turn with it, and touches are turned back
@@ -193,6 +230,33 @@ func _tutorial_on() -> bool:
 ## and optionally "card" (it squishes as the hand presses it). Empty: nothing to show right now.
 func _tutorial_move() -> Dictionary:
 	return {}
+
+
+## Whether the game is being played right now (not a dance, the robot's turn or a level change): the tutorial hand,
+## the helper or the demo, may only show a move then. A level overrides this; its _tutorial_on() adds "first level".
+func _hand_ready() -> bool:
+	return true
+
+
+## Which level the demo would show now: anything that names it (a number), or null for no demo (the repeating top
+## stage). A new value starts a demo (see DEMO_TOUCH). Off by default.
+func _demo_level() -> Variant:
+	return null
+
+
+## Whether kids' touches wait now: while the demo looks for its move, plays it and shows what it did.
+func demo_blocks() -> bool:
+	return demo in ["look", "play", "after"]
+
+
+## How long the demo waits for a move to show before the level starts without one.
+func _demo_wait() -> float:
+	return DEMO_WAIT
+
+
+## The move the demo plays (see _tutorial_move), checked only while _hand_ready(). Empty: nothing to show yet.
+func _demo_move() -> Dictionary:
+	return _tutorial_move()
 
 
 ## A level calls this whenever the players reach a goal (a step of what the level asks for): the hand waits again.
@@ -365,17 +429,27 @@ func _fly(c: Card, to: Vector2, done: Callable) -> void:
 # ---------------------------------------------------------------- input
 
 func _input(event: InputEvent) -> void:
+	# While the demo runs, new fingers are not listened to (until they lift); see DEMO_TOUCH.
 	if event is InputEventScreenTouch:
 		var e := event as InputEventScreenTouch
 		if e.pressed:
+			if demo_blocks() or e.index == DEMO_TOUCH:
+				return
+			_down[e.index] = to_local(e.position)
 			_touch_down(e.index, to_local(e.position))
 			if touches.has(e.index):
 				touches[e.index]["screen"] = e.position
 		else:
+			if not _down.has(e.index):
+				return
+			_down.erase(e.index)
 			_end_turn(e.index)
 			_touch_up(e.index, to_local(e.position), e.canceled)
 	elif event is InputEventScreenDrag:
 		var d := event as InputEventScreenDrag
+		if not _down.has(d.index):
+			return
+		_down[d.index] = to_local(d.position)
 		if touches.has(d.index):
 			touches[d.index]["screen"] = d.position
 		if _turn_drag(d.index, d.position):
@@ -390,7 +464,7 @@ func _input(event: InputEvent) -> void:
 func _check_turning() -> void:
 	for idx in touches:
 		var t: Dictionary = touches[idx]
-		if t.has("turn") or not t.get("free", false) or t["ignored"]:
+		if idx == DEMO_TOUCH or t.has("turn") or not t.get("free", false) or t["ignored"]:
 			continue
 		var p: Vector2 = t["pos"]
 		var r := p.distance_to(CENTRE)
@@ -590,10 +664,12 @@ func _process(delta: float) -> void:
 	_update_basket_hints(delta)
 	_check_purring()
 	_step(delta)
+	_update_demo(delta)
 	_update_tutorial()
 	# Nobody has touched for a while: start fresh for the next visitors.
 	if time - last_touch > IDLE_RESET and _has_progress():
 		last_touch = time
+		_demo_for = null   # the next visitors see the demo again
 		if idle.get_connections().is_empty():
 			restart()
 		else:
@@ -610,7 +686,7 @@ func _process(delta: float) -> void:
 ## The tutorial hand shows after TUTORIAL_AFTER seconds without a goal, when the table has been quiet for a moment.
 ## Off the first level (or between its steps) the wait starts again from zero.
 func _update_tutorial() -> void:
-	if hand == null:
+	if hand == null or demo != "":
 		return
 	if not _tutorial_on():
 		goal_at = time
@@ -623,6 +699,67 @@ func _update_tutorial() -> void:
 		return
 	hand.set_move(m)
 	hand.showing = true
+
+
+## The demo (see DEMO_TOUCH): waits for a new level and a move to show, plays it, then gives the table back.
+func _update_demo(delta: float) -> void:
+	if hand == null or not demos:
+		return
+	var lv: Variant = _demo_level()
+	if demo == "":
+		if lv == null or lv == _demo_for:
+			return
+		_demo_for = lv
+		demo = "intro"
+		_demo_t = 0.0
+		return
+	_demo_t += delta
+	if demo in ["intro", "look"] and lv != _demo_for:
+		_end_demo()
+		return
+	match demo:
+		"intro":
+			if _demo_t > DEMO_INTRO:
+				_end_demo()
+			elif _demo_t >= DEMO_LEAD and _hand_ready():
+				demo = "look"
+				_demo_t = 0.0
+				banner.on = true   # already now, so kids see why their touches wait
+				_let_go_all()
+		"look":
+			if _demo_t > _demo_wait():
+				_end_demo()
+			elif _hand_ready():
+				var m := _demo_move()
+				if not m.is_empty():
+					demo = "play"
+					_demo_t = 0.0
+					hand.play(m)
+		"play":
+			if _demo_t > DEMO_LONGEST:
+				_end_demo()
+		"after":
+			if _demo_t >= DEMO_AFTER:
+				_end_demo()
+
+
+func _end_demo() -> void:
+	demo = ""
+	banner.on = false
+	hand.stop()
+	goal_at = time
+	last_touch = time
+	if touches.has(DEMO_TOUCH):
+		_touch_up(DEMO_TOUCH, touches[DEMO_TOUCH]["pos"], true)
+
+
+## Every real finger lets go (as if lifted off the table, cancelled) and is not listened to again until it lifts:
+## the demo is about to start.
+func _let_go_all() -> void:
+	for idx in _down.keys():
+		_end_turn(idx)
+		_touch_up(idx, _down[idx], true)
+	_down.clear()
 
 
 ## While anyone holds a card, both baskets open up; the one under a held card opens a bit more.

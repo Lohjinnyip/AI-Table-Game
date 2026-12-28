@@ -1,15 +1,28 @@
 extends "res://scripts/play_level.gd"
-## Game 15: "Free play" as a SANDBOX (the user picked this design, via the outer-ring session, 23 Dec 2026; the
-## basket version is backed up in the scratchpad, backup_before_rebuild). No levels, no goal, nothing to finish.
-## Theme: the robot's playroom. Things from every game lie round the table (four sets each run, two kinds of each).
+## Game 15: "Toy room", a SAND TRAY to play in (the user, 28 Dec 2026: "it doesnt feel like an actual sandbox that can
+## play around creatively ... go research why irl sandbox is fun for kids", then picked ideas A to D). No levels, no
+## goal, nothing to finish. The research (docs/DEVELOPMENT.md, 28 Dec): what makes a real sandbox fun is the sand
+## itself, a material that changes and keeps the change (dig, pile, smooth, start again), and toys that turn it into
+## stories; kids repeat carrying, walling in, rolling and hiding-and-finding. The earlier sandbox (things and the robot's
+## loops only) is backed up in the scratchpad (catchup/before_sand).
 ##
-## Move things: put them anywhere. The robot watches, live: things that lie together AND look alike to it get a soft
-##              loop round them (it groups by itself, like game 11, but all the time). Things that only lie together,
-##              or only look alike, get no loop.
-## Teach a reaction: drag a stone from round the robot (dance, nap, spin, or keep still) onto a thing. That thing
-##              does it, and the robot guesses the rest: every other thing copies the reaction of the taught thing it
-##              looks most like (nearest neighbour), one by one. Things that look like nothing taught stay as they are.
-##              Teach a second thing of the same kind something else and watch the robot change its mind.
+## A. The sand:  a finger on open sand draws a soft groove with a little ridge each side, and the marks stay.
+## B. Sand tools: every kid has a tray at their seat (the same tray, in the same order, upright for them): a bucket
+##               (drop it: a sand castle, which soon gets a flag), a rake (drag: three thin lines), a spade (drop it: a
+##               hole with a pile beside it) and a smoother (drag: the sand goes flat again). Tools stay in the tray:
+##               a finger takes a copy, which goes back when let go.
+## C. Hide and dig: a few things start buried (a small bump and a slow glint show where). Rub the sand there and the
+##               thing comes up, joining the rest. A thing dropped into a spade hole is buried again, for a friend.
+## D. Toys that use what you made: each tray also holds a car and a ball. A car put in a groove drives along it
+##               (and turns round at the end); a ball rolls down slopes, along grooves and into holes. A finger, car,
+##               ball or smoother through a castle knocks it down into a heap.
+## The AI part stays: things that lie together AND look alike to the robot get a soft loop round them, and a reaction
+## stone from round the robot dropped on a thing teaches it; the robot guesses the rest (nearest neighbour).
+##
+## Speed (README "Drawing rule", "No stutter during play"): the sand is a small height map (SAND_N x SAND_N bytes),
+## changed only where a finger is, sent to the GPU at most once a frame and shaded by shaders/sand.gdshader (four
+## texture reads a pixel). Its disc replaces the inside of the baked scenery (Baked.ring), so the table's middle is
+## drawn once, not twice. Every picture (tools, castles, toys, glint, buried things) is made while the level opens.
 ## All motion is slow and calm (the user: no jittery motion).
 
 const SETS_PER_RUN := 4
@@ -31,15 +44,47 @@ const REACTIONS := ["dance", "nap", "spin", "still"]
 const STONE_ANGLES := [-150.0, -110.0, -70.0, -30.0, 30.0, 70.0, 110.0, 150.0]   # each reaction twice, both sides
 const REACTION_COLOURS := {"dance": Color("e27d8c"), "nap": Color("8fa8e0"), "spin": Color("eeb050"), "still": Color("a8a29a")}
 const LOOP_COLOURS := [Color("e27d8c"), Color("6f8fc4"), Color("eeb050"), Color("8cc084")]
-## The playroom floor: one of these each run.
-const FLOORS := [Color("f1e9dc"), Color("e7eee6"), Color("ece6f2")]
 const THEME := Color("eeb07a")     # world 15's peach (the start menu's bubble)
-const RUG_R := 462.0               # the big round rug the things lie on; pale floorboards show between it and the rim
 const BOARDS := Color("ead8bf")
-## Toys put away by the wall, on the floorboards outside the rug (still, always in the same places):
-## [angle in degrees, what, colour]. They sit beyond FIELD_OUT, where things never lie.
-const TOYS := [[-62.0, "blocks", Color("9cc9e8")], [28.0, "ball", Color("e27d8c")], [118.0, "box", Color("8cc084")],
-	[208.0, "blocks", Color("f7d46b")], [252.0, "ball", Color("b39ddb")], [-12.0, "box", Color("f2a649")]]
+
+## The sand tray: one of these sand colours each run (golden, pale, a little pink).
+const SANDS := [Color("ecd9b0"), Color("efe2c4"), Color("eed6bd")]
+const SAND_R := 462.0              # the sand's edge; wooden boards and the kids' trays lie between it and the rim
+const CUSHION_R := 198.0           # the robot's cushion in the middle (drawn by the sand shader)
+const SAND_N := 192                # the height map is SAND_N x SAND_N cells over the sand's square (4.8 px a cell)
+const CELL := 2.0 * SAND_R / SAND_N
+const BASE := 128                  # flat sand
+const HIGH := 210
+const HOLE_H := 60                 # deeper than this is a hole (only the spade digs one): a thing dropped in is buried
+const GROOVE_H := 108              # deeper than this is a groove a car can drive along
+const FINGER_R := 14.0
+const FINGER_GAP := 7.0            # px between a stroke's stamps
+const RAKE_TEETH := [-13.0, 0.0, 13.0]
+const SMOOTH_R := 30.0
+const UNCOVER_R := 40.0            # rubbing this close to a buried thing digs it up a little
+const DUG_AT := 0.3                # cover left when a buried thing pops up
+
+## The kids' trays: at each seat, round the boards, the same for everyone. Tools stay; the car and ball start there.
+const TRAY_R := 492.0
+const SLOTS := ["bucket", "rake", "spade", "smoother", "car", "ball"]
+const SLOT_STEP := 0.1396          # 8 degrees between slots
+const TOOL_SIZE := 26.0
+const TOOLS := ["bucket", "rake", "spade", "smoother"]
+const TOOL_COLOURS := {"bucket": Color("e27d8c"), "rake": Color("6f8fc4"), "spade": Color("eeb050"), "smoother": Color("8cc084")}
+const MAX_CASTLES := 16
+const CASTLE_HIT := 26.0           # a finger, car, ball or smoother this close knocks a castle down
+const FLAG_AFTER := 1.0
+## Toys.
+const CAR_SPEED := 60.0            # px a second: calm
+const CAR_LOOK := 20.0
+const CAR_TURN := 2.2              # radians a second, turning round at a groove's end
+const BALL_R := 15.0
+const BALL_G := 60.0               # how hard a slope pulls the ball
+const BALL_START := 40.0           # a resting ball only starts rolling on a slope at least this steep
+const BALL_FRICTION := 1.5
+const BALL_MAX := 170.0
+const BALL_SETTLE := 0.4           # seconds rolling slowly before a ball settles
+const BALL_KICK := 150.0           # a settled ball starts again only on a slope at least this steep
 
 const TEXT := {
 	"en": {"learned": "We showed the robot a few things, and it guessed the rest by itself!"},
@@ -48,13 +93,15 @@ const TEXT := {
 }
 
 
-## A thing on the playroom floor, which may have a reaction (taught by a kid, or guessed by the robot).
+## A thing on the sand, which may have a reaction (taught by a kid, or guessed by the robot), or be buried.
 class ThingCard extends Card:
 	var reaction := ""
 	var taught := false
 	var next_reaction := ""        # the robot's guess, shown when `guess_in` runs out
 	var guess_in := -1.0
 	var phase := 0.0
+	var cover := 0.0               # buried: 1 = under the sand, 0 = on top
+	var cover_to := 0.0            # where cover is heading (1 while being buried)
 
 	func _look() -> Variant:
 		return super() + [reaction, taught]
@@ -88,6 +135,127 @@ class StoneCard extends Card:
 		draw_circle(Vector2(0, 4 + 10 * lift), STONE_SIZE, Color(0, 0, 0, 0.1 + 0.08 * lift))
 		Stamp.draw(self, "free stone %s" % reaction, Vector2.ONE * STONE_SIZE, Icons.stone.bind(reaction, false),
 			Vector2.ZERO)   # one picture (Stamp)
+
+
+## A sand tool taken from a tray (a copy: the tray keeps its own), working the sand while it is held.
+class ToolCard extends Card:
+	var kind := ""
+
+	func _look() -> Variant:
+		return [lift, kind]
+
+	func _draw() -> void:
+		draw_circle(Vector2(0, 4 + 10 * lift), TOOL_SIZE * 0.8, Color(0, 0, 0, 0.08 + 0.08 * lift))
+		Stamp.draw(self, "free tool " + kind, Vector2.ONE * (TOOL_SIZE + 4.0), Toys.tool.bind(kind), Vector2.ZERO)
+
+
+## A car or a ball: it starts in its kid's tray, and once put on the sand it drives along grooves (car) or rolls
+## down slopes (ball).
+class ToyCard extends Card:
+	var kind := ""                 # car, ball
+	var colour := 0
+	var seat := 0
+	var out := false               # put on the sand (only then it drives or rolls)
+	var vel := Vector2.ZERO        # ball
+	var heading := 0.0             # car: the way it drives (radians)
+	var roll := 0.0                # ball: how far it has turned, rolling
+	var resting := false           # ball: settled, until the sand under it gets steeper
+	var slow := 0.0                # ball: how long it has been rolling slowly
+
+	func _look() -> Variant:
+		return [lift, kind, colour]
+
+	func _draw() -> void:
+		var sh := 1.0 + lift
+		if kind == "car":
+			Items._ellipse(self, Vector2(0, 3 + 8 * lift), 14.0 * sh, 20.0 * sh, Color(0, 0, 0, 0.1 + 0.06 * lift))
+		else:
+			draw_circle(Vector2(0, 3 + 8 * lift), BALL_R * sh, Color(0, 0, 0, 0.1 + 0.06 * lift))
+		Stamp.draw(self, "free %s %d" % [kind, colour], Vector2(22, 24), Toys.toy.bind(kind, colour), Vector2.ZERO)
+
+
+## The pictures for the tools, toys, castles and the buried things' glint. Each is drawn centred on (0, 0), upright
+## (its top toward the middle of the table), with no draw_set_transform, so it can be a stamp.
+class Toys:
+	static func tool(ci: CanvasItem, kind: String) -> void:
+		var col: Color = TOOL_COLOURS[kind]
+		var wood := Color("c8a27a")
+		match kind:
+			"bucket":   # a pail: a handle over the top, a rim, wider at the top
+				ci.draw_arc(Vector2(0, -12), 15.0, PI, TAU, 12, col.darkened(0.3), 3.0)
+				Things._soft_poly(ci, PackedVector2Array([Vector2(-17, -12), Vector2(17, -12), Vector2(12, 19),
+					Vector2(-12, 19)]), 3.0, col)
+				Things._soft_poly(ci, PackedVector2Array([Vector2(-19, -16), Vector2(19, -16), Vector2(19, -9),
+					Vector2(-19, -9)]), 3.0, col.darkened(0.12))
+				ci.draw_line(Vector2(-9, 3), Vector2(9, 3), Color(1, 1, 1, 0.4), 3.0)
+			"rake":   # a handle and a head with five teeth
+				ci.draw_line(Vector2(0, 23), Vector2(0, -8), wood, 5.0)
+				ci.draw_line(Vector2(-19, -9), Vector2(19, -9), col, 6.0)
+				for k in 5:
+					var x := -16.0 + k * 8.0
+					ci.draw_line(Vector2(x, -10), Vector2(x, -21), col, 3.5)
+			"spade":   # a handle with a grip and a rounded blade
+				ci.draw_line(Vector2(0, 21), Vector2(0, 0), wood, 5.0)
+				ci.draw_line(Vector2(-8, 21), Vector2(8, 21), wood, 5.0)
+				Things._soft_poly(ci, PackedVector2Array([Vector2(-12, 1), Vector2(12, 1), Vector2(11, -14),
+					Vector2(0, -23), Vector2(-11, -14)]), 3.0, col)
+				ci.draw_line(Vector2(-5, -6), Vector2(-6, -14), Color(1, 1, 1, 0.4), 2.5)
+			"smoother":   # a flat paddle with a knob to hold
+				Things._soft_poly(ci, PackedVector2Array([Vector2(-21, -2), Vector2(21, -2), Vector2(21, 14),
+					Vector2(-21, 14)]), 6.0, col)
+				ci.draw_line(Vector2(0, -2), Vector2(0, -13), wood, 5.0)
+				ci.draw_circle(Vector2(0, -16), 6.0, wood)
+				ci.draw_line(Vector2(-15, 9), Vector2(15, 9), Color(1, 1, 1, 0.35), 2.5)
+
+	static func toy(ci: CanvasItem, kind: String, colour: int) -> void:
+		var col: Color = LOOP_COLOURS[colour % LOOP_COLOURS.size()]
+		if kind == "car":   # from above, pointing up: wheels, the body, a windscreen, headlights
+			for s in [-1.0, 1.0]:
+				for y in [-10.0, 10.0]:
+					ci.draw_rect(Rect2(s * 12.5 - 3.0, y - 5.0, 6.0, 10.0), Color("5b5350"))
+			Things._soft_poly(ci, PackedVector2Array([Vector2(-11, -19), Vector2(11, -19), Vector2(11, 19),
+				Vector2(-11, 19)]), 6.0, col)
+			Things._soft_poly(ci, PackedVector2Array([Vector2(-8, -9), Vector2(8, -9), Vector2(7, -2),
+				Vector2(-7, -2)]), 2.0, Color("e3f2fa"))
+			ci.draw_rect(Rect2(-6, 2, 12, 9), col.lightened(0.22))
+			ci.draw_circle(Vector2(-6, -17), 2.2, Color("fff4c2"))
+			ci.draw_circle(Vector2(6, -17), 2.2, Color("fff4c2"))
+		else:   # a beach ball: white with three coloured wedges
+			ci.draw_circle(Vector2.ZERO, BALL_R, Color.WHITE)
+			var other: Color = LOOP_COLOURS[(colour + 1) % LOOP_COLOURS.size()]
+			for k in 3:
+				var pts := PackedVector2Array([Vector2.ZERO])
+				for j in 7:
+					pts.append(Vector2.from_angle(k * TAU / 3.0 + j * TAU / 36.0) * (BALL_R - 0.5))
+				ci.draw_colored_polygon(pts, col if k != 1 else other)
+			ci.draw_circle(Vector2.ZERO, 3.5, Color.WHITE)
+			ci.draw_arc(Vector2.ZERO, BALL_R, 0, TAU, 24, Color(0.35, 0.3, 0.25, 0.35), 1.5)
+
+	## A sand castle from a bucket, seen from the side, with a flag in `flag` (-1: none yet).
+	static func castle(ci: CanvasItem, flag: int) -> void:
+		var s := Color("dcc08f")
+		var dark := s.darkened(0.2)
+		Items._ellipse(ci, Vector2(0, 21), 27.0, 7.0, Color(0.3, 0.22, 0.1, 0.16))
+		Things._soft_poly(ci, PackedVector2Array([Vector2(-23, 21), Vector2(23, 21), Vector2(18, -10),
+			Vector2(-18, -10)]), 3.0, s)
+		ci.draw_line(Vector2(-21, 12), Vector2(21, 12), dark, 2.0)
+		ci.draw_line(Vector2(-19, 1), Vector2(19, 1), dark, 2.0)
+		for x in [-13.0, 0.0, 13.0]:
+			Things._soft_poly(ci, PackedVector2Array([Vector2(x - 5.0, -19), Vector2(x + 5.0, -19), Vector2(x + 5.0, -9),
+				Vector2(x - 5.0, -9)]), 2.0, s)
+		ci.draw_circle(Vector2(0, 14), 6.0, dark)
+		ci.draw_rect(Rect2(-6, 14, 12, 7), dark)
+		ci.draw_line(Vector2(-15, -7), Vector2(-19, 17), s.lightened(0.18), 3.0)
+		if flag >= 0:
+			ci.draw_line(Vector2(0, -19), Vector2(0, -37), Color("8a6a4a"), 2.0)
+			ci.draw_colored_polygon(PackedVector2Array([Vector2(0, -37), Vector2(15, -32), Vector2(0, -27)]),
+				LOOP_COLOURS[flag % LOOP_COLOURS.size()])
+
+	## A soft glint over a buried thing.
+	static func glint(ci: CanvasItem) -> void:
+		ci.draw_line(Vector2(-8, 0), Vector2(8, 0), Color(1, 1, 1, 0.85), 2.5)
+		ci.draw_line(Vector2(0, -8), Vector2(0, 8), Color(1, 1, 1, 0.85), 2.5)
+		ci.draw_circle(Vector2.ZERO, 3.0, Color.WHITE)
 
 
 ## The little pictures for the reactions.
@@ -124,12 +292,28 @@ class Icons:
 
 var things: Array[Card] = []
 var stones: Array[Card] = []       # stones being carried
+var tools_held: Array[Card] = []   # tools being carried
+var toys: Array[Card] = []         # every kid's car and ball
+var buried: Array[Card] = []       # things under the sand
+var castles: Array = []            # {pos, rot, flag (-1 until it shows), colour, flag_in, age}
 var sets: Array = []               # this run's sets
-var floor_col: Color = FLOORS[0]
+var floor_col: Color = SANDS[0]    # this run's sand
 var loops_shown := {}              # the robot's loops: key -> {centre, radius, alpha, alive, colour}
 var regroup_in := 0.0
-var played := false                # anyone moved or taught anything (for the idle reset)
+var played := false                # anyone moved, drew, built or taught anything (for the idle reset)
 var stone_wobble: Array[float] = []
+var tray_off := 0.0                # how far every tray is turned from its seat (clear of the house buttons)
+## The sand: heights (0-255, BASE flat) in cells, the picture the GPU shades, and whether it changed this frame.
+var hm := PackedByteArray()
+var _img: Image
+var _tex: ImageTexture
+var _sand: Polygon2D
+var _sand_mat: ShaderMaterial
+var _sand_dirty := false
+var _origin := CENTRE - Vector2.ONE * SAND_R
+var _warmed := false               # the tools', castles' and toys' pictures are being made (level opening)
+var _premake := true               # the buried things' pictures still need making
+var _demo_path: Array = []         # the demo's stroke in the sand (worked out when the level starts)
 
 
 func _ready() -> void:
@@ -154,11 +338,18 @@ func _start_level(_n: int) -> void:
 			ch.queue_free()
 	things.clear()
 	stones.clear()
+	tools_held.clear()
+	toys.clear()
+	buried.clear()
+	castles.clear()
 	loops_shown.clear()
 	played = false
+	_premake = true
 	stone_wobble.resize(STONE_ANGLES.size())
 	stone_wobble.fill(0.0)
-	floor_col = FLOORS.pick_random()
+	floor_col = SANDS.pick_random()
+	tray_off = _tray_offset()
+	_reset_sand()
 	var all: Array = Things.SETS.keys()
 	all.shuffle()
 	sets = all.slice(0, SETS_PER_RUN)
@@ -168,39 +359,66 @@ func _start_level(_n: int) -> void:
 		ks.shuffle()
 		picked.append_array(ks.slice(0, KINDS_PER_SET))
 	picked.shuffle()
-	# 1 player: everything round the whole floor. 2 to 4: each kid gets their own kinds (both copies of each, so a
-	# loop can happen right in front of them), scattered in their own slice (docs/PLAYERS-PLAN.md).
-	var kinds := []
-	var spots := []
+	# 1 player: everything round the whole sand. 2 to 4: each kid gets their own kinds (both copies of each, so a
+	# loop can happen right in front of them), scattered in their own slice (docs/PLAYERS-PLAN.md). Each kid also has
+	# buried_each() things hidden in their slice: a third copy of one of their own kinds, so digging finds a twin.
 	var share := Players.share(picked.size())
 	var at := 0
 	for seat in Players.count:
+		var own: Array = picked.slice(at, at + share[seat])
+		at += share[seat]
 		var mine := []
-		for k in picked.slice(at, at + share[seat]):
+		for k in own:
 			for c in COPIES:
 				mine.append(k)
-		at += share[seat]
 		mine.shuffle()
-		kinds.append_array(mine)
-		spots.append_array(scatter(mine.size(), seat if Players.count > 1 else -1, mine if Players.count > 1 else []))
-	for i in kinds.size():
-		var c := ThingCard.new()
-		c.item = Things.make(kinds[i])   # made once: a little tint of its own, never re-rolled
-		c.position = spots[i]
-		c.target_pos = spots[i]
-		c.snap_rotation(facing(spots[i]))
-		c.state = "thing"
-		c.scale = Vector2.ONE * 0.1
-		c.target_scale = THING_SCALE
-		c.phase = randf() * TAU
-		add_child(c)
-		things.append(c)
+		var hide := []
+		for j in buried_each():
+			hide.append(own[j % own.size()])
+		var kinds: Array = mine + hide
+		var spots := scatter(kinds.size(), seat if Players.count > 1 else -1, kinds if Players.count > 1 else [])
+		for i in kinds.size():
+			var c := _new_thing(kinds[i], spots[i])
+			if i >= mine.size():
+				_bury(c, true)
+	for seat in Players.count:
+		for k in [4, 5]:
+			var t := ToyCard.new()
+			t.kind = SLOTS[k]
+			t.seat = seat
+			t.colour = (seat + (0 if t.kind == "car" else 2)) % LOOP_COLOURS.size()
+			t.item = {"kind": ""}
+			t.state = "toy"
+			_to_tray(t, false)
+			add_child(t)
+			toys.append(t)
 	regroup_in = 0.0
+	_demo_path = _find_demo_path()
 
 
-## `n` places round the playroom floor, apart from each other: anywhere, or (seat >= 0) inside that kid's slice,
-## clear of its edges. Given the kinds that will lie there (in order), twins start apart if there is room, so the
-## robot's loop appears when a kid puts them together, not before.
+func _new_thing(kind: String, p: Vector2) -> ThingCard:
+	var c := ThingCard.new()
+	c.item = Things.make(kind)   # made once: a little tint of its own, never re-rolled
+	c.position = p
+	c.target_pos = p
+	c.snap_rotation(facing(p))
+	c.state = "thing"
+	c.scale = Vector2.ONE * 0.1
+	c.target_scale = THING_SCALE
+	c.phase = randf() * TAU
+	add_child(c)
+	things.append(c)
+	return c
+
+
+## How many things each kid finds buried: 3 alone, 2 each for two kids, 1 each for three or four.
+static func buried_each() -> int:
+	return 3 if Players.count == 1 else (2 if Players.count == 2 else 1)
+
+
+## `n` places round the sand, apart from each other: anywhere, or (seat >= 0) inside that kid's slice, clear of its
+## edges. Given the kinds that will lie there (in order), twins start apart if there is room, so the robot's loop
+## appears when a kid puts them together, not before.
 func scatter(n: int, seat := -1, kinds := []) -> Array:
 	var out := []
 	var guard := 0
@@ -255,6 +473,298 @@ func _flick_target(_p: Vector2, _vel: Vector2) -> int:
 	return -1
 
 
+# ---------------------------------------------------------------- the trays
+
+## Where slot `k` of kid `seat`'s tray is.
+func slot_pos(seat: int, k: int) -> Vector2:
+	return CENTRE + Vector2.from_angle(_slot_angle(seat, k, tray_off)) * TRAY_R
+
+
+static func _slot_angle(seat: int, k: int, off: float) -> float:
+	return Players.seats[seat] + off + (k - (SLOTS.size() - 1) / 2.0) * SLOT_STEP
+
+
+## The smallest turn (whole degrees) that keeps every tray slot clear of the two house buttons, the same for every
+## kid so their trays stay alike ("same corner each"). With 3 kids one seat is near a button, so all trays shift a bit.
+static func _tray_offset() -> float:
+	var need := (HomeButton.R + TOOL_SIZE + 8.0) / TRAY_R
+	for k in 61:
+		var o := deg_to_rad(float(int((k + 1) / 2.0)) * (1.0 if k % 2 == 1 else -1.0))
+		var ok := true
+		for s in Players.count:
+			for j in SLOTS.size():
+				for h in HomeButton.SPOT_ANGLES:
+					if absf(angle_difference(_slot_angle(s, j, o), h)) < need:
+						ok = false
+		if ok:
+			return o
+	return 0.0
+
+
+## The tool slot (seat * 10 + tool) at p, or -1.
+func tool_at(p: Vector2) -> int:
+	for s in Players.count:
+		for k in TOOLS.size():
+			if p.distance_to(slot_pos(s, k)) <= TOOL_SIZE + 6.0:
+				return s * 10 + k
+	return -1
+
+
+## Puts a car or ball back in its tray slot (gliding there, or at once).
+func _to_tray(t: ToyCard, glide := true) -> void:
+	var p := slot_pos(t.seat, SLOTS.find(t.kind))
+	t.out = false
+	t.vel = Vector2.ZERO
+	t.target_pos = p
+	t.target_scale = 1.0
+	if glide:
+		t.target_rot = facing(p)
+	else:
+		t.position = p
+		t.snap_rotation(facing(p))
+
+
+# ---------------------------------------------------------------- the sand
+
+func _reset_sand() -> void:
+	if hm.size() != SAND_N * SAND_N:
+		hm.resize(SAND_N * SAND_N)
+	hm.fill(BASE)
+	if _img == null:
+		_img = Image.create_from_data(SAND_N, SAND_N, false, Image.FORMAT_R8, hm)
+		_tex = ImageTexture.create_from_image(_img)
+		_make_sand_node()
+	_sand_dirty = true
+	_sand_mat.set_shader_parameter("sand", floor_col)
+
+
+## The sand's disc: one textured polygon under everything the level draws, over the baked scenery, which now only
+## keeps the ring outside the sand (boards, trays, rim).
+func _make_sand_node() -> void:
+	_sand = Polygon2D.new()
+	_sand.show_behind_parent = true
+	_sand.texture = _tex
+	_sand.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
+	var pts := PackedVector2Array()
+	var uv := PackedVector2Array()
+	for i in 96:
+		var p := CENTRE + Vector2.from_angle(i * TAU / 96.0) * SAND_R
+		pts.append(p)
+		uv.append((p - _origin) / CELL)
+	_sand.polygon = pts
+	_sand.uv = uv
+	_sand_mat = ShaderMaterial.new()
+	_sand_mat.shader = preload("res://shaders/sand.gdshader")
+	_sand_mat.set_shader_parameter("texel", 1.0 / SAND_N)
+	_sand_mat.set_shader_parameter("cushion_r", CUSHION_R)
+	_sand_mat.set_shader_parameter("sand_r", SAND_R)
+	_sand.material = _sand_mat
+	add_child(_sand)
+	move_child(_sand, scenery.get_index() + 1)
+	scenery.ring = Vector2(SAND_R - 2.0, 548.0)
+	scenery.rebake()
+
+
+## Whether p is on open sand (off the cushion and the frame), `pad` in from both.
+static func on_sand(p: Vector2, pad := 0.0) -> bool:
+	var r := p.distance_to(CENTRE)
+	return r > CUSHION_R + pad and r < SAND_R - pad
+
+
+func height_at(p: Vector2) -> int:
+	var c := (p - _origin) / CELL
+	return hm[clampi(int(c.y), 0, SAND_N - 1) * SAND_N + clampi(int(c.x), 0, SAND_N - 1)]
+
+
+## How the sand slopes at p (height per px, uphill).
+func slope_at(p: Vector2) -> Vector2:
+	var c := (p - _origin) / CELL
+	var x := clampi(int(c.x), 1, SAND_N - 2)
+	var y := clampi(int(c.y), 1, SAND_N - 2)
+	var i := y * SAND_N + x
+	return Vector2(hm[i + 1] - hm[i - 1], hm[i + SAND_N] - hm[i - SAND_N]) / (2.0 * CELL)
+
+
+## Digs a soft round bowl at p (radius r, its middle `low`, at most `step` deeper a stamp) and pushes the sand into a
+## ridge round it (up to `ridge` higher a stamp, only on sand that isn't dug already, so a groove isn't filled back).
+func _dig(p: Vector2, r: float, low: int, step: int, ridge: int) -> void:
+	if not on_sand(p):
+		return
+	var c := (p - _origin) / CELL
+	var rc := r / CELL
+	var outer := rc * (1.9 if ridge > 0 else 1.0)
+	var rc2 := rc * rc
+	var o2 := outer * outer
+	var x0 := maxi(0, int(c.x - outer))
+	var x1 := mini(SAND_N - 1, int(c.x + outer))
+	var y0 := maxi(0, int(c.y - outer))
+	var y1 := mini(SAND_N - 1, int(c.y + outer))
+	for y in range(y0, y1 + 1):
+		var dy := y + 0.5 - c.y
+		var row := y * SAND_N
+		for x in range(x0, x1 + 1):
+			var dx := x + 0.5 - c.x
+			var d2 := dx * dx + dy * dy
+			if d2 >= o2:
+				continue
+			var i := row + x
+			var v: int = hm[i]
+			if d2 < rc2:
+				var floor_h := low + int((BASE - low) * d2 / rc2)
+				if v > floor_h:
+					v = maxi(floor_h, v - step)
+			elif ridge > 0 and v >= BASE - 8:
+				v = mini(HIGH, v + int(ridge * (1.0 - (sqrt(d2) - rc) / (outer - rc)) + 0.5))
+			hm[i] = v
+	_sand_dirty = true
+
+
+## Raises a soft heap at p (radius r, `amount` higher in the middle).
+func _pile(p: Vector2, r: float, amount: int) -> void:
+	_shape(p, r, amount, 0.0)
+
+
+## Brings the sand at p back toward flat (radius r, `strength` 0-1 of the way a stamp).
+func _smooth(p: Vector2, r: float, strength: float) -> void:
+	_shape(p, r, 0, strength)
+
+
+## Every cell within r of p (k: 1 in the middle .. 0 at the edge): raised by amount * k, or (amount 0) brought
+## `strength` of the way to flat (fully over the middle three quarters). One loop, no calls per cell: GDScript on the
+## table is about 12x slower than on the PC.
+func _shape(p: Vector2, r: float, amount: int, strength: float) -> void:
+	var c := (p - _origin) / CELL
+	var rc := r / CELL
+	var rc2 := rc * rc
+	for y in range(maxi(0, int(c.y - rc)), mini(SAND_N - 1, int(c.y + rc)) + 1):
+		var dy := y + 0.5 - c.y
+		var row := y * SAND_N
+		for x in range(maxi(0, int(c.x - rc)), mini(SAND_N - 1, int(c.x + rc)) + 1):
+			var dx := x + 0.5 - c.x
+			var d2 := dx * dx + dy * dy
+			if d2 >= rc2:
+				continue
+			var k := 1.0 - d2 / rc2
+			var v: int = hm[row + x]
+			if amount != 0:
+				hm[row + x] = mini(HIGH, v + int(amount * k))
+			else:
+				hm[row + x] = v + int((BASE - v) * strength * minf(1.0, k * 2.0))
+	_sand_dirty = true
+
+
+## One stamp of `tool` at p, moving along `dir`: what it does to the sand, castles and buried things there.
+func _work(tool: String, p: Vector2, dir: Vector2) -> void:
+	match tool:
+		"finger":
+			_dig(p, FINGER_R, 74, 30, 8)
+			_touch_things(p, 0.05)
+		"rake":
+			if dir == Vector2.ZERO:
+				return
+			var side := dir.orthogonal()
+			for o in RAKE_TEETH:
+				_dig(p + side * o, 4.5, 96, 20, 3)
+			_touch_things(p, 0.06)
+		"smoother":
+			_smooth(p, SMOOTH_R, 0.35)
+			_touch_things(p, 0.05)
+
+
+## A finger or tool passing p: castles right there are knocked down, and buried things near it come up a little.
+func _touch_things(p: Vector2, dig: float) -> void:
+	for cs in castles.duplicate():
+		if p.distance_to(cs["pos"]) < CASTLE_HIT:
+			_crumble(cs)
+	for c in buried:
+		var t := c as ThingCard
+		if t.cover_to < 1.0 or t.cover >= 0.999:
+			if p.distance_to(t.position) < UNCOVER_R:
+				t.cover_to = maxf(0.0, minf(t.cover_to, t.cover) - dig)
+				t.cover = minf(t.cover, t.cover_to + 0.05)
+
+
+## A stroke of `tool` (finger, rake, smoother) from where its last stamp was to p: stamps every FINGER_GAP px.
+func _stroke(t: Dictionary, p: Vector2, tool: String) -> void:
+	var last: Vector2 = t["sand"]
+	var d := last.distance_to(p)
+	if d < FINGER_GAP:
+		return
+	var dir := (p - last) / d
+	for i in int(d / FINGER_GAP):
+		last += dir * FINGER_GAP
+		_work(tool, last, dir)
+	t["sand"] = last
+	played = true
+	robot.look_at_pos = p
+
+
+func _spade(p: Vector2) -> void:
+	_dig(p, 22.0, 26, 255, 0)
+	var out := (p - CENTRE).normalized()
+	_pile(p + out.orthogonal() * 46.0, 24.0, 70)
+	for cs in castles.duplicate():
+		if p.distance_to(cs["pos"]) < 34.0:
+			_crumble(cs)
+	for c in buried.duplicate():
+		if p.distance_to(c.position) < UNCOVER_R:
+			(c as ThingCard).cover_to = 0.0
+	Sfx.play("drop", 0.7)
+
+
+func _bucket(p: Vector2) -> void:
+	if castles.size() >= MAX_CASTLES:
+		_crumble(castles[0])
+	_smooth(p, 24.0, 1.0)
+	castles.append({"pos": p, "rot": facing(p), "flag": -1, "colour": randi() % LOOP_COLOURS.size(),
+		"flag_in": FLAG_AFTER, "age": 0.0})
+	Sfx.play("drop", 0.9)
+	robot.look_at_pos = p
+
+
+## A castle falls into a heap of sand.
+func _crumble(cs: Dictionary) -> void:
+	castles.erase(cs)
+	_pile(cs["pos"], 26.0, 55)
+	ripples.append([cs["pos"], 0.0])
+	Sfx.play("poke", 0.75)
+
+
+## Puts `c` under the sand at its place: at once (a level opening) or sinking in (dropped into a hole).
+func _bury(c: ThingCard, now := false) -> void:
+	things.erase(c)
+	buried.append(c)
+	c.state = "buried"
+	c.cover_to = 1.0
+	_smooth(c.target_pos, 26.0, 1.0)
+	_pile(c.target_pos, 20.0, 26)
+	_premake = true
+	if now:
+		c.cover = 1.0
+		c.visible = false
+		c.scale = Vector2.ONE * THING_SCALE
+
+
+## A buried thing has been dug out: it pops up and joins the things on the sand.
+func _dig_up(c: ThingCard) -> void:
+	buried.erase(c)
+	things.append(c)
+	c.state = "thing"
+	c.cover = 0.0
+	c.cover_to = 0.0
+	c.visible = true
+	c.modulate = Color.WHITE
+	c.scale = Vector2.ONE * THING_SCALE * 0.6
+	c.target_scale = THING_SCALE
+	c.squish(1.4)
+	_smooth(c.target_pos, 22.0, 0.8)
+	Sfx.play("happy", 1.1)
+	robot.look_at_pos = c.target_pos
+	robot.set_mood("giggle", 0.6)
+	regroup_in = minf(regroup_in, 0.15)
+	played = true
+
+
 ## How unalike two things look to the robot: their features (colour, size, the set's clues), and further apart if
 ## they come from different games.
 static func unlike(a: Dictionary, b: Dictionary) -> float:
@@ -281,6 +791,39 @@ func thing_at(p: Vector2, except: Card = null) -> Card:
 
 # ---------------------------------------------------------------- touches
 
+## How near a finger must be to pick each up: close, so a finger on the sand between things draws instead.
+func _grab_r(c: Card) -> float:
+	if c is ThingCard:
+		return Card.SIZE * THING_SCALE * 0.5 + 12.0
+	if c is ToyCard:
+		return 34.0
+	return 40.0
+
+
+func _card_at(p: Vector2) -> Card:
+	var held := []
+	for t in touches.values():
+		if t["card"] != null:
+			held.append(t["card"])
+	var best: Card = null
+	var best_d := INF
+	for c in _grabbable():
+		if c in held or c.tweened:
+			continue
+		var d := p.distance_to(c.position)
+		if d <= _grab_r(c) and d < best_d:
+			best_d = d
+			best = c
+	return best
+
+
+## A poke only lands right on something: on open sand the finger draws.
+func _poke_at(p: Vector2) -> bool:
+	if on_sand(p) and not get_children().any(func(n): return n is Card and n.visible and n.position.distance_to(p) < 46.0):
+		return false
+	return super(p)
+
+
 func _touch_down(index: int, p: Vector2) -> void:
 	var i := stone_at(p)
 	if i >= 0 and stage == "play":
@@ -295,7 +838,50 @@ func _touch_down(index: int, p: Vector2) -> void:
 		add_child(s)
 		stones.append(s)
 		stone_wobble[i] = 0.3
+	var tl := tool_at(p)
+	if tl >= 0 and stage == "play":
+		var tc := ToolCard.new()   # a copy of the tool: the tray keeps its own
+		tc.kind = TOOLS[tl % 10]
+		tc.item = {"kind": ""}
+		tc.position = p
+		tc.target_pos = p
+		tc.snap_rotation(facing(p))
+		tc.state = "tool"
+		add_child(tc)
+		tools_held.append(tc)
 	super(index, p)
+	var t: Dictionary = touches.get(index, {})
+	if t.is_empty():
+		return
+	if t.get("free", false) and on_sand(p, 4.0) and stage == "play":
+		# a finger on open sand: it draws (no tap ripple: the groove is the answer)
+		if not ripples.is_empty():
+			ripples.pop_back()
+		t["sand"] = p
+		_work("finger", p, Vector2.ZERO)
+		played = true
+	elif t["card"] is ToolCard:
+		t["sand"] = p
+
+
+func _touch_move(index: int, p: Vector2) -> void:
+	super(index, p)
+	var t: Dictionary = touches.get(index, {})
+	if t.is_empty() or t["ignored"] or not t.has("sand"):
+		return
+	var c: Card = t["card"]
+	if c == null:
+		_stroke(t, p, "finger")
+	elif c is ToolCard and is_instance_valid(c) and c.kind in ["rake", "smoother"]:
+		_stroke(t, p, c.kind)
+
+
+func _touch_up(index: int, p: Vector2, canceled: bool) -> void:
+	var t: Dictionary = touches.get(index, {})
+	var c: Variant = t.get("card")
+	if c is ToyCard and is_instance_valid(c) and c.kind == "ball" and time - float(t["vel_at"]) < 0.12:
+		c.vel = (t["vel"] as Vector2).limit_length(BALL_MAX * 3.0) * 0.3   # a little throw
+	super(index, p, canceled)
 
 
 func _grabbable() -> Array[Card]:
@@ -303,7 +889,13 @@ func _grabbable() -> Array[Card]:
 	for c in stones:
 		if not c.tweened:
 			out.append(c)
+	for c in tools_held:
+		if not c.tweened:
+			out.append(c)
 	for c in things:
+		if not c.tweened:
+			out.append(c)
+	for c in toys:
 		if not c.tweened:
 			out.append(c)
 	return out
@@ -322,17 +914,53 @@ func _drop(c: Card, _b: int) -> void:
 			teach(t, c.reaction)
 		else:
 			Sfx.play("back", 0.9)
-		var tw := create_tween()
-		c.tweened = true
-		tw.tween_property(c, "scale", Vector2.ONE * 0.05, 0.2)
-		tw.tween_callback(c.queue_free)
+		_vanish(c)
 		return
-	c.state = "thing"
-	var d := c.target_pos - CENTRE
-	c.target_pos = CENTRE + d.normalized() * clampf(d.length(), FIELD_IN - 15.0, FIELD_OUT + 20.0)
-	c.target_rot = facing(c.target_pos)
-	c.target_scale = THING_SCALE
+	if c is ToolCard:
+		tools_held.erase(c)
+		var p := c.target_pos
+		if on_sand(p, 24.0):
+			if c.kind == "bucket":
+				_bucket(p)
+			elif c.kind == "spade":
+				_spade(p)
+		_vanish(c)
+		return
+	if c is ToyCard:
+		var toy := c as ToyCard
+		var r := toy.target_pos.distance_to(CENTRE)
+		if r > SAND_R - 8.0:   # let go over the boards: back to its tray
+			_to_tray(toy)
+			return
+		var d := toy.target_pos - CENTRE
+		toy.target_pos = CENTRE + d.normalized() * clampf(r, CUSHION_R + 26.0, SAND_R - 26.0)
+		toy.out = true
+		toy.resting = false
+		toy.slow = 0.0
+		toy.heading = toy.rotation - PI / 2.0
+		if toy.kind == "car" and height_at(toy.target_pos) <= GROOVE_H:
+			toy.heading = _groove_way(toy.target_pos, toy.heading)
+			Sfx.play("boop", 1.3)
+		return
+	var tc := c as ThingCard
+	tc.state = "thing"
+	if on_sand(tc.target_pos, 8.0) and height_at(tc.target_pos) < HOLE_H:   # dropped into a hole: buried
+		_bury(tc)
+		Sfx.play("drop", 0.8)
+		return
+	var dd := tc.target_pos - CENTRE
+	tc.target_pos = CENTRE + dd.normalized() * clampf(dd.length(), FIELD_IN - 15.0, FIELD_OUT + 20.0)
+	tc.target_rot = facing(tc.target_pos)
+	tc.target_scale = THING_SCALE
 	regroup_in = minf(regroup_in, 0.15)
+
+
+## A carried stone or tool goes once it is let go (the one in the tray, or round the robot, stays).
+func _vanish(c: Card) -> void:
+	var tw := create_tween()
+	c.tweened = true
+	tw.tween_property(c, "scale", Vector2.ONE * 0.05, 0.2)
+	tw.tween_callback(c.queue_free)
 
 
 # ---------------------------------------------------------------- teaching reactions
@@ -431,9 +1059,9 @@ func _play_progress() -> bool:
 	return played
 
 
-## The sandbox has one level, so the tutorial hand helps until the kids have taught a reaction once: it carries the
+## The tutorial hand (after 10 s with no goal) helps until the kids have taught a reaction once: it carries the
 ## nearest stone onto the nearest thing.
-func _tutorial_on() -> bool:
+func _hand_ready() -> bool:
 	return super() and stage == "play" and not things.any(func(c): return c.taught)
 
 
@@ -451,6 +1079,31 @@ func _tutorial_move() -> Dictionary:
 				best_d = d
 				best = {"from": stone_pos(i), "to": c.position, "carry": _tut_stone.bind(i)}
 	return best
+
+
+## The "How to play" demo at the start shows the sand itself: a finger drawing a gentle wave in front of the first
+## kid, on open sand.
+func _demo_move() -> Dictionary:
+	return {"path": _demo_path} if not _demo_path.is_empty() else _tutorial_move()
+
+
+func _find_demo_path() -> Array:
+	var seat: float = Players.seats[0]
+	for r in [300.0, 340.0, 260.0, 380.0]:
+		for k in [0, 1, -1, 2, -2, 3, -3]:
+			var mid: float = seat + k * 0.14
+			var pts := []
+			for j in 7:
+				var u := (j / 6.0 - 0.5) * 0.5
+				pts.append(CENTRE + Vector2.from_angle(mid + u) * (r + 16.0 * sin(j * PI / 3.0)))
+			var clear := true
+			for p in pts:
+				for c in things + buried:
+					if (p as Vector2).distance_to(c.target_pos) < 58.0:
+						clear = false
+			if clear:
+				return pts
+	return []
 
 
 ## A faded stone for the tutorial hand to carry (the same as the one a finger takes from stone `i`).
@@ -503,24 +1156,188 @@ func _play_step(delta: float) -> void:
 				s *= 1.0 + 0.03 * sin(time * 1.5 + t.phase)
 		t.target_rot = base
 		t.target_scale = s
+	_step_buried(delta)
+	_step_castles(delta)
+	for c in toys:
+		var toy := c as ToyCard
+		if toy.out and not toy.lifted and not toy.tweened:
+			if toy.kind == "car":
+				_drive(toy, delta)
+			else:
+				_roll(toy, delta)
+	if _sand_dirty:   # the sand changed: send it to the GPU, once a frame
+		_sand_dirty = false
+		_img.set_data(SAND_N, SAND_N, false, Image.FORMAT_R8, hm)
+		_tex.update(_img)
+
+
+## Buried things: sinking in, or coming up as the sand over them is rubbed away (seen through the sand, faintly).
+func _step_buried(delta: float) -> void:
+	for c in buried.duplicate():
+		var t := c as ThingCard
+		t.cover = move_toward(t.cover, t.cover_to, delta * (2.0 if t.cover_to >= 1.0 else 3.0))
+		if t.cover_to < 1.0 and t.cover <= DUG_AT:
+			_dig_up(t)
+			continue
+		var a := clampf((1.0 - t.cover) * 1.3, 0.0, 1.0)
+		t.visible = a > 0.02
+		t.modulate = Color(floor_col.lerp(Color.WHITE, a * 0.6), a * 0.85)
+
+
+func _step_castles(delta: float) -> void:
+	for cs in castles:
+		cs["age"] += delta
+		if cs["flag"] < 0:
+			cs["flag_in"] -= delta
+			if cs["flag_in"] <= 0.0:
+				cs["flag"] = cs["colour"]
+				Sfx.play("pop", 1.4)
+
+
+## A car in a groove drives along it, steering toward the deepest way ahead; where the groove ends it turns round,
+## slowly. Off a groove it rests.
+func _drive(t: ToyCard, delta: float) -> void:
+	var p := t.target_pos
+	if height_at(p) > GROOVE_H:
+		return
+	var best_a := t.heading
+	var best_h := 999
+	for o in [0.0, -0.35, 0.35, -0.7, 0.7]:
+		var q := p + Vector2.from_angle(t.heading + o) * CAR_LOOK
+		if not on_sand(q, 12.0):
+			continue
+		var h := height_at(q) + int(absf(o) * 12.0)   # straight on, if it's as good
+		if h < best_h:
+			best_h = h
+			best_a = t.heading + o
+	var ahead := t.heading
+	if best_h <= GROOVE_H:
+		ahead = lerp_angle(t.heading, best_a, 1.0 - exp(-6.0 * delta))
+	var np := p + Vector2.from_angle(ahead) * CAR_SPEED * delta
+	if best_h > GROOVE_H or height_at(np) > GROOVE_H - 4:   # the groove ends (or bends too sharply): turn round
+		t.heading += CAR_TURN * delta
+	else:
+		t.heading = ahead
+		t.target_pos = np
+		_bump_castles(np)
+	t.target_rot = t.heading + PI / 2.0
+
+
+## The way along the groove at p for a car just put down: of 16 ways round, the deepest one ahead, the nearest to
+## the way it faces if two are as deep.
+func _groove_way(p: Vector2, facing_a: float) -> float:
+	var best := facing_a
+	var best_h := INF
+	for k in 16:
+		var a := k * TAU / 16.0
+		var q := p + Vector2.from_angle(a) * CAR_LOOK
+		if not on_sand(q, 12.0):
+			continue
+		var h := height_at(q) + absf(angle_difference(a, facing_a)) * 4.0
+		if h < best_h:
+			best_h = h
+			best = a
+	return best
+
+
+## A ball rolls down the slope it is on (grooves, heaps, holes), slowing down, and bounces softly off the frame and
+## the cushion. Slow for a moment, it settles (the sand is in cells, so the bottom of a hole is never quite flat) and
+## stays put until the sand under it gets clearly steeper (a kid digs beside it).
+func _roll(t: ToyCard, delta: float) -> void:
+	var p := t.target_pos
+	var acc := -slope_at(p) * BALL_G
+	if t.resting:
+		if acc.length() < BALL_KICK:
+			return
+		t.resting = false
+	if t.vel.length() < 6.0 and acc.length() < BALL_START:
+		t.vel = Vector2.ZERO
+		t.resting = true
+		return
+	t.slow = t.slow + delta if t.vel.length() < 12.0 else 0.0
+	if t.slow > BALL_SETTLE:
+		t.vel = Vector2.ZERO
+		t.slow = 0.0
+		t.resting = true
+		return
+	t.vel = (t.vel + acc * delta) * exp(-BALL_FRICTION * delta)
+	t.vel = t.vel.limit_length(BALL_MAX)
+	var np := p + t.vel * delta
+	var d := np - CENTRE
+	var r := d.length()
+	var n := d / maxf(r, 0.001)
+	if r > SAND_R - BALL_R - 4.0 and t.vel.dot(n) > 0.0:
+		t.vel -= 1.6 * t.vel.dot(n) * n
+		np = CENTRE + n * (SAND_R - BALL_R - 4.0)
+	elif r < CUSHION_R + BALL_R + 4.0 and t.vel.dot(n) < 0.0:
+		t.vel -= 1.6 * t.vel.dot(n) * n
+		np = CENTRE + n * (CUSHION_R + BALL_R + 4.0)
+	t.target_pos = np
+	t.roll += t.vel.length() * delta / BALL_R
+	t.target_rot = facing(np) + t.roll
+	_bump_castles(np)
+
+
+func _bump_castles(p: Vector2) -> void:
+	for cs in castles.duplicate():
+		if p.distance_to(cs["pos"]) < CASTLE_HIT + 6.0:
+			_crumble(cs)
 
 
 # ---------------------------------------------------------------- drawing
 
-## The still scenery, drawn once per look (BeltLevel.scenery): the table, the floorboards and toys, the rug and the
-## robot's cushion.
+## The still scenery, drawn once per look (BeltLevel.scenery): the table, the floorboards, the sand tray's wooden
+## frame and every kid's tray with its tools. The sand inside is its own layer (_sand), so the baked picture is only
+## the ring outside it.
 func _paint_scenery() -> void:
-	draw_table(floor_col)
-	_draw_rug()
+	draw_table(Color("f3e9dc"))
+	# Floorboards between the sand and the rim: plank seams that point at the centre, and the odd short joint.
+	cv.draw_arc(CENTRE, (SAND_R + TABLE_R - 20.0) / 2.0, 0, TAU, 160, BOARDS, TABLE_R - 20.0 - SAND_R + 2.0)
+	for k in 40:
+		var a := k * TAU / 40.0
+		cv.draw_line(CENTRE + Vector2.from_angle(a) * (SAND_R + 2.0), CENTRE + Vector2.from_angle(a) * (TABLE_R - 20.0), BOARDS.darkened(0.07), 2.0)
+		var rj := SAND_R + 18.0 + 22.0 * absf(sin(k * 2.7))
+		cv.draw_arc(CENTRE, rj, a, a + TAU / 40.0, 4, BOARDS.darkened(0.06), 2.0)
+	cv.draw_arc(CENTRE, TABLE_R - 24.0, 0, TAU, 160, Color(THEME, 0.55), 4.0)   # world 15's peach, inside the rim
+	# The sand tray's frame: a wooden edge round the sand.
+	cv.draw_arc(CENTRE, SAND_R + 4.0, 0, TAU, 160, Color("d6b48a"), 12.0)
+	cv.draw_arc(CENTRE, SAND_R + 10.0, 0, TAU, 160, Color("c29f76"), 2.0)
+	# Every kid's tray: a wooden board with a hollow for each slot, the tools lying in the first four.
+	for s in Players.count:
+		var a0 := _slot_angle(s, 0, tray_off) - SLOT_STEP * 0.55
+		var a1 := _slot_angle(s, SLOTS.size() - 1, tray_off) + SLOT_STEP * 0.55
+		cv.draw_arc(CENTRE, TRAY_R, a0, a1, 32, Color("dcc09a"), 62.0)
+		cv.draw_circle(CENTRE + Vector2.from_angle(a0) * TRAY_R, 31.0, Color("dcc09a"))
+		cv.draw_circle(CENTRE + Vector2.from_angle(a1) * TRAY_R, 31.0, Color("dcc09a"))
+		for k in SLOTS.size():
+			var p := slot_pos(s, k)
+			cv.draw_circle(p, TOOL_SIZE + 2.0, Color("cfb18a"))
+			if k < TOOLS.size():
+				cv.draw_set_transform(p, facing(p), Vector2.ONE)
+				Toys.tool(cv, TOOLS[k])
+				cv.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 
 
-## The scenery also follows the run's floor colour (picked again each time the sandbox starts over).
+## The scenery also follows the run's sand colour and where the trays are.
 func _scenery_key() -> Array:
-	return super() + [floor_col]
+	return super() + [floor_col, tray_off]
 
 
-## What moves, every frame, over the scenery: the robot's loops, the reaction stones (they wobble) and ripples.
+## What moves, every frame, over the sand: castles, glints over buried things, the robot's loops, the reaction stones
+## (they wobble) and ripples. The first frames also make the pictures needed later in play (see _warm_pictures).
 func _draw() -> void:
+	if not _warmed or _premake:
+		_warm_pictures()
+	for cs in castles:   # each castle one picture (Stamp), popping up as it is made
+		var pop := minf(1.0, 0.6 + float(cs["age"]) * 1.6)
+		Stamp.draw(cv, "free castle %d" % cs["flag"], Vector2(30, 40), Toys.castle.bind(cs["flag"]), cs["pos"],
+			cs["rot"], Color.WHITE, Vector2.ONE * pop * 1.2)
+	for c in buried:   # a slow, soft glint where something is buried (no flicker)
+		var t := c as ThingCard
+		if t.cover > 0.6:
+			var a := 0.45 + 0.3 * sin(time * 2.0 + t.phase)
+			Stamp.draw(cv, "free glint", Vector2(10, 10), Toys.glint, t.position + Vector2(18, -14).rotated(facing(t.position)),
+				0.0, Color(1, 1, 1, a))
 	for key in loops_shown:
 		var lp: Dictionary = loops_shown[key]
 		if lp["alpha"] > 0.0:
@@ -534,68 +1351,30 @@ func _draw() -> void:
 	draw_ripples()
 
 
-## The playroom (crayon pass, 24 Dec 2026): pale floorboards round the edge with a few toys put away, a big round rug
-## in the run's floor colour with soft stitched bands, and a cool pale cushion under the robot so orange Telly stands
-## out. All still and fixed, so it is part of the baked scenery; the field stays plain enough that things read clearly.
-func _draw_rug() -> void:
-	# Floorboards between the rug and the rim: plank seams that point at the centre, and the odd short joint.
-	cv.draw_arc(CENTRE, (RUG_R + TABLE_R - 20.0) / 2.0, 0, TAU, 160, BOARDS, TABLE_R - 20.0 - RUG_R + 2.0)
-	for k in 40:
-		var a := k * TAU / 40.0
-		cv.draw_line(CENTRE + Vector2.from_angle(a) * (RUG_R + 2.0), CENTRE + Vector2.from_angle(a) * (TABLE_R - 20.0), BOARDS.darkened(0.07), 2.0)
-		var rj := RUG_R + 18.0 + 22.0 * absf(sin(k * 2.7))
-		cv.draw_arc(CENTRE, rj, a, a + TAU / 40.0, 4, BOARDS.darkened(0.06), 2.0)
-	for t in TOYS:
-		_draw_toy(CENTRE + Vector2.from_angle(deg_to_rad(t[0])) * 493.0, deg_to_rad(t[0]), t[1], t[2])
-	cv.draw_arc(CENTRE, TABLE_R - 24.0, 0, TAU, 160, Color(THEME, 0.55), 4.0)   # world 15's peach, inside the rim
-	# The rug: a soft shadow, a darker border band with peach stitching on both sides, then faint inner bands.
-	cv.draw_circle(CENTRE + Vector2(0, 5), RUG_R, Color(0.35, 0.3, 0.2, 0.06))
-	cv.draw_circle(CENTRE, RUG_R, floor_col)
-	cv.draw_arc(CENTRE, RUG_R - 16.0, 0, TAU, 160, floor_col.darkened(0.06), 26.0)
-	_stitches(RUG_R - 4.0, 72, Color(THEME, 0.5))
-	_stitches(RUG_R - 28.0, 68, Color(THEME, 0.5))
-	cv.draw_arc(CENTRE, 318.0, 0, TAU, 160, floor_col.darkened(0.035), 16.0)
-	# The robot's cushion: cool and pale, with a stitched edge.
-	cv.draw_circle(CENTRE + Vector2(0, 5), STONE_R + 48.0, Color(0.35, 0.3, 0.2, 0.06))
-	cv.draw_circle(CENTRE, STONE_R + 48.0, Color("e2eaee"))
-	cv.draw_arc(CENTRE, STONE_R + 48.0, 0, TAU, 96, Color("c9d6dd"), 5.0)
-	_stitches(STONE_R + 36.0, 40, Color("aebfc9"))
+## While the level opens: makes (see-through, kept) every picture play will need, so nothing is made during play (a
+## hitch on the table): the held tools, castles with and without each flag, the glint, and the buried things' cards.
+func _warm_pictures() -> void:
+	Stamp.allow_more(24)
+	if not _warmed:
+		_warmed = true
+		var clear := Color(1, 1, 1, 0)
+		for k in TOOLS:
+			_keep("free tool " + k, Vector2.ONE * (TOOL_SIZE + 4.0), Toys.tool.bind(k), clear)
+		for f in range(-1, LOOP_COLOURS.size()):
+			_keep("free castle %d" % f, Vector2(30, 40), Toys.castle.bind(f), clear)
+		_keep("free glint", Vector2(10, 10), Toys.glint, clear)
+		for c in REACTIONS:
+			_keep("free stone %s" % c, Vector2.ONE * STONE_SIZE, Icons.stone.bind(c, false), clear)
+	if _premake:
+		_premake = false
+		for c in buried:
+			c.premake(self, c)
 
 
-## Short dashes round the centre, like stitching on a rug.
-func _stitches(r: float, n: int, col: Color) -> void:
-	for k in n:
-		var a := k * TAU / n
-		cv.draw_arc(CENTRE, r, a, a + TAU / n * 0.5, 4, col, 2.5)
-
-
-## A toy put away by the wall, upright for whoever sits nearest: stacked blocks, a ball or a lidded toy box.
-## Pale (mixed with the boards) so it never looks like a thing to play with.
-func _draw_toy(p: Vector2, a: float, what: String, col: Color) -> void:
-	var c := col.lerp(BOARDS, 0.35)
-	var line := c.darkened(0.18)
-	cv.draw_set_transform(p, a + PI / 2.0, Vector2.ONE * 1.35)
-	match what:
-		"blocks":
-			for b in [[Vector2(-11, 4), 0.0, c], [Vector2(11, 4), 0.1, c.lerp(Color("f7d46b").lerp(BOARDS, 0.35), 0.6)],
-					[Vector2(0, -14), -0.12, c.lerp(Color("e27d8c").lerp(BOARDS, 0.35), 0.6)]]:
-				var at: Vector2 = b[0]
-				var pts := PackedVector2Array()
-				for q in [Vector2(-9, -9), Vector2(9, -9), Vector2(9, 9), Vector2(-9, 9)]:
-					pts.append(at + q.rotated(b[1]))
-				Things._soft_poly(cv, pts, 3.0, b[2])
-				cv.draw_circle(at, 3.0, Color(1, 1, 1, 0.35))
-		"ball":
-			cv.draw_circle(Vector2(0, 3), 14.0, Color(0.35, 0.3, 0.2, 0.08))
-			cv.draw_circle(Vector2.ZERO, 14.0, c)
-			cv.draw_arc(Vector2.ZERO, 14.0, 0.4, 2.7, 12, Color(1, 1, 1, 0.45), 4.0)
-			cv.draw_arc(Vector2.ZERO, 14.0, -2.4, -0.7, 12, line, 3.0)
-		"box":
-			Things._soft_poly(cv, PackedVector2Array([Vector2(-22, -10), Vector2(22, -10), Vector2(20, 13), Vector2(-20, 13)]), 4.0, c)
-			Things._soft_poly(cv, PackedVector2Array([Vector2(-24, -16), Vector2(24, -16), Vector2(24, -8), Vector2(-24, -8)]), 3.0, c.darkened(0.08))
-			cv.draw_line(Vector2(-14, 1), Vector2(14, 1), line, 2.0)   # a plank line on the box
-			cv.draw_circle(Vector2(0, -12), 3.0, Color(1, 1, 1, 0.55))   # the lid's knob
-	cv.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+func _keep(key: String, half: Vector2, paint: Callable, clear: Color) -> void:
+	Stamp.keep(key, self)
+	if not Stamp.has(key):
+		Stamp.draw(cv, key, half, paint, CENTRE, 0.0, clear)
 
 
 var _loop_shapes := {}   # seed_no % 7 -> the loop's wobbly ring at radius 1 round (0, 0), made once

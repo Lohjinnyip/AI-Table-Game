@@ -25,7 +25,9 @@ once, standing around the table.
 | 8–12 | Reads, enjoys logic and challenge, likes to "beat" things | Harder puzzles and optional short text. A bit more "why it works". |
 
 - Players are usually strangers walking up to the table at an event or exhibition, often with a parent nearby.
-  The game must **explain itself in 5 seconds**, with no sign-in and no tutorial wall.
+  The game must **explain itself in 5 seconds**, with no sign-in. Every level starts with a short **"How to play"**
+  demo (the user, 28 Dec 2026, after a beta test where an adult didn't understand the games): a ghost hand really
+  plays one move while touches wait, about 5–8 s, then the kids play. Nobody can skip it, so keep it short.
 - Children leave mid-game. A level must be safe to abandon, and the game must reset itself when nobody touches it
   (attract mode after about 60 s idle).
 
@@ -283,12 +285,15 @@ For a new world, level or feature (28 Dec 2026). Work through it in order.
    `PlayLevel` (`play_level.gd`), which gives levels, the top stage, the robot, cards and touches; and an entry in
    `Menu.WORLDS` with a title in all three languages in `TEXT` (`scripts/menu.gd`). Try it on the PC with F5 (the
    mouse is one touch).
-6. **Round table, any seat:** it must work with 1, 2, 3 or 4 players sitting anywhere round the circle, and face each
+6. **"How to play":** every level needs a demo move: `_demo_level()`, `_hand_ready()` and `_demo_move()` (or
+   `_tutorial_move()`), one real move that shows what kids do on that level. A choice that must stay the kids' own
+   is shown only (`"show_only": true`). Add the game to `tests/check_demo.gd`.
+7. **Round table, any seat:** it must work with 1, 2, 3 or 4 players sitting anywhere round the circle, and face each
    player. Prefer playing together to racing.
-7. **Kids:** no scrolling (everything fits at once); few words, in normal case, never ALL CAPS; English, Malay
+8. **Kids:** no scrolling (everything fits at once); few words, in normal case, never ALL CAPS; English, Malay
    ("kamu", never "anda") and simplified Chinese, with new lines added to `docs/TRANSLATION-CHECK.md`; no fast or
    jittery motion (a slight shimmer at most); it goes back to the menu by itself after 10 minutes with no touches.
-8. **Smooth on the table** (section 5, "Drawing rule" and "No stutter during play"). A hitch is fine while a level
+9. **Smooth on the table** (section 5, "Drawing rule" and "No stutter during play"). A hitch is fine while a level
    opens or the stage changes, never during play:
    - Draw scenery that doesn't move once (`Baked`), and only what really changes each frame live.
    - Leave anything that changes during play out of `_scenery_key()`: redrawing the scenery is a 9–52 ms hitch.
@@ -297,27 +302,28 @@ For a new world, level or feature (28 Dec 2026). Work through it in order.
      (`Stamp.warm`).
    - Avoid big see-through layers (every pixel costs the GPU, even an invisible one) and hundreds of shapes a frame.
    - Remember the answer to costly game logic until what it depends on changes.
-9. **Keep the `game` folder clean:** everything in it goes into the app, except `tests/` and `tools/`. Put
+10. **Keep the `game` folder clean:** everything in it goes into the app, except `tests/` and `tools/`. Put
    screenshots and scratch files elsewhere.
 
 **Checking**
 
-10. **Write a check** in `game/tests/check_<world>.gd` (and `_players`, `_random` ones like the other worlds) and
+11. **Write a check** in `game/tests/check_<world>.gd` (and `_players`, `_random` ones like the other worlds) and
     run it headless (`game/README.md`, "Checks"). Run the checks for what you changed; the user runs them all at
     the end.
-11. **Test on the real table,** not just the PC: the PC is about 12× faster, so smooth on the PC proves nothing.
+12. **Test on the real table,** not just the PC: the PC is about 12× faster, so smooth on the PC proves nothing.
     Build and install: `game\tools\install_on_table.ps1` (it uninstalls the old copy first, as the user wants).
     Measure smoothness: `game\tools\speed_check.ps1 -Worlds <id> -Players 1,2,3,4` (and `-Level 2`, `3` ...). Each
-    case should say "ok": 56.5 fps or more, at most 3 slow frames. For a slow frame, the full log says whether new
+    case should say "ok": 56.5 fps or more while a card is held, idle and during the "How to play" demo, and at
+    most 3 slow frames. For a slow frame, the full log says whether new
     pictures were made, or whether the game's code took long (high `script_ms`) or the GPU did (low `script_ms`).
-12. **Look at it:** take screenshots for 1 and 4 players and check them (compare with the old ones when changing a
+13. **Look at it:** take screenshots for 1 and 4 players and check them (compare with the old ones when changing a
     look).
 
 **After**
 
-13. **Write it down:** a new entry at the top of `docs/DEVELOPMENT.md` with what was asked (the user's words), what
+14. **Write it down:** a new entry at the top of `docs/DEVELOPMENT.md` with what was asked (the user's words), what
     changed, how it was checked and what is still open. Update `game/README.md` for new files.
-14. **Commit only when the user asks** (on a branch, never pushed without asking). Give a 0–100% progress figure in
+15. **Commit only when the user asks** (on a branch, never pushed without asking). Give a 0–100% progress figure in
     every reply.
 
 ## 11. First steps for Claude in this repo

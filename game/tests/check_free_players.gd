@@ -1,4 +1,4 @@
-extends SceneTree
+﻿extends SceneTree
 ## Check: game 15, the sandbox, with 1 to 4 players (docs/PLAYERS-PLAN.md). 1 player: sixteen things round the whole
 ## floor. 2 to 4: each kid gets their own kinds (both copies of each, so a pair is right in front of them), inside their
 ## own slice, clear of its edges, apart from each other; the reaction stones stay shared round the robot. Every kid can
@@ -69,13 +69,13 @@ func _initialize() -> void:
 			var p: Vector2 = c.target_pos
 			var r := p.distance_to(C)
 			if r < Free.FIELD_IN - 1.0 or r > Free.FIELD_OUT + 1.0:
-				ok = false; why = "a thing off the rug"
+				ok = false; why = "a thing off the sand"
 			for d in things:
 				if d != c and d.target_pos.distance_to(p) < Free.THING_GAP - 1.0:
 					ok = false; why = "two things too close"
 			if n > 1 and not Free.in_slice(p, Players.seat_of(p), Free.THING_GAP * 0.5 - 1.0):
 				ok = false; why = "a thing on the line between two kids"
-		check(ok, "%s: %d things on the rug, apart%s%s" % [tag, total, ", each in a kid's slice" if n > 1 else "",
+		check(ok, "%s: %d things on the sand, apart%s%s" % [tag, total, ", each in a kid's slice" if n > 1 else "",
 			(" (" + why + ")") if why != "" else ""])
 		if n > 1:
 			var share := Players.share(Free.SETS_PER_RUN * Free.KINDS_PER_SET)
@@ -112,6 +112,59 @@ func _initialize() -> void:
 			await frames(5)
 			taught_all = taught_all and t.taught
 		check(taught_all, "%s: every kid can teach a reaction to one of their own things" % tag)
+		# The sand tray: every kid has the same tray at their seat, clear of the house buttons, with their own car
+		# and ball in it, and their own buried things in their slice.
+		var same := true
+		var clear := true
+		var own_slice := true
+		for s in n:
+			for k in Free.SLOTS.size():
+				var q: Vector2 = level.slot_pos(s, k)
+				var rel := angle_difference(Players.seats[s], (q - C).angle())
+				if absf(rel - angle_difference(Players.seats[0], (level.slot_pos(0, k) - C).angle())) > 0.001 \
+						or absf(q.distance_to(C) - level.slot_pos(0, k).distance_to(C)) > 0.01:
+					same = false
+				for h in HomeButton.SPOT_ANGLES:
+					if q.distance_to(C + Vector2.from_angle(h) * HomeButton.SPOT_R) < HomeButton.R + Free.TOOL_SIZE + 4.0:
+						clear = false
+				if q.distance_to(C) + Free.TOOL_SIZE > BeltLevel.TABLE_R - 4.0 or q.distance_to(C) - Free.TOOL_SIZE < Free.SAND_R:
+					clear = false
+				if n > 1 and Players.seat_of(q) != s:
+					own_slice = false
+		check(same and clear and own_slice, "%s: every kid has the same tray (%d slots) at the same place by their seat, on the boards, clear of the house buttons%s" % [tag, Free.SLOTS.size(), " (same %s, clear %s, own slice %s)" % [same, clear, own_slice] if not (same and clear and own_slice) else ""])
+		var toys_ok: bool = level.toys.size() == 2 * n
+		for t in level.toys:
+			toys_ok = toys_ok and not t.out and t.position.distance_to(level.slot_pos(t.seat, Free.SLOTS.find(t.kind))) < 1.0
+		check(toys_ok, "%s: a car and a ball in every kid's tray" % tag)
+		var hid_ok: bool = level.buried.size() == Free.buried_each() * n
+		for s in n:
+			var mine: Array = level.buried.filter(func(b): return Players.seat_of(b.target_pos) == s)
+			hid_ok = hid_ok and mine.size() == Free.buried_each()
+			for b in mine:
+				hid_ok = hid_ok and (n == 1 or Free.in_slice(b.target_pos, s, Free.THING_GAP * 0.5 - 1.0))
+				for c in level.things:
+					hid_ok = hid_ok and c.target_pos.distance_to(b.target_pos) >= Free.THING_GAP - 1.0
+		check(hid_ok, "%s: %d buried thing%s in each kid's own slice, apart from the rest" % [tag, Free.buried_each(),
+			"" if Free.buried_each() == 1 else "s"])
+		# Every kid can draw in the sand in front of them and build a castle with their own bucket.
+		var drew := true
+		var built := true
+		for s in n:
+			var a0: Vector2 = C + Vector2.from_angle(Players.seats[s]) * (Free.SAND_R - 20.0)
+			var a1: Vector2 = C + Vector2.from_angle(Players.seats[s] + 0.12) * (Free.SAND_R - 20.0)
+			touch(2, a0, true)
+			await frames(1)
+			for k in 8:
+				drag(2, a0.lerp(a1, (k + 1) / 8.0))
+				await frames(1)
+			touch(2, a1, false)
+			await frames(2)
+			drew = drew and level.height_at(a0.lerp(a1, 0.5)) <= Free.GROOVE_H
+			var before: int = level.castles.size()
+			var spot: Vector2 = C + Vector2.from_angle(Players.seats[s] - 0.1) * (Free.SAND_R - 28.0)
+			await carry(level.slot_pos(s, 0), spot)
+			built = built and level.castles.size() == before + 1
+		check(drew and built, "%s: every kid can draw in the sand in front of them and build with their own bucket" % tag)
 		root.remove_child(level)
 		level.queue_free()
 		await frames(2)

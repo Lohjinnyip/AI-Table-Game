@@ -773,3 +773,27 @@ func _paint_part_light(on: bool) -> void:
 		cv.draw_circle(Vector2.ZERO, Players.LIGHT_R * 1.9, Color(Players.LIGHT_ON, 0.25))
 	cv.draw_circle(Vector2.ZERO, Players.LIGHT_R, Players.LIGHT_ON if on else Players.LIGHT_OFF)
 	cv.draw_arc(Vector2.ZERO, Players.LIGHT_R, 0.0, TAU, 32, Players.LIGHT_RIM, 3.0, true)
+
+
+# ---------------------------------------------------------------- the demo ("How to play")
+
+const DEMO_R := 370.0      # the demo draws its move this far from the centre, in front of seat 1
+const DEMO_SIZE := 200.0   # and this big
+
+## The demo (BeltLevel.DEMO_TOUCH): once, as the level opens (not the repeating stage 6), the hand draws the
+## suggested move of the weather being taught, in front of seat 1, for real: the robot remembers it.
+func _hand_ready() -> bool:
+	return stage == "teach" and pending.is_empty() and strokes.is_empty()
+
+
+func _demo_level() -> Variant:
+	return null if hard else 0
+
+
+func _demo_move() -> Dictionary:
+	var seat: float = Players.seats[0]
+	var at := CENTRE + Vector2.from_angle(seat) * DEMO_R
+	var path := []
+	for q in hint(teaching):
+		path.append(at + (q * DEMO_SIZE).rotated(seat - PI / 2.0))
+	return {"path": path}

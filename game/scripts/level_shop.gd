@@ -556,7 +556,16 @@ func _has_progress() -> bool:
 ## The tutorial hand: world 2's first level only (levels 2 and 3 extend this script, and get none), while kids
 ## teach. Not while the robot serves: then it's the robot's turn.
 func _tutorial_on() -> bool:
-	return phase == Phase.TEACH and (get_script() as Script).resource_path.get_file() == "level_shop.gd"
+	return _hand_ready() and (get_script() as Script).resource_path.get_file() == "level_shop.gd"
+
+
+func _hand_ready() -> bool:
+	return phase == Phase.TEACH
+
+
+## The demo ("How to play", BeltLevel.DEMO_TOUCH) plays once as each of world 2's levels opens: serve a customer.
+func _demo_level() -> Variant:
+	return 0
 
 
 ## What to do next: hand a waiting customer the fruit they want, from the shelf.

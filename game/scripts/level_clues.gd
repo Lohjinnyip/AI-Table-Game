@@ -552,7 +552,16 @@ func tutorial_clue() -> String:
 
 ## The tutorial hand: the first round only, while the bugs are being sorted.
 func _tutorial_on() -> bool:
-	return round_i == 0 and phase == Phase.SORT
+	return round_i == 0 and _hand_ready()
+
+
+func _hand_ready() -> bool:
+	return phase == Phase.SORT
+
+
+## The demo plays before each round, not before the top stage.
+func _demo_level() -> Variant:
+	return null if top else round_i
 
 
 ## Tap the switch that helps, on the board nearest the bottom edge (seat 1's).

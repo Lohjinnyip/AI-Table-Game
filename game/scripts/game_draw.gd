@@ -785,3 +785,38 @@ func _dotted(line: Array) -> void:
 		var n := maxi(1, int(a.distance_to(b) / 14.0))
 		for j in n:
 			cv.draw_circle(a.lerp(b, float(j) / n), 3.0, ACCENT.darkened(0.12))
+
+
+## The demo ("How to play", BeltLevel.DEMO_TOUCH), before each level, on the pad nearest seat 1 that needs drawing:
+## level 1 one line of its outline traced (as the helper hand); levels 2 and 3 the whole picture in one stroke (the
+## robot guesses GUESS_AFTER seconds after a finger lifts, so one line alone would be guessed as it is).
+func _demo_move() -> Dictionary:
+	if stage != "play" or not live.is_empty():
+		return {}
+	var front := CENTRE + Vector2.from_angle(Players.seats[0]) * TABLE_R
+	var which: Array = range(pads.size())
+	which.sort_custom(func(a, b): return pad_pos(a).distance_to(front) < pad_pos(b).distance_to(front))
+	for i in which:
+		var d: Dictionary = pads[i]
+		if d["result"] != "" or d["target"] == "":
+			continue
+		if level_no == 1:
+			for line in OUTLINES[d["target"]]:
+				if not _line_traced(i, line):
+					var one := []
+					for q in line:
+						one.append(from_pad(i, q))
+					return {"path": one}
+			continue
+		if not (d["strokes"] as Array).is_empty():
+			continue
+		var path := []
+		for line in OUTLINES[d["target"]]:
+			var pts := []
+			for q in line:
+				pts.append(from_pad(i, q))
+			if not path.is_empty() and (path[-1] as Vector2).distance_to(pts[-1]) < (path[-1] as Vector2).distance_to(pts[0]):
+				pts.reverse()
+			path.append_array(pts)
+		return {"path": path}
+	return {}

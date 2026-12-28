@@ -11,6 +11,14 @@ with fresh picks until the house button or 10 minutes with no touches. Games 6â€
 `play_level.gd` (level_no stays at the last level; `stage_no()` gives 4); games 3, 4 and 5 with `top` on the level;
 game 1 with round 4 in `LEVELS`; world 2 with `hard` (world.gd, level_weather.gd). Game 15 (sandbox) has none.
 The pauses after a win are half what they were. `tests/check_top.gd` checks every top stage is harder.
+**How to play:** at the start of every level (not the top stage), a soft ghost hand really plays one move while
+"How to play" shows at every seat; kids' touches wait until it ends (5â€“8 s), then they play on. A level's opening
+(a robot looking round, customers walking up) plays first. `BeltLevel` runs it (`DEMO_TOUCH`; `demo`,
+`demo_blocks()`); a level says which level it is (`_demo_level()`, null for none), when the hand may play
+(`_hand_ready()`) and what it plays (`_demo_move()`, by default the helper hand's `_tutorial_move()`). The hand's
+real mode is `TutorialHand.play()`; the banner is `scripts/how_to_play.gd`. Off in headless runs
+(`BeltLevel.demos`), so the checks start as before; `tests/check_demo.gd` checks it in every game and level.
+The old helper hand still comes on level 1 after 10 s without a goal.
 World 2 plays levels 1 to 5, then stage 6 (harder magic moves) again and again. On a PC, press **1** to **6** to jump
 straight to a level. To open world 2 without the menu, run `main.tscn`.
 
@@ -25,7 +33,10 @@ straight to a level. To open world 2 without the menu, run `main.tscn`.
   fallback in `Menu.add_chinese_font()` (no font file in the project).
 - `scripts/world.gd` (`main.tscn`): world 2. Runs its levels in order, and goes back to level 1 after 60 s with no touches.
 - `scripts/belt_level.gd`: what every belt level shares: the table, the card belt, the baskets, multi-touch
-  dragging, cups and elbows (touches that never move), and the idle reset.
+  dragging, cups and elbows (touches that never move), the idle reset, the helper hand and the "How to play" demo.
+- `scripts/tutorial_hand.gd`: the soft ghost hand: the helper's repeating show (level 1, after 10 s without a goal),
+  and the demo's real move (`play()`), which sends touches the level answers like a finger's.
+- `scripts/how_to_play.gd`: the "How to play" words on the rim at every seat while the demo plays.
 - `scripts/level_shop.gd`: world 2, level 1, "The fruit shop": animal customers ask for fruit (a picture bubble);
   kids hand it over, and the robot watches every fruit that changes hands; then it serves apple customers itself,
   and a "no thanks" teaches it. No baskets (the sorting version is in `../archive/world2-sorting-levels/`).
@@ -103,16 +114,19 @@ straight to a level. To open world 2 without the menu, run `main.tscn`.
     egg hatches a new mix of them (generative); make the critters wished for (`scripts/critter_card.gd`: hats).
   - `scripts/game_suggest.gd` (`world_suggest.tscn`): game 14, "You might like": picnic mats; the robot suggests food
     from what is on a mat, then from friends who like the same, then steers away from a "no".
-  - `scripts/game_free.gd` (`world_free.tscn`): game 15, "Free play", a sandbox with no goal: things from four games
-    to put anywhere; the robot loops alike things that lie together, live, and copies a reaction (dance, nap, spin,
-    keep still) taught to one thing onto the things that look like it (nearest neighbour).
+  - `scripts/game_free.gd` (`world_free.tscn`): game 15, "Toy room", a sand tray with no goal (28 Dec 2026): a finger
+    draws grooves that stay; every kid's tray holds a bucket (castles), rake, spade (holes and heaps), smoother, car
+    (drives along grooves) and ball (rolls down slopes); things lie buried and come up when the sand is rubbed. The
+    robot loops alike things that lie together, live, and copies a reaction (dance, nap, spin, keep still) taught to
+    one thing onto the things that look like it (nearest neighbour). The sand is a small height map shaded by
+    `shaders/sand.gdshader`.
 - `scripts/learner.gd`: the robot's learning (nearest neighbour over picture clues).
 - `scripts/items.gd`: the picture items, their clues, and placeholder art.
 - `scripts/robot.gd`, `scripts/card.gd`: the robot and the cards.
 - `scripts/sfx.gd`: placeholder sounds made in code (`Sfx.play("pop")`); swap them for recordings later.
 - `tools/` (left out of the app): `install_on_table.ps1` builds a release APK and installs it on the table (old copy
   uninstalled first, home icon put back); `speed_check.ps1` measures smoothness on the table with `speed_probe.gd`
-  (see the project README, section 10, step 11); `table_common.ps1` and `home_icon.sh` are shared by both;
+  (see the project README, section 10, step 12); `table_common.ps1` and `home_icon.sh` are shared by both;
   `show_level.gd` and `item_gallery.gd` are art checks.
 
 ## Checks
@@ -137,6 +151,7 @@ godot --headless --path . --script res://tests/check_play.gd
 godot --headless --path . --script res://tests/check_menu.gd
 godot --headless --path . --script res://tests/check_language.gd
 godot --headless --path . --script res://tests/check_top.gd
+godot --headless --path . --script res://tests/check_demo.gd
 godot --headless --path . --script res://tests/check_missing.gd
 godot --headless --path . --script res://tests/check_missing_random.gd
 godot --headless --path . --script res://tests/check_missing_players.gd
@@ -154,6 +169,7 @@ godot --headless --path . --script res://tests/check_mistakes.gd
 godot --headless --path . --script res://tests/check_groups.gd
 godot --headless --path . --script res://tests/check_draw.gd
 godot --headless --path . --script res://tests/check_make.gd
+godot --headless --path . --script res://tests/check_make_toys.gd
 godot --headless --path . --script res://tests/check_suggest.gd
 godot --headless --path . --script res://tests/check_free.gd
 godot --headless --path . --script res://tests/check_turn.gd

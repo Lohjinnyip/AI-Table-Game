@@ -7,6 +7,11 @@ extends Node
 ## Why real time: Godot smooths `delta`, so a dropped frame (35 ms on the table's 57 Hz screen) shows there as ~27 ms.
 ## The user's rule (25 Dec 2026): a hitch is fine while a level opens or the stage changes, never during play. So the
 ## first SKIP seconds of each case and AFTER_STAGE seconds after a stage change are not counted.
+##
+## The "How to play" demo (28 Dec 2026): while `level.demo_blocks()` is true, kids' touches wait, so the probe drags
+## nothing then; those frames are counted on their own ("demo": the hand playing and the banner at each seat is play
+## time too, so it must be smooth). A case measures SECONDS - SKIP seconds of kids' play after the demo, but gives up
+## waiting for the demo after DEMO_MAX seconds (with a note).
 
 const WORLDS := []        # world ids from Menu.WORLDS ("next", "make", ...); empty: every world
 const PLAYERS := [1, 4]
@@ -16,6 +21,7 @@ const SKIP := 3.0         # seconds not counted after opening
 const AFTER_STAGE := 2.0  # seconds not counted after a stage change
 const BEFORE_STAGE := 0.5 # ... and before it (the win that ends a stage may hitch a moment before the stage moves on)
 const SLOW_MS := 26.0     # a frame longer than this missed a screen refresh (17.5 ms at 57 Hz)
+const DEMO_MAX := 30.0    # longest wait for the demo to let kids play, per case
 
 var _cases := []
 var _i := -1
@@ -24,7 +30,8 @@ var _last_post := 0
 var _quiet_until := 0.0
 var _recent := []          # slow frames of the last BEFORE_STAGE seconds: [t, held, microseconds]
 var _stage: Variant = null
-var _real := {}            # a card held? -> [frames, microseconds, slow frames]
+var _real := {}            # true (a card held), false (idle) or "demo" (touches wait) -> [frames, microseconds, slow]
+var _kids_t := 0.0         # seconds counted while kids could play (not the demo)
 var _pre := 0
 var _t0 := 0
 var _stamps := 0
@@ -56,7 +63,8 @@ func _post() -> void:
 	var made := maxi(0, Stamp.count() - _stamps)   # new pictures (stamps) this frame
 	_stamps = Stamp.count()
 	if _last_post > 0 and _i >= 0 and _i < _cases.size() and _t > SKIP and _t > _quiet_until:
-		var held := _drag_t >= 0.0
+		var demo := _demo()
+		var held: Variant = "demo" if demo != "" else _drag_t >= 0.0
 		var r: Array = _real[held]
 		var us := now - _last_post
 		r[0] += 1
@@ -65,8 +73,8 @@ func _post() -> void:
 			r[2] += 1
 			_recent.append([_t, held, us])
 			# script_ms: the frame's game code and drawing commands (the rest of a slow frame is the GPU or waiting).
-			print("SPEED SLOW %s t=%.2f ms=%.1f held=%s new_pictures=%d script_ms=%.1f" % [_cases[_i]["name"], _t,
-				us / 1000.0, held, made, (_pre - _t0) / 1000.0])
+			print("SPEED SLOW %s t=%.2f ms=%.1f held=%s new_pictures=%d script_ms=%.1f%s" % [_cases[_i]["name"], _t,
+				us / 1000.0, held, made, (_pre - _t0) / 1000.0, (" demo=" + demo) if demo != "" else ""])
 	_last_post = now
 	while not _recent.is_empty() and _recent[0][0] < _t - BEFORE_STAGE:
 		_recent.pop_front()
@@ -86,9 +94,13 @@ func _process(delta: float) -> void:
 	if _i >= _cases.size():
 		return
 	_t += delta
+	if _t > SKIP and _t > _quiet_until and _demo() == "":
+		_kids_t += delta
 	_watch_stage()
 	_play(delta)
-	if _t >= SECONDS:
+	if _kids_t >= SECONDS - SKIP or _t >= SECONDS + DEMO_MAX:
+		if _kids_t < SECONDS - SKIP:
+			_note = ("%s," % _note if _note != "" else "") + "demo_still_on_after_%.0fs" % _t
 		_report()
 		_i += 1
 		if _i < _cases.size():
@@ -103,7 +115,8 @@ func _open() -> void:
 	_recent.clear()
 	_stage = null
 	_note = ""
-	_real = {true: [0, 0, 0], false: [0, 0, 0]}
+	_real = {true: [0, 0, 0], false: [0, 0, 0], "demo": [0, 0, 0]}
+	_kids_t = 0.0
 	_drag_t = -1.0
 	_next_drag = SKIP
 	_game().show_menu()
@@ -129,6 +142,14 @@ func _jump() -> void:
 		_note = "level_%d_not_reachable_measured_level_1" % LEVEL
 
 
+## The demo's state while it makes kids' touches wait ("look", "play", "after"); "" when kids can play.
+func _demo() -> String:
+	var w: Node = _game().world if _game() != null and "world" in _game() else null
+	if w != null and w.has_method("demo_blocks") and w.demo_blocks():
+		return str(w.demo) if "demo" in w else "on"
+	return ""
+
+
 ## A stage change may hitch (allowed): the next AFTER_STAGE seconds are not counted.
 func _watch_stage() -> void:
 	var w: Node = _game().world
@@ -150,8 +171,10 @@ func _watch_stage() -> void:
 func _report() -> void:
 	var held: Array = _real[true]
 	var idle: Array = _real[false]
-	print("SPEED RESULT %s held_fps=%s idle_fps=%s slow_held=%d slow_idle=%d stage=%s%s" % [_cases[_i]["name"],
-		_fps(held), _fps(idle), held[2], idle[2], "-" if _stage == null else str(_stage), (" note=" + _note) if _note != "" else ""])
+	var demo: Array = _real["demo"]
+	print("SPEED RESULT %s held_fps=%s idle_fps=%s slow_held=%d slow_idle=%d demo_fps=%s slow_demo=%d stage=%s%s" % [
+		_cases[_i]["name"], _fps(held), _fps(idle), held[2], idle[2], _fps(demo), demo[2],
+		"-" if _stage == null else str(_stage), (" note=" + _note) if _note != "" else ""])
 
 
 func _fps(r: Array) -> String:
@@ -163,8 +186,18 @@ func _screen(at_canvas: Vector2) -> Vector2:
 
 
 ## Plays along like a child: every 1.2 s, presses on a card (or a random spot), drags it 60% of the way to the
-## middle over 0.6 s and lets go.
+## middle over 0.6 s and lets go. Nothing while the demo makes touches wait (a drag already going is let go).
 func _play(delta: float) -> void:
+	if _demo() != "":
+		if _drag_t >= 0.0:
+			var let_go := InputEventScreenTouch.new()
+			let_go.index = 0
+			let_go.position = _drag_from.lerp(_drag_to, clampf(_drag_t / 0.6, 0.0, 1.0))
+			let_go.pressed = false
+			Input.parse_input_event(let_go)
+			_drag_t = -1.0
+		_next_drag = maxf(_next_drag, _t + 0.3)
+		return
 	if _drag_t >= 0.0:
 		_drag_t += delta
 		var k := clampf(_drag_t / 0.6, 0.0, 1.0)

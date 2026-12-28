@@ -11,10 +11,10 @@ config_version=5
 [application]
 
 config/name="AI table game"
-config/icon="res://icon/icon.png"
 config/description="Kids learn what AI is by teaching a robot, on a round multi-touch table."
 run/main_scene="res://game.tscn"
 config/features=PackedStringArray("4.8", "GL Compatibility")
+config/icon="res://icon/icon.png"
 
 [display]
 

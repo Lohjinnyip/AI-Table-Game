@@ -777,7 +777,7 @@ const TUT_NEAR := 3
 func _tutorial_move() -> Dictionary:
 	if team():
 		# 2 to 4 players: carry a piece into its outline (one at a time); nothing once all are in.
-		if stage != "play" or level_no != 1 or _any_held():
+		if stage != "play" or _any_held():
 			return {}
 		for p in parts:
 			if placed.has(p) or not p.state in ["belt", "rest"]:
@@ -786,7 +786,7 @@ func _tutorial_move() -> Dictionary:
 			if to != Vector2i(-1, -1):
 				return {"from": p.position, "to": cell_pos(to), "card": p}
 		return {}
-	if stage != "play" or level_no != 1 or treat == null or treat.state != "belt" or _any_held():
+	if stage != "play" or treat == null or treat.state != "belt" or _any_held():
 		return {}
 	var tc := treat_cell()
 	if not _tut_target.has(tc):

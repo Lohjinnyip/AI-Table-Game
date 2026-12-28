@@ -1323,3 +1323,23 @@ func _stone_pic(ci: CanvasItem, kind: String, lift: float) -> void:
 			for j in 10:
 				pts.append(Vector2.from_angle(j * PI / 5.0 - PI / 2.0) * (20.0 if j % 2 == 0 else 8.0))
 			ci.draw_colored_polygon(pts, Color("f5c242"))
+
+
+## The demo ("How to play", BeltLevel.DEMO_TOUCH), before each level, one real move: level 1 as the helper hand (the
+## question that sorts the two animals onto the fork); level 2 the root's question (its tick side takes pool 0's
+## animal, its cross side the other two); level 3 an example animal into a pool.
+func _demo_move() -> Dictionary:
+	if level_no == 1:
+		return _tutorial_move()
+	if stage != "play" or swimming or result != "" or thinking > 0.0 or _any_held():
+		return {}
+	if level_no == 2:
+		var want := splitter([pools[0][1]], [pools[1][1], pools[2][1]])
+		for s in stones:
+			if s.kind == want and s.state == "belt" and s.slot == -1:
+				return {"from": s.position, "to": stone_pos("root"), "card": s}
+		return {}
+	for c in examples:
+		if c.belt_angle < 0.0 and c.state == "belt" and not c.tweened:
+			return {"from": c.position, "to": pools[0][0], "card": c}
+	return {}
