@@ -109,6 +109,16 @@ const LIGHT_ON := Color("f7d46b")
 const LIGHT_OFF := Color("f6efe4")
 const LIGHT_RIM := Color("c9b8a5")
 
+## Each seat's own colour (2 to 4 players; the user, 29 Dec 2026, from test shots: "go with seat colours"): a level
+## that shows whose example the robot remembers marks each memory with the colour of the kid who taught it, and shows
+## the same colour at that kid's edge. Soft, apart from each other and from the robot's green (apple) and pink sides.
+const COLOURS: Array[Color] = [Color("5b9bd5"), Color("b07cd8"), Color("f0a04b"), Color("4fb3a5")]
+
+
+static func colour(i: int) -> Color:
+	return COLOURS[posmod(i, COLOURS.size())]
+
+
 static func light_pos(i: int, r: float) -> Vector2:
 	return CENTRE + Vector2.from_angle(seats[i]) * r
 

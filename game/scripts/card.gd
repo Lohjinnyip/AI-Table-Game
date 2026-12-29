@@ -91,8 +91,10 @@ func _look() -> Variant:
 
 
 ## The item the picture shows (see `shown`).
+## Without `shown`, a piece is shown in its plain colour and size (Items.look, 29 Dec 2026): so a dealt card's
+## picture is one already made for its kind, not a new one made during play.
 func _pic() -> Dictionary:
-	return item if shown.is_empty() else shown
+	return Items.look(item) if shown.is_empty() else shown
 
 
 const SQUISH_SECONDS := 0.35

@@ -373,6 +373,69 @@ func restart() -> void:
 	robot.celebrate = false
 	robot.set_mood("idle", 0.0)
 	_resort()
+	talk_pictures(_talk_key(), _talk_names())
+	talk_goal(_talk_key())
+
+
+## The names the robot's lines use (TalkLines slots): the bug to find, and in round 2 the colour that tricks the robot.
+func _talk_names() -> Dictionary:
+	var names := {"bug": target()}
+	if _talk_key() == "clues.2":
+		names["colour"] = TalkLines.colour_id(cur.get("sign", Things.KINDS[target()]["colour"]))
+	return names
+
+
+## This round's key for the robot's lines (TalkLines): "clues.1" to "clues.3", "clues.top".
+func _talk_key() -> String:
+	return "clues." + ("top" if top else str(round_i + 1))
+
+
+## What the robot learned, for its thought bubble when a round is won (docs/ROBOT-TALK.md): the round's bug above the
+## clue switches it sorted by, lit (round 1); round 2 also the colour switch, crossed out; round 3 and the top stage a
+## "+" between the clues that worked together. Small copies of the game's own switch pictures (made now, at the win,
+## if they aren't yet: the bubble draws every frame).
+func _talk_thought() -> Callable:
+	var plate: Color = LOOKS[look]["plate"]
+	var k: String = target()
+	var item := {"kind": k, "colour": cur.get("sign", Things.KINDS[k]["colour"]), "size": 1.0}
+	var bug := ["clues thought bug %d" % item.hash(), Vector2.ONE * THOUGHT_BUG * 1.8,
+		func(): Items.draw(cv, item, Vector2.ZERO, THOUGHT_BUG)]
+	var crossed := round_i == 1 and not top
+	var plus := round_i >= 2 or top
+	var row := []   # the switches under the bug, left to right: [picture, crossed out]
+	if crossed:
+		row.append([_switch_pic("colour", false, plate), true])
+	for clue in ClueLearner.CLUES:
+		if learner.on.get(clue, false):
+			row.append([_switch_pic(clue, true, plate), false])
+	early_pics([bug] + row.map(func(e): return e[0]))
+	return func(ci: CanvasItem, at: Vector2, r: float):
+		var s := r / 62.4   # (the bubble's picture is about 125 across)
+		var n := row.size()
+		var size: float = [0.6, 0.6, 0.6, 0.46, 0.36][mini(n, 4)] * s   # (a switch is 80 across)
+		var step := (62.0 if plus and n == 2 else 108.0 / maxf(n - 1, 1.0) if n > 2 else 58.0) * s
+		Stamp.draw(ci, bug[0], bug[1], _stamp_paint.bind(bug[2]), at + Vector2(0, -26) * s, 0.0, Color.WHITE,
+			Vector2.ONE * (22.0 / THOUGHT_BUG) * s)
+		for j in n:
+			var p := at + Vector2((j - (n - 1) / 2.0) * step, 24.0 * s)
+			Stamp.draw(ci, row[j][0][0], row[j][0][1], _stamp_paint.bind(row[j][0][2]), p, 0.0, Color.WHITE, Vector2.ONE * size)
+			if row[j][1]:   # crossed out, as on the sign of the bugs it isn't
+				var cr := SWITCH_SIZE * size
+				ci.draw_arc(p, cr, 0, TAU, 24, Color("d64545"), 3.0 * s)
+				ci.draw_line(p + Vector2(-0.7, 0.7) * cr, p + Vector2(0.7, -0.7) * cr, Color("d64545"), 3.0 * s)
+			if plus and j > 0:   # these clues together
+				var m := p - Vector2(step / 2.0, 0)
+				ci.draw_line(m - Vector2(5, 0) * s, m + Vector2(5, 0) * s, Color("6b5a50"), 3.0 * s)
+				ci.draw_line(m - Vector2(0, 5) * s, m + Vector2(0, 5) * s, Color("6b5a50"), 3.0 * s)
+
+
+const THOUGHT_BUG := 40.0   # the bug in the thought bubble is made at this size (drawn smaller)
+
+
+## A switch's picture ([key, half, painter], as _draw_switch draws it), for the robot's thought bubble.
+func _switch_pic(clue: String, on: bool, plate: Color) -> Array:
+	return ["clues switch %s %s %s" % [clue, on, plate.to_html()], Vector2(SWITCH_SIZE, SWITCH_SIZE),
+		_paint_switch.bind(clue, on, plate)]
 
 
 # ---------------------------------------------------------------- places
@@ -502,6 +565,7 @@ func flip(clue: String) -> void:
 		robot.celebrate = true
 		for c in bugs:
 			c.glow = 1.5
+		talk_lesson(_talk_key(), _talk_thought())   # (the next round waits until it is read: BeltLevel._done)
 
 
 ## The switch that would put the most bugs right if flipped now ("" if none would help).
@@ -714,6 +778,7 @@ func _scenery_key() -> Array:
 
 ## What moves, every frame, over the scenery: the switches (on or off, wiggling as a hint) and the ripples.
 func _draw() -> void:
+	make_early_pics()   # (the robot's lines and thought pictures, made as a round opens or is won)
 	var plate: Color = LOOKS[look]["plate"]
 	for b in board_angles.size():
 		for i in ClueLearner.CLUES.size():

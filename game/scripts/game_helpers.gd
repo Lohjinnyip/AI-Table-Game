@@ -77,7 +77,6 @@ const M_ROBOT_SCALE := 0.65
 const M_HELPER_RING := 54.0    # the home colour round a helper in the middle
 const LIGHT_GAP := 30.0        # a kid's light sits this far in from their pad
 const PARK_AT := Vector2(100.0, -PAD_HALF_Y - 85.0)   # level 3: where a vehicle to fix parks, in its kid's pad frame
-
 const TEXT := {
 	"en": {"learned": "Many tiny helpers each vote, and together they decide."},
 	"ms": {"learned": "Banyak pembantu kecil mengundi, dan bersama mereka membuat keputusan."},
@@ -119,6 +118,12 @@ func _place_robot() -> void:
 	robot.position = robot_at()
 	robot.scale = Vector2.ONE * (M_ROBOT_SCALE if multi() else 0.75)
 	robot.look_at_pos = station_pos()
+	if talk != null:   # 1 player: the robot is at the top, so its words sit just below it, above the clue lamps
+		talk.r = RobotTalk.R if multi() else TALK_R_ONE
+
+
+## How far the robot's words sit from it with 1 player (RobotTalk.R would put them on the clue lamps).
+const TALK_R_ONE := 150.0
 
 
 func _start_level(n: int) -> void:
@@ -752,6 +757,61 @@ func _play_progress() -> bool:
 	return parade_i > 1
 
 
+## What the robot learned, for its thought bubble (docs/ROBOT-TALK.md): levels 1 to 3, the five clue lamps wired to
+## this level's helpers as they are now (thick or thin green, red, or none: set by the kids, or in level 3 by the
+## robot); the top stage, every helper lit up. Small copies of the game's own lamp and helper pictures (made now, at
+## the win, if they aren't yet: the bubble draws every frame) and a few lines.
+func _talk_thought() -> Callable:
+	var hs: Array = homes.duplicate()
+	var ws := []   # each helper's votes
+	for h in hs:
+		ws.append((w[h] as Array).duplicate())
+	var lit := top
+	var lamps := []
+	var helpers := []
+	for i in INPUTS.size():
+		lamps.append(["helpers lamp %d %s" % [i, false], Vector2(38, 41), _paint_lamp.bind(i, false)])
+	for h in hs:
+		helpers.append(["helpers mhelper %s %s %.3f" % [h, lit, 0.0], Vector2(60, 60), _paint_helper_multi.bind(h, lit, 0.0)])
+	early_pics(lamps + helpers)
+	return func(ci: CanvasItem, at: Vector2, r: float):
+		var n := helpers.size()
+		if lit:   # the top stage: every helper lit up, round the middle, each in a soft glow
+			for j in n:
+				var p := at + Vector2.from_angle(-PI / 2.0 + j * TAU / n) * r * 0.5
+				ci.draw_circle(p, r * 0.46, Color(ACCENT, 0.3))
+				_thought_stamp(ci, helpers[j], p, r * 0.008)
+			return
+		var lamp_at := func(i: int) -> Vector2: return at + Vector2((i - 2) * r * 0.45, -r * 0.5)
+		var helper_s := r * (0.0077 if n == 1 else 0.0061)   # (a helper is 108 across at full size)
+		var helper_at := func(j: int) -> Vector2: return at + Vector2((j - (n - 1) / 2.0) * r * 0.78, r * 0.52)
+		var lines := {}   # vote -> points: one draw call each
+		for j in n:
+			for i in INPUTS.size():
+				var v: int = ws[j][i]
+				if v == 0 and n > 1:
+					continue   # (with three helpers only the wires that vote, or it is a tangle)
+				var a: Vector2 = lamp_at.call(i) + Vector2(0, r * 0.21)
+				var b: Vector2 = helper_at.call(j)
+				b += (a - b).normalized() * 54.0 * helper_s
+				if not lines.has(v):
+					lines[v] = PackedVector2Array()
+				lines[v].append_array([a, b])
+		for v in [0, -1, 1, 2]:
+			if lines.has(v):
+				ci.draw_multiline(lines[v], _wire_ink(v) if v != 0 else Color(0.42, 0.35, 0.31, 0.25),
+					{0: 1.5, -1: 3.0, 1: 2.0, 2: 4.5}[v])
+		for i in lamps.size():
+			_thought_stamp(ci, lamps[i], lamp_at.call(i), r * 0.0058)
+		for j in n:
+			_thought_stamp(ci, helpers[j], helper_at.call(j), helper_s)
+
+
+## One of the game's pictures ([key, half, painter], as for early_pics) drawn small in the robot's thought bubble.
+func _thought_stamp(ci: CanvasItem, pic: Array, at: Vector2, size: float) -> void:
+	Stamp.draw(ci, pic[0], pic[1], _stamp_paint.bind(pic[2]), at, 0.0, Color.WHITE, Vector2.ONE * size)
+
+
 # ---------------------------------------------------------------- drawing
 # Theme (as its bubble on the start map: three lamps wired to a helper that lights up, rim f5c242): a little
 # transport station. A road runs round the edge with a yellow kerb, the vehicle pulls in on a platform under the
@@ -855,7 +915,33 @@ func _glowing() -> Array:
 ## What is drawn every frame over the scenery: the wires, the votes running down them and their knobs, the lamp
 ## board and lamps (over the wires' ends), the helpers lighting up, the kids' pads' lamps and lights, a "?" by a
 ## vehicle that went wrong, dots and ripples. The wires are a few lines each colour; the rest are stamps.
+var _early_queued := false
+var _early_parade: Array = []   # the parade whose vehicle pictures were queued
+
+
 func _draw() -> void:
+	if not _early_queued:
+		# Every lamp lit and unlit and the "what?" mark, made as the level opens: a lamp lighting for the first time
+		# was made during play, a missed frame on the table (29 Dec 2026).
+		_early_queued = true
+		var pics := [["helpers what", Vector2(16, 16), _paint_what]]
+		for i in INPUTS.size():
+			for on in [false, true]:
+				pics.append(["helpers lamp %d %s" % [i, on], Vector2(38, 41), _paint_lamp.bind(i, on)])
+		early_pics(pics)
+	if parade != _early_parade:
+		# Every vehicle kind in the parade, made as it is set: each new kind was made when it drove in, during play.
+		_early_parade = parade.duplicate()
+		var cards := []
+		var seen := {}
+		for k in parade:
+			if not seen.has(k):
+				seen[k] = true
+				var c := Card.new()
+				c.item = Items.plain(k)   # (no random numbers: the game's next deals stay the same)
+				cards.append(c)
+		early_cards(cards)
+	make_early_pics()
 	var lk := _look()
 	var rp := robot_at()
 	var x: Array = inputs_of(vehicle.item["kind"]) if vehicle != null else [0, 0, 0, 0, 0]

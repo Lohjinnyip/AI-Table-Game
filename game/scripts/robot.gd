@@ -17,6 +17,11 @@ var look_at_pos := Vector2.ZERO:  # in level coordinates. Setting it means somet
 		look_at_pos = v
 		_stop_idle_act()
 var highlight := -1               # index of the remembered example being compared
+## The remembered example that fooled it (the user, 29 Dec 2026, from test shots: after a wrong serve the robot says
+## "It looked like this one!"): that picture is highlighted, with a soft ring that glows slowly, for WHY_SECONDS.
+var why: Variant = null
+var why_left := 0.0
+const WHY_SECONDS := 3.5
 var want_pulse := [false, false]  # pulse the empty slots on the apple / not-apple side
 var want_each := SLOTS_EACH       # how many examples of each kind it wants (the empty slots it shows)
 var _face_target := 0.0
@@ -178,6 +183,10 @@ func _process(delta: float) -> void:
 	if _blink < -0.12:
 		_blink = randf_range(2.0, 4.5)
 	_process_idle_act(delta)
+	if why_left > 0.0:
+		why_left -= delta
+		if why_left <= 0.0:
+			why = null
 	_parade = _parade + delta * 0.9 if celebrate else 0.0
 	_pose()
 	queue_redraw()
@@ -286,9 +295,30 @@ func _draw() -> void:
 	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 
 
+var _mem_first: Variant = null   # the first remembered example when the memory pictures were last made (see below)
+
+
 func _draw_memory() -> void:
 	if learner == null:
 		return
+	var remembered := learner.examples.size()
+	if remembered > 0 and not is_same(learner.examples[0], _mem_first):
+		_mem_first = learner.examples[0]
+		if remembered > 1:
+			# A new round's examples, set all at once (as the round starts, where a hitch is allowed): each one's
+			# picture and its highlighted one are made now, not when the robot first points at it during play (a
+			# missed frame on the table, 29 Dec 2026).
+			Stamp.allow_more(2 * remembered)
+			for e in learner.examples:
+				for hl in [false, true]:
+					var look := Items.look(e["item"])
+					var full := 30.0 if hl else 24.0
+					var col := Color("f7d46b") if hl else _side_colour(e["label"])
+					var key := "robot memory %d %s %s" % [look.hash(), col.to_html(), hl]
+					if not Stamp.has(key):
+						Stamp.draw(self, key, Vector2.ONE * (full + 3.0), _paint_memory.bind(look, full, col,
+							5.0 if hl else 3.0), Vector2.ZERO, 0.0, Color(1, 1, 1, 0))
+					Stamp.keep(key, self)
 	for label in [true, false]:
 		var n := learner.count(label)
 		for s in range(n, want_each):   # empty slots still to fill
@@ -309,13 +339,24 @@ func _draw_memory() -> void:
 		var pop := clampf(age / 0.3, 0.0, 1.0)
 		var poked := _t - float(e.get("poked", -9.0))
 		var hop := sin(poked / 0.4 * PI) * 0.3 if poked < 0.4 else 0.0
-		var r := 24.0 * (0.6 + 0.4 * pop) * (1.25 if i == highlight else 1.0) * (1.0 + hop)
+		var is_why := why != null and is_same(e, why)
+		var hl := i == highlight or is_why
+		var r := 24.0 * (0.6 + 0.4 * pop) * (1.25 if hl else 1.0) * (1.0 + hop)
 		# One picture a frame (Stamp), made at its full size and scaled while it pops in or hops.
-		var hl := i == highlight
 		var full := 30.0 if hl else 24.0
 		var col := Color("f7d46b") if hl else _side_colour(e["label"])
-		Stamp.draw(self, "robot memory %d %s %s" % [e["item"].hash(), col.to_html(), hl], Vector2.ONE * (full + 3.0),
-			_paint_memory.bind(e["item"], full, col, 5.0 if hl else 3.0), p, 0.0, Color.WHITE, Vector2.ONE * (r / full))
+		var look := Items.look(e["item"])   # plain: one picture per kind, not one per example (see Items.look)
+		Stamp.draw(self, "robot memory %d %s %s" % [look.hash(), col.to_html(), hl], Vector2.ONE * (full + 3.0),
+			_paint_memory.bind(look, full, col, 5.0 if hl else 3.0), p, 0.0, Color.WHITE, Vector2.ONE * (r / full))
+		if is_why:
+			# Slow (about one glow every 2 s, never a flicker), fading out over its last half second.
+			var glow := (0.55 + 0.45 * (0.5 + 0.5 * sin(_t * 3.0))) * clampf(why_left / 0.5, 0.0, 1.0)
+			Stamp.draw(self, WHY_RING_KEY, Vector2.ONE * (WHY_RING_R + 4.0), paint_why_ring, p, 0.0, Color(1, 1, 1, glow))
+		# Whose it is (2 to 4 players): a dot in the colour of the kid who taught it (Players.COLOURS).
+		var seat: int = e.get("seat", -1)
+		if seat >= 0 and Players.count > 1:
+			Stamp.draw(self, seat_dot_key(seat), Vector2.ONE * (SEAT_DOT_R + 3.0), paint_seat_dot.bind(seat),
+				p + Vector2(0.7071, 0.7071) * r, 0.0, Color(1, 1, 1, pop))
 		if _act == "polish" and i == _act_slot:
 			# A twinkle moves across the picture the robot is polishing.
 			var k := clampf(1.0 - _act_left / 1.8, 0.0, 1.0)
@@ -327,6 +368,24 @@ func _paint_memory(ci: CanvasItem, item: Dictionary, r: float, col: Color, w: fl
 	ci.draw_circle(Vector2.ZERO, r, Color("fffaf2"))
 	ci.draw_arc(Vector2.ZERO, r, 0, TAU, 32, col, w)
 	Items.draw(ci, item, Vector2(0, 1), r * 0.62)
+
+
+## Whose memory it is: a dot in the colour of the kid (seat) who taught it, with a cream rim, centred on (0, 0).
+const SEAT_DOT_R := 9.0
+static func seat_dot_key(seat: int) -> String:
+	return "robot seat dot %s" % Players.colour(seat).to_html()
+
+
+static func paint_seat_dot(ci: CanvasItem, seat: int) -> void:
+	ci.draw_circle(Vector2.ZERO, SEAT_DOT_R, Color("fffaf2"))
+	ci.draw_circle(Vector2.ZERO, SEAT_DOT_R - 2.0, Players.colour(seat))
+
+
+## The soft ring round the memory that fooled it (see `why`), centred on (0, 0).
+const WHY_RING_R := 40.0
+const WHY_RING_KEY := "robot why ring"
+static func paint_why_ring(ci: CanvasItem) -> void:
+	ci.draw_arc(Vector2.ZERO, WHY_RING_R, 0.0, TAU, 48, Color(1.0, 0.85, 0.35), 5.0)
 
 
 ## An empty memory slot, centred on (0, 0).

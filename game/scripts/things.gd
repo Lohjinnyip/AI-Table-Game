@@ -254,8 +254,11 @@ static func kinds(set_name: String) -> Array[String]:
 static func make(kind: String, colour := Color(0, 0, 0, 0)) -> Dictionary:
 	var k: Dictionary = KINDS[kind]
 	var c: Color = k["colour"] if colour.a == 0.0 else colour
+	var base := c
 	c = c.lightened(randf_range(0.0, 0.08)) if randf() < 0.5 else c.darkened(randf_range(0.0, 0.08))
-	return {"kind": kind, "apple": false, "colour": c, "size": k["size"] * randf_range(0.94, 1.06)}
+	# plain_*: the card's picture (see Card._pic): the change is for the robot, too small to see.
+	return {"kind": kind, "apple": false, "colour": c, "size": k["size"] * randf_range(0.94, 1.06),
+		"plain_colour": base, "plain_size": k["size"]}
 
 
 ## A picture with no random change: the kind's own colour and size. Use this for anything drawn every frame

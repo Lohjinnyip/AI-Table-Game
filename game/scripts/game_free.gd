@@ -1327,6 +1327,11 @@ func teach(t: ThingCard, what: String) -> void:
 	robot.set_mood("think", 0.8)
 	robot.look_at_pos = t.position
 	var taught: Array = things.filter(func(c): return c.taught)
+	if taught.size() >= 3:   # never won, so the robot's lesson comes once the kids have taught it a few things
+		var shown: Array = taught.slice(0, 4).map(func(c): return c.item)
+		talk_lesson(talk_key(), func(ci: CanvasItem, at: Vector2, r: float):
+			for i in shown.size():
+				Items.stamp(ci, shown[i], at + Vector2.from_angle(-PI / 2.0 + i * TAU / shown.size()) * r * 0.48, r * 0.24))
 	var changes := []
 	for c in things:
 		if c.taught:

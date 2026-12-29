@@ -51,6 +51,7 @@ func restart() -> void:
 	robot.set_mood("idle", 0.0)
 	phase_time = 0.0
 	_start_level(1)
+	_talk_start()
 
 
 # ---------------------------------------------------------------- for each game
@@ -100,9 +101,28 @@ func _play_progress() -> bool:
 func _level_won() -> void:
 	stage = "level_done" if level_no < level_count() else "done"
 	phase_time = 0.0
+	talk_lesson(talk_key(), _talk_thought(), _talk_won_names())
 	robot.set_mood("dance", 1.8)
 	if stage == "done":
 		robot.celebrate = true
+
+
+## The robot's goal line for the level just started (BeltLevel.talk_goal); both its lines' pictures are made now.
+func _talk_start() -> void:
+	talk_pictures(talk_key(), _talk_names(), _talk_later())
+	talk_goal(talk_key())
+
+
+## This level's key for the robot's lines (TalkLines): "<game id>.<level>", "<game id>.top" on the top stage.
+func talk_key() -> String:
+	var id := (get_script() as Script).resource_path.get_file().get_basename().trim_prefix("game_")
+	return "%s.%s" % [id, "top" if top else str(level_no)]
+
+
+## What the robot learned this level, for its thought bubble: Callable(ci, centre, radius), or none. A game
+## overrides this, drawing from what the kids just did (docs/ROBOT-TALK.md lists a picture per level).
+func _talk_thought() -> Callable:
+	return Callable()
 
 
 # ---------------------------------------------------------------- shared
@@ -110,12 +130,13 @@ func _level_won() -> void:
 func _step(delta: float) -> void:
 	match stage:
 		"level_done":
-			if phase_time > LEVEL_PAUSE:
+			if phase_time > LEVEL_PAUSE and not talk.reading():   # (and the robot's lesson has been read)
 				level_no += 1
 				phase_time = 0.0
 				_start_level(level_no)
+				_talk_start()
 		"done":
-			if phase_time > DONE_SECONDS:
+			if phase_time > DONE_SECONDS and not talk.reading():
 				_after_last()
 		_:
 			_play_step(delta)
@@ -150,6 +171,7 @@ func _after_last() -> void:
 	stage = ""
 	phase_time = 0.0
 	_start_level(level_no)
+	_talk_start()
 
 
 func _has_progress() -> bool:

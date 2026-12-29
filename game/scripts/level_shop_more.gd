@@ -81,6 +81,10 @@ func owner_of(b: int) -> int:
 	return OWNERS[spot_n if seated else 1][b]
 
 
+func _talk_key() -> String:
+	return "training.2"
+
+
 func restart() -> void:
 	_place_robots()   # before the shop's restart: the customers' bubbles keep clear of the helpers
 	stage = "teach_both"
@@ -203,7 +207,7 @@ func _robot_sees(item: Dictionary, _by_robot: bool, _r := 0) -> void:
 	for r in who:
 		if learners[r].count(label) >= WANT_EACH:
 			continue
-		learners[r].add(item, label)
+		learners[r].add(item, label, _hand_seat)   # whose example (see LevelShop._hand_seat)
 		robots[r].set_mood("happy", 0.5)
 		robots[r].look_at_pos = robots[r].position + robots[r].memory_pos(learners[r].examples.size() - 1)
 	match stage:
@@ -339,6 +343,11 @@ func _end_race() -> void:
 		for r in 2:
 			robots[r].set_mood("dance", 3.0)
 			robots[r].celebrate = true
+		# The robot's thought: robot A's examples (it napped early) over robot B's longer row.
+		var rows := []
+		for l in learners:
+			rows.append(l.examples.map(func(e): return e["item"]))
+		talk_lesson(_talk_key(), talk_rows(rows, [Color("c9b8a4"), Color("8cc084")]))
 		for b in spot_n:
 			if customers[b] != null and customers[b]["state"] != "happy":
 				customers[b]["state"] = "leave"

@@ -75,6 +75,7 @@ const OUTER_TITLE_R := 506.0
 const OUTER_TITLE_W := 250.0  # a tenth of the circle at that radius is 318 px; leave a gap between titles
 const OUTER_TITLE_SIZE := 20
 const OUTER_TITLE_MIN := 14
+const TITLES_SHADER := preload("res://shaders/menu_titles.gdshader")
 const START_DELAY := 0.35    # a chosen tile squishes this long before its world starts
 const PURR_AFTER := 0.8
 
@@ -94,8 +95,19 @@ var spin := 0.0                  # how far the rings have turned (radians)
 var spin_speed := SPIN_SPEED
 var _bg: Baked                   # what never changes (see the drawing section)
 var _rings: Baked                # the bubbles and titles, turned as one piece
-var _titles: Baked               # with the pixel look: the titles on their own (the bubbles in _rings are pixel art,
-                                 # the words must stay easy to read)
+var _titles: Baked               # with the pixel look: the titles on their own, smooth at the screen's full size over
+                                 # the pixel view (PixelScreen.top; the user, 29 Dec 2026: "keep the menu titles
+                                 # smooth"); the bubbles in _rings are pixel art
+# With the pixel look, instead of _rings (see "Bubbles with the pixel look" below):
+var _sheet: SubViewport          # every bubble's finished pixel picture, one texel per art pixel, made once
+var _sheet_painter: Node2D
+var _sheet_left := -1            # frames the sheet is still drawn (-1: until every bubble's picture is ready)
+var _glide: Node2D               # draws the bubbles from the sheet, gliding, over the pixel view (PixelScreen.top)
+var _glide_mat: ShaderMaterial
+var _still: Node2D               # or in the pixel view, under the player picker (the rings have stopped by then)
+var _bubble_paint: Array[Callable] = []   # per bubble: paints it for its picture
+var _disc: Array[PackedVector2Array] = []   # per bubble: the disc it is shown on (round (0, 0), game pixels)
+var _disc_uv: Array[PackedVector2Array] = []   # and where each corner is on the sheet
 var _fx: Node2D                  # live bubbles and ripples, above the rings
 var _live: Array[int] = []       # bubbles drawn live (squishing or wobbling), so left out of _rings
 var _leaving := {}               # bubble -> frames it is still drawn live after it stopped (see _process)
@@ -109,6 +121,7 @@ func _ready() -> void:
 	RenderingServer.set_default_clear_color(Color("1b2a2f"))   # outside the round table, as in the levels
 	add_child(Sfx.new())
 	BeltLevel.shared_turn = 0.0   # the next visitors' game starts unturned
+	BeltLevel.talked.clear()      # and the robot says each level's lines again (RobotTalk)
 	for i in WORLDS.size():
 		_squish.append(0.0)
 		_wobble.append(0.0)
@@ -116,18 +129,30 @@ func _ready() -> void:
 	_bg.ring = Vector2(0.0, 548.0)   # only the round table: the corners are off the round screen (GPU time)
 	_bg.show_behind_parent = true   # under the clouds and birds (the menu's own drawing)
 	add_child(_bg)
-	_rings = Baked.new(_paint_rings, Rect2(0, 0, 1080, 1080), CENTRE)
-	_rings.pixel_art = true
-	# Only the band the bubbles are in (inner ones start at 128, outer ones end at 480, plus a little for shadows
-	# and wobble): every pixel shown costs GPU time on the table, see-through ones too.
-	_rings.ring = Vector2(INNER_R - INNER_TILE - 16.0, OUTER_R + OUTER_TILE + 12.0)
-	_rings.ring_centre = CENTRE
-	add_child(_rings)
+	if PixelScreen.on:
+		_make_glide()
+	else:
+		_rings = Baked.new(_paint_rings, Rect2(0, 0, 1080, 1080), CENTRE)
+		_rings.pixel_art = true
+		# Only the band the bubbles are in (inner ones start at 128, outer ones end at 480, plus a little for shadows
+		# and wobble): every pixel shown costs GPU time on the table, see-through ones too.
+		_rings.ring = Vector2(INNER_R - INNER_TILE - 16.0, OUTER_R + OUTER_TILE + 12.0)
+		_rings.ring_centre = CENTRE
+		add_child(_rings)
 	if PixelScreen.on:
 		_titles = Baked.new(_paint_titles, Rect2(0, 0, 1080, 1080), CENTRE)
-		_titles.ring = Vector2(TITLE_R - TITLE_SIZE - 14.0, OUTER_TITLE_R + OUTER_TITLE_SIZE + 10.0)   # the titles' band
+		# Only the two thin bands the words are in (letters stand on the baseline, towards the middle): it is drawn at
+		# the screen's full size, and every pixel shown costs GPU time on the table.
+		_titles.ring = Vector2(TITLE_R - TITLE_SIZE - 10.0, TITLE_R + 12.0)
+		_titles.ring_also = Vector2(OUTER_TITLE_R - OUTER_TITLE_SIZE - 10.0, OUTER_TITLE_R + 12.0)
 		_titles.ring_centre = CENTRE
-		add_child(_titles)
+		var tm := ShaderMaterial.new()
+		tm.shader = TITLES_SHADER
+		_titles.show_material = tm
+		if PixelScreen.top != null:
+			PixelScreen.top.add_child(_titles)
+		else:
+			add_child(_titles)   # (checks that make a menu on its own)
 	_fx = Node2D.new()
 	_fx.draw.connect(func(): _draw_fx(_fx))
 	add_child(_fx)
@@ -260,6 +285,15 @@ func _tap(p: Vector2) -> void:
 	create_tween().tween_callback(func(): chosen.emit(WORLDS[i]["id"])).set_delay(START_DELAY)
 
 
+func _exit_tree() -> void:
+	if _titles != null and _titles.get_parent() != self:
+		_titles.queue_free()   # it lives in PixelScreen.top, outside the menu
+		_titles = null
+	if _glide != null and _glide.get_parent() != self:
+		_glide.queue_free()   # (the same)
+		_glide = null
+
+
 func _process(delta: float) -> void:
 	_time += delta
 	for i in WORLDS.size():
@@ -285,19 +319,23 @@ func _process(delta: float) -> void:
 	for i in WORLDS.size():
 		if _squish[i] > 0.0 or _wobble[i] > 0.0:
 			live.append(i)
-	if live != _live:
+	if _rings == null:
+		_update_glide()   # (the pixel look: every bubble glides from the sheet, squishing ones too)
+	elif live != _live:
 		for i in _live:
 			if not live.has(i):
 				_leaving[i] = 2   # its baked copy shows from the next frame: draw it live till then, so it never blinks
 		_live = live
-		_rebake_rings()
+		_rings.rebake()   # (titles never move on their own: _titles keeps them all)
 	for i in _leaving.keys():
 		_leaving[i] -= 1
 		if _leaving[i] < 0:
 			_leaving.erase(i)
-	_rings.rotation = spin
+	if _rings != null:
+		_rings.rotation = spin
 	if _titles != null:
 		_titles.rotation = spin
+		_cover_titles()
 	queue_redraw()
 	_fx.queue_redraw()
 
@@ -327,6 +365,8 @@ const SKY_MIDDLE := Color("f8f1e6")
 # - _bg: the sky, rim, bubble trails and the robot's cloud, which never change;
 # - _rings: every world bubble and title, drawn unturned; the whole picture turns with `spin` (the rings turn as
 #   one piece). A bubble that is squishing or wobbling is left out of it and drawn live (_draw_fx) until it stops.
+#   With the pixel look, instead: each bubble's pixel picture made once (_sheet) and drawn gliding over the pixel
+#   view every frame (_glide; see "bubbles with the pixel look").
 # Only the clouds and birds (_draw) and the live bubbles and ripples (_draw_fx) are drawn every frame.
 
 ## The menu's own drawing, between the background and the rings: the drifting clouds and gliding birds.
@@ -364,25 +404,63 @@ func _paint_rings(ci: CanvasItem) -> void:
 			_draw_tile(ci, i, 0.0, 1 if _titles != null else 0)
 
 
-## The titles of every bubble that isn't moving on its own, unturned (the pixel look: baked into _titles).
+## Every bubble's title, unturned (the pixel look: baked into _titles; a title never squishes or wobbles).
 func _paint_titles(ci: CanvasItem) -> void:
 	for i in WORLDS.size():
-		if not _live.has(i):
-			_draw_tile(ci, i, 0.0, 2)
+		_draw_tile(ci, i, 0.0, 2)
+
+
+## _titles is drawn over the whole pixel view, so what the menu shows over the titles cuts a hole in them or fades
+## them (menu_titles.gdshader): the gear buttons, the open settings panel and its veil, the player picker's veil.
+func _cover_titles() -> void:
+	_titles.visible = is_visible_in_tree()
+	var gears := settings.spots()
+	var fade := 1.0
+	var panel := 0.0
+	var rot := 0.0
+	if settings.is_open():
+		panel = smoothstep(0.0, 1.0, settings._fade)
+		rot = settings.panel_rot()
+		fade = 1.0 - 0.35 * panel   # its veil
+	var picker_up := false
+	for n in get_parent().get_children():
+		var picker := n as PlayerPicker
+		if picker != null:
+			picker_up = true
+			var k := clampf(picker.time / PlayerPicker.FADE_IN, 0.0, 1.0)
+			fade = minf(fade, 1.0 - 0.88 * k * k * (3.0 - 2.0 * k))   # its veil (player_picker.gd's _draw)
+	if _glide != null:
+		# The bubbles are over the pixel view too, covered the same way; under the player picker, in the view.
+		_glide.visible = _titles.visible and not picker_up
+		_still.visible = picker_up
+	for m: ShaderMaterial in [_titles.show_material, _glide_mat]:
+		if m == null:
+			continue
+		m.set_shader_parameter("gear_a", gears[0])
+		m.set_shader_parameter("gear_b", gears[1])
+		m.set_shader_parameter("gear_r", SettingsButton.R + 7.0)
+		if panel > 0.0:
+			m.set_shader_parameter("panel_at", settings.panel_pos() + Vector2(0, 4).rotated(rot))   # with its shadow
+			m.set_shader_parameter("panel_rot", rot)
+			m.set_shader_parameter("panel_half", SettingsButton.PANEL / 2.0 + Vector2(0, 4))
+		m.set_shader_parameter("panel_k", panel)
+		m.set_shader_parameter("fade", fade)
 
 
 func _rebake_rings() -> void:
-	_rings.rebake()
+	if _rings != null:
+		_rings.rebake()
 	if _titles != null:
 		_titles.rebake()
 
 
-## Drawn every frame above the rings: bubbles squishing or wobbling, and tap ripples.
+## Drawn every frame above the rings: bubbles squishing or wobbling (their titles too, unless _titles has them), and
+## tap ripples.
 func _draw_fx(ci: CanvasItem) -> void:
 	var tiles: Array = _live.duplicate()
 	tiles.append_array(_leaving.keys())
 	for i in tiles:
-		_draw_tile(ci, i, spin)
+		_draw_tile(ci, i, spin, 1 if _titles != null else 0)
 	for r in _ripples:
 		var k: float = r[1] / 0.6
 		ci.draw_arc(r[0], 20 + 50 * k, 0, TAU, 32, Color(1, 1, 1, 0.7 * (1.0 - k)), 4.0)
@@ -399,17 +477,158 @@ func _draw_tile(ci: CanvasItem, i: int, turn: float, part := 0) -> void:
 
 ## Bubble `i` at `p` (part of _draw_tile).
 func _draw_bubble(ci: CanvasItem, i: int, p: Vector2) -> void:
-	var rot := (p - CENTRE).angle() - PI / 2.0   # upright for the player at the nearest edge
-	rot += sin(_wobble[i] * 30.0) * 0.12 * _wobble[i]
+	var rot := _bubble_rot(i, p)
+	var r := tile_r(i)
+	if is_ready(i):   # a soft shadow below the bubble, towards the player
+		ci.draw_circle(p + (p - CENTRE).normalized() * 7.0, r, BUBBLE_SHADOW)
+	ci.draw_set_transform(p, rot, _bubble_squish(i))
+	_paint_face(ci, i)
+	ci.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+
+
+const BUBBLE_SHADOW := Color(0.3, 0.35, 0.42, 0.12)
+
+
+## How bubble `i` at `p` is turned: upright for the player at the nearest edge, plus its wobble.
+func _bubble_rot(i: int, p: Vector2) -> float:
+	return (p - CENTRE).angle() - PI / 2.0 + sin(_wobble[i] * 30.0) * 0.12 * _wobble[i]
+
+
+## How bubble `i` is stretched as it squishes (chosen), in its own frame.
+func _bubble_squish(i: int) -> Vector2:
 	var f := 0.0
 	if _squish[i] > 0.0:
 		var k := 1.0 - _squish[i] / START_DELAY
 		f = sin(k * TAU) * 0.12 * (1.0 - k)
+	return Vector2(1.0 + f, 1.0 - f)
+
+
+# ---------------------------------------------------------------- bubbles with the pixel look
+# The user, 29 Dec 2026: turned as one picture of both rings on the art-pixel grid, the bubbles rippled ("maybe its due
+# to the speed and the amount of pixels within the art that causes the wave": each bubble landed between art pixels
+# anew every frame, so its rim, road and bus re-stepped about 13 times a second). Kept on the grid instead, they
+# jumped a whole art pixel at a time ("shaking uncontroblle and iss not smooth anymore"). On a grid of art pixels a
+# moving picture can only do one or the other, so the bubbles aren't on it: each bubble's finished pixel picture is
+# made once (_sheet, one texel per art pixel, outline and all) and drawn from there at the screen's full size over
+# the pixel view (_glide, menu_bubbles.gdshader), so its pixels glide and turn with it like a sticker and never
+# re-step. A tapped bubble squishes as the same picture (drawn live, it showed the crayon look for a moment: the
+# user, "i can briefly see the crayon version").
+
+const SHEET_COLS := 4
+const SHEET_CELL := 112   # art pixels: the biggest bubble with its shadow and outline (2 x 93 game pixels = 110)
+
+
+func _make_glide() -> void:
+	for i in WORLDS.size():
+		_bubble_paint.append(_paint_bubble.bind(i))
+		Stamp.keep("menu bubble %d" % i, self)   # made once: never freed for going unused while the menu is there
+	var rows := ceili(WORLDS.size() / float(SHEET_COLS))
+	_sheet = SubViewport.new()
+	_sheet.size = Vector2i(SHEET_COLS, rows) * SHEET_CELL
+	_sheet.transparent_bg = true
+	_sheet.disable_3d = true
+	_sheet.render_target_update_mode = SubViewport.UPDATE_ALWAYS
+	_sheet_painter = Node2D.new()
+	_sheet_painter.draw.connect(_paint_sheet)
+	_sheet.add_child(_sheet_painter)
+	add_child(_sheet)
+	_sheet.canvas_transform = Transform2D(0.0, Vector2.ONE * PixelArt.ART, 0.0, Vector2.ZERO)   # game pixels -> art pixels
+	# (set once it is in the tree)
+	var sheet_size := Vector2(_sheet.size)
+	for i in WORLDS.size():
+		var r := tile_r(i) + 9.0   # the bubble, its shadow (7 down) and its outline
+		var pts := PackedVector2Array()
+		var uvs := PackedVector2Array()
+		for k in 40:
+			var p := Vector2.from_angle(k * TAU / 40.0) * r
+			pts.append(p)
+			uvs.append((_sheet_middle(i) + p * PixelArt.ART) / sheet_size)
+		_disc.append(pts)
+		_disc_uv.append(uvs)
+	_glide = Node2D.new()
+	_glide.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR   # (menu_bubbles.gdshader keeps the pixels square)
+	_glide_mat = ShaderMaterial.new()
+	_glide_mat.shader = preload("res://shaders/menu_bubbles.gdshader")
+	_glide.material = _glide_mat
+	_glide.draw.connect(func(): _draw_glide(_glide))
+	# While the player picker is up its veil and buttons must be over the bubbles, so they are drawn in the pixel
+	# view instead (where _rings would be). The rings stop turning once a world is picked, so nothing moves there.
+	_still = Node2D.new()
+	_still.visible = false
+	_still.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	var premul := CanvasItemMaterial.new()
+	premul.blend_mode = CanvasItemMaterial.BLEND_MODE_PREMULT_ALPHA   # (the sheet holds colours times alpha)
+	_still.material = premul
+	_still.draw.connect(func(): _draw_glide(_still))
+	add_child(_still)
+	if PixelScreen.top != null:
+		PixelScreen.top.add_child(_glide)   # (under _titles, added after it)
+	else:
+		add_child(_glide)   # (checks that make a menu on its own)
+
+
+## The middle of bubble `i`'s place on the sheet, in art pixels: the middle of an art pixel, so its pixel picture (a
+## whole number of art pixels and a half each way) lands texel for texel.
+func _sheet_middle(i: int) -> Vector2:
+	return Vector2(i % SHEET_COLS, i / SHEET_COLS) * SHEET_CELL + Vector2.ONE * (SHEET_CELL / 2 + 0.5)
+
+
+## Every bubble, unturned, on the sheet (only until they are all made: then the sheet keeps the picture).
+func _paint_sheet() -> void:
+	if not Stamp.has("menu bubble %d" % (WORLDS.size() - 1)):
+		Stamp.allow_more(WORLDS.size())   # all made in one frame as the menu opens (a hitch is allowed there)
+	for i in WORLDS.size():
+		var key := "menu bubble %d" % i
+		# Nothing until it is made (drawn directly meanwhile, it would be the crayon drawing).
+		Stamp.draw(_sheet_painter, key, Vector2.ONE * (tile_r(i) + 8.0), _bubble_paint[i],
+			_sheet_middle(i) / PixelArt.ART, 0.0, Color.WHITE if Stamp.is_ready(key) else Color(1, 1, 1, 0))
+
+
+## Once a frame: draws the sheet until every picture is made (and a couple of frames more), then stops; the bubbles
+## glide every frame.
+func _update_glide() -> void:
+	var made := true
+	for i in WORLDS.size():
+		if not Stamp.is_ready("menu bubble %d" % i):
+			made = false
+			break
+	if not made:
+		_sheet_left = -1
+	elif _sheet_left < 0:
+		_sheet_left = 3
+	if _sheet_left != 0:
+		_sheet.render_target_update_mode = SubViewport.UPDATE_ALWAYS
+		_sheet_painter.queue_redraw()
+		if _sheet_left > 0:
+			_sheet_left -= 1
+	else:
+		_sheet.render_target_update_mode = SubViewport.UPDATE_DISABLED
+	(_still if _still.visible else _glide).queue_redraw()   # (which one: _cover_titles)
+
+
+## Every bubble from the sheet, into `ci` (_glide or _still).
+func _draw_glide(ci: CanvasItem) -> void:
+	if _sheet_left < 0 or _sheet_left > 2:
+		return   # the sheet isn't drawn yet
+	var tex := _sheet.get_texture()
+	var white := PackedColorArray([Color.WHITE])
+	for i in WORLDS.size():
+		var p := tile_pos(i)
+		var xf := Transform2D(_bubble_rot(i, p), _bubble_squish(i), 0.0, p)
+		ci.draw_polygon(xf * _disc[i], white, _disc_uv[i], tex)
+
+
+## Bubble `i` centred on (0, 0), facing up, with its shadow (towards the player: down), for its picture.
+func _paint_bubble(ci: CanvasItem, i: int) -> void:
+	if is_ready(i):
+		ci.draw_circle(Vector2(0, 7), tile_r(i), BUBBLE_SHADOW)
+	_paint_face(ci, i)
+
+
+## Bubble `i` itself, centred on (0, 0), facing up.
+func _paint_face(ci: CanvasItem, i: int) -> void:
 	var r := tile_r(i)
 	var font := ThemeDB.fallback_font
-	if is_ready(i):   # a soft shadow below the bubble, towards the player
-		ci.draw_circle(p + (p - CENTRE).normalized() * 7.0, r, Color(0.3, 0.35, 0.42, 0.12))
-	ci.draw_set_transform(p, rot, Vector2(1.0 + f, 1.0 - f))
 	if is_ready(i):
 		# A world you can play: a cream bubble with a rim in its theme's colour, a shine and its picture.
 		var rim: Color = THEME_RIM.get(WORLDS[i]["id"], Color("9cc9e8"))
@@ -429,7 +648,6 @@ func _draw_bubble(ci: CanvasItem, i: int, p: Vector2) -> void:
 		var size := int(r * 0.55)
 		ci.draw_string(font, Vector2(-r, size * 0.35), str(i + 1), HORIZONTAL_ALIGNMENT_CENTER, r * 2.0, size,
 			Color("bfb1a2"))
-	ci.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 
 
 ## Bubble `i`'s title, round the ring by `p` (part of _draw_tile).

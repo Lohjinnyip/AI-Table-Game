@@ -49,7 +49,7 @@ static var _unpremul_mat: ShaderMaterial
 ## 2 x 2 turned into one art pixel with an outline and shading, like the robots. Not these, by the start of their
 ## key: pictures of words (they must stay easy to read) and soft glows.
 const PIXEL_SHADER := preload("res://shaders/pixel_stamp.gdshader")
-const PIXEL_PLAIN := ["how to play", "hand ring", "hand dot", "part light"]
+const PIXEL_PLAIN := ["how to play", "hand ring", "hand dot", "part light", "robot talk", "players ask"]
 static var _pixel_mat: ShaderMaterial
 static var _pix_page: Page      # the page new small pixel stamps go on (even places, so 2 x 2 blocks line up)
 

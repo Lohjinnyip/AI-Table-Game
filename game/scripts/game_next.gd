@@ -83,6 +83,7 @@ var guess := ""                 # level 2: the robot's guess for the next wagon
 var stars: Array[int] = []      # level 2: wagons the robot guessed right
 var autofill := false           # level 3: the robot is finishing the train
 var autofill_at := 0.0
+var autofill_from := WAGONS     # level 3: the first wagon the robot filled (WAGONS: the kids filled them all)
 var train_angle := 0.0
 var ring_angle := 0.0
 var wiggle := 0.0               # the glowing wagon shakes when the wrong shape is dropped
@@ -102,6 +103,7 @@ func _start_level(n: int) -> void:
 	memory.clear()
 	stars.clear()
 	autofill = false
+	autofill_from = WAGONS
 	pattern_i = 0
 	guess = ""
 	_plan(n)
@@ -383,6 +385,7 @@ func _play_tap(p: Vector2) -> bool:
 			and p.distance_to(engine_pos()) <= 70.0:
 		autofill = true
 		autofill_at = time
+		autofill_from = next_i
 		robot.set_mood("think", 0.8)
 		return true
 	return false
@@ -700,3 +703,121 @@ func _draw_star(p: Vector2, r: float) -> void:
 		pts.append(p + Vector2.from_angle(j * PI / 5.0 - PI / 2.0) * (r if j % 2 == 0 else r * 0.5))
 	Things._soft_poly(cv, pts, r * 0.12, Robot.SUN)
 	cv.draw_circle(p + Vector2(-r * 0.2, -r * 0.2), r * 0.16, Color(1, 1, 1, 0.6))
+
+
+# ---------------------------------------------------------------- the robot's thought bubble
+
+const THINK_R := 62.0      # the thought picture is drawn for a bubble this size (RobotTalk gives about this)
+const THINK_RING := 50.0   # levels 2 and 3: the little train goes round a ring this big, like the real one
+
+
+## The names the robot's lines use (TalkLines slots): level 1, the first pattern's two shapes.
+func _talk_names() -> Dictionary:
+	if level_no != 1 or top or patterns.is_empty():
+		return {}
+	var pat: Array = patterns[0]
+	for k in pat:
+		if k != pat[0]:
+			return {"s1": pat[0], "s2": k}
+	return {}
+
+
+## The robot's thought bubble when a level is won (PlayLevel; docs/ROBOT-TALK.md, "6. Train ride"). Level 1: the
+## last pattern on a row of wagons, then a glowing "?" wagon, an arrow and the shape that comes next. Level 2: the train round
+## its ring with the stars it earned (each right guess). Level 3: the train, the robot's wagons in its own peach
+## after the kids' ones, its face in the middle. The top stage: the long pattern round the ring. All one
+## picture (a stamp, made at the win), so the bubble costs one draw a frame.
+func _talk_thought() -> Callable:
+	var data := {"level": level_no, "top": top}
+	if level_no == 1 and not top:
+		if patterns.is_empty():
+			return Callable()
+		var pat: Array = patterns[patterns.size() - 1]
+		var row := []
+		for i in 5:   # four wagons of it, then the one after them
+			row.append(pat[i % pat.size()])
+		data["row"] = row
+	else:
+		var kinds := []
+		for w in wagons:
+			kinds.append(w.get("kind", ""))
+		data["wagons"] = kinds
+		data["stars"] = Array(stars) if level_no == 2 else []
+		data["robot_from"] = autofill_from if level_no == 3 and not top else WAGONS
+	var key := "next thought %d" % data.hash()
+	var paint := _paint_thought.bind(data)
+	return func(ci: CanvasItem, at: Vector2, r: float):
+		Stamp.draw(ci, key, Vector2.ONE * THINK_R, paint, at, 0.0, Color.WHITE, Vector2.ONE * (r / THINK_R))
+
+
+## The thought picture (see _talk_thought), centred on (0, 0), for a bubble THINK_R across the middle.
+func _paint_thought(ci: CanvasItem, d: Dictionary) -> void:
+	if d.has("row"):
+		var row: Array = d["row"]
+		for i in 4:   # the pattern, on a row of wagons going right (the first four is enough to see it)
+			_think_wagon(ci, Vector2(-45 + i * 30, -24), PI / 2.0, Vector2(11.5, 13), WAGON_COLS[i % WAGON_COLS.size()],
+				row[i], 9.0)
+		# The next wagon, glowing amber with a "?" as in the game, an arrow, and the shape that came next.
+		var q := Vector2(-34, 26)
+		_think_wagon(ci, q, PI / 2.0, Vector2(14, 16), Color("eeb050"), "", 0.0)
+		ci.draw_string(ThemeDB.fallback_font, q + Vector2(-16, 10), "?", HORIZONTAL_ALIGNMENT_CENTER, 32, 28,
+			Color("eeb050"))
+		_think_arrow(ci, Vector2(-12, 26), Vector2(11, 26))
+		_think_wagon(ci, Vector2(34, 26), PI / 2.0, Vector2(14, 16), WAGON_COLS[4 % WAGON_COLS.size()], row[4], 11.0)
+		return
+	var kinds: Array = d["wagons"]
+	var r := THINK_RING
+	ci.draw_arc(Vector2.ZERO, r, 0, TAU, 48, Color("e6d8bf"), 24.0)   # the gravel bed, then the two rails
+	for side in [-8.0, 8.0]:
+		ci.draw_arc(Vector2.ZERO, r + side, 0, TAU, 48, Color("8f7560"), 2.0)
+	var head := -PI / 2.0 + SPACING   # the engine just right of the top; its wagons trail round behind it
+	for i in kinds.size():
+		var a := head - (i + 1) * SPACING
+		var col: Color = Robot.PEACH_DARK if i >= int(d["robot_from"]) else WAGON_COLS[i % WAGON_COLS.size()]
+		_think_wagon(ci, Vector2.from_angle(a) * r, a, Vector2(11, 12), col, kinds[i], 8.5)
+		if i in d["stars"]:
+			_think_star(ci, Vector2.from_angle(a) * (r - 24.0), 7.0)
+	# The engine: red, its chimney, and its lamp at the front.
+	var e := Vector2.from_angle(head) * r
+	_think_box(ci, e, head, Vector2(11, 13.5), Color("df5454"))
+	ci.draw_circle(e + Vector2(0, 3).rotated(head), 4.0, IRON)
+	ci.draw_circle(e + Vector2(0, 11.5).rotated(head), 3.0, Color("f7d46b"))
+	if int(d["robot_from"]) < kinds.size():
+		# Level 3: the robot's face in the middle, in the peach of the wagons it filled.
+		ci.draw_circle(Vector2.ZERO, 17.0, Robot.PEACH)
+		Mascots._rrect(ci, Rect2(Vector2(-11, -8), Vector2(22, 15)), 5.0, Robot.SCREEN)
+		for sx in [-5.0, 5.0]:
+			ci.draw_circle(Vector2(sx, -1), 2.5, Robot.GLOW)
+		ci.draw_line(Vector2(0, -17), Vector2(0, -22), Robot.SCREEN, 2.0)
+		ci.draw_circle(Vector2(0, -23), 3.0, Robot.SUN)
+
+
+## A small wagon of colour `col` and size `half` (across the track, along it) at `p`, turned by `a` as a wagon on the
+## track is (0: the track goes down there; a row going right: PI / 2), with `kind` in it, upright, `r` big.
+func _think_wagon(ci: CanvasItem, p: Vector2, a: float, half: Vector2, col: Color, kind: String, r: float) -> void:
+	_think_box(ci, p, a, half, col)
+	_think_box(ci, p, a, half - Vector2(2.5, 2.5), Color("fffaf2"))
+	if kind != "":
+		Items.draw(ci, Things.plain(kind), p, r)
+
+
+## A soft box half `half` big round `p`, turned by `a`.
+func _think_box(ci: CanvasItem, p: Vector2, a: float, half: Vector2, col: Color) -> void:
+	var pts := PackedVector2Array()
+	for c in [Vector2(-1, -1), Vector2(1, -1), Vector2(1, 1), Vector2(-1, 1)]:
+		pts.append(p + (c * half).rotated(a))
+	Things._soft_poly(ci, pts, minf(3.0, minf(half.x, half.y) * 0.5), col)
+
+
+func _think_arrow(ci: CanvasItem, from: Vector2, to: Vector2) -> void:
+	var d := (to - from).normalized()
+	ci.draw_line(from, to - d * 4.0, Color("a8968a"), 3.5)
+	ci.draw_colored_polygon(PackedVector2Array([to, to - d * 9.0 + d.orthogonal() * 7.0,
+		to - d * 9.0 - d.orthogonal() * 7.0]), Color("a8968a"))
+
+
+func _think_star(ci: CanvasItem, p: Vector2, r: float) -> void:
+	var pts := PackedVector2Array()
+	for j in 10:
+		pts.append(p + Vector2.from_angle(j * PI / 5.0 - PI / 2.0) * (r if j % 2 == 0 else r * 0.5))
+	ci.draw_colored_polygon(pts, Robot.SUN)

@@ -338,6 +338,33 @@ func restart() -> void:
 	idle_time = 0.0
 	robot.celebrate = false
 	robot.set_mood("idle", 0.0)
+	talk_pictures(_talk_key(), {}, _talk_later())
+	talk_goal(_talk_key())
+
+
+## The answer names the first filling a delivery brought ("I used cucumber."); it isn't picked until the bell, so
+## every filling that could come (one not on this round's shelf) gets its picture now.
+func _talk_later() -> Array:
+	var out := []
+	for k in INGREDIENTS:
+		if INGREDIENTS[k]["role"] != "bread" and not k in pantry:
+			out.append({"new": k})
+	return out
+
+
+## This round's key for the robot's lines (TalkLines): "rules.1" to "rules.3", "rules.top".
+func _talk_key() -> String:
+	return "rules." + ("top" if round_i >= LEVELS.size() - 1 else str(round_i + 1))
+
+
+## The robot's thought bubble when a round is won: the sandwiches the kids showed it (its memory, already pictures).
+func _talk_thought(ci: CanvasItem, c: Vector2, r: float) -> void:
+	var n := learner.shown.size()
+	for i in n:
+		var p := c + Vector2((i - (n - 1) / 2.0) * r * 0.62, 0.0)
+		Stamp.draw(ci, "rules memory %s" % [learner.shown[i]], Vector2(36, 36),
+			_stamp_paint.bind(_paint_small_sandwich.bind(learner.shown[i].duplicate())), p, 0.0, Color.WHITE,
+			Vector2.ONE * (0.9 if n < 3 else 0.62))
 
 
 ## A finished round: the next one is harder; after the top stage, the top stage again.
@@ -784,6 +811,7 @@ func _end_cook() -> void:
 		phase_time = 0.0
 		robot.set_mood("dance", 3.0)
 		robot.celebrate = true
+		talk_lesson(_talk_key(), _talk_thought, {"new": swapped.values()[0]} if not swapped.is_empty() else {})
 		return
 	phase = Phase.RESULTS
 	phase_time = 0.0
@@ -839,7 +867,21 @@ func _scenery_key() -> Array:
 ## What moves, every frame, over the scenery: the bins and what is in them, the recipe card, the plates, the rule
 ## cook, the robot's remembered sandwiches, the bell and the ripples. Each is one picture a frame (Stamp), keyed by
 ## what it shows.
+var _early_pantry: Array = []   # the pantry whose ingredient card pictures were queued (see early_cards)
+
+
 func _draw() -> void:
+	if pantry != _early_pantry:
+		# Every ingredient in the pantry, as a card, made as the pantry is filled: one taken from a bin for the first
+		# time was made then, during play (a missed frame on the table, 29 Dec 2026).
+		_early_pantry = pantry.duplicate()
+		var cards := []
+		for kind in pantry:
+			var c := IngredientCard.new()
+			c.item = make_item(kind)
+			cards.append(c)
+		early_cards(cards)
+	make_early_pics()
 	for i in bin_angles.size():
 		_draw_bin(i)
 	_draw_card()

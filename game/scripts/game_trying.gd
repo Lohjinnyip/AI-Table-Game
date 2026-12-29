@@ -95,6 +95,7 @@ var step_left := 0.0
 var last_result := ""             # treat, splash, tired
 var result_at := -9.0
 var moved := false                # level 3: the treat has moved
+var treat_was := Vector2i(-1, -1)   # level 3: where the treat was before it moved
 var first_after_move: Array[Vector2i] = []   # level 3: where the first try after the move went
 var _tut_target := {}                 # tutorial: treat tile -> the tile the hand suggests
 var cell := CELL                      # this level's tile size (CELL, or CELL_TEAM with 2 to 4 players)
@@ -642,6 +643,7 @@ func _move_treat() -> void:
 	moved = true
 	_tries_at_move = tries
 	streak = 0
+	treat_was = treat_cell()
 	treat.slot = idx(moved_to)
 	treat.squish(1.2)
 	Sfx.play("pop")
@@ -933,7 +935,17 @@ func _paint_scenery() -> void:
 ## What moves, every frame, over the scenery: the glow where the pup expects a treat, its arrows, the start cushion
 ## (on top of the glow, so it stays live), the open outlines, tracks and the pup. First, the kids' lights (stamps).
 ## Speed: the glow and arrows are one draw call, and so are the tracks (see Batch); the rest are stamps.
+var _early_queued := false
+
+
 func _draw() -> void:
+	if not _early_queued:
+		# The pup's glad face and its hearts, made as the level opens (they were made at its first treat, a missed
+		# frame on the table; 29 Dec 2026).
+		_early_queued = true
+		early_pics([["trying pup true", Vector2(40, 50), _paint_pup.bind(true)],
+			["trying pup false", Vector2(40, 50), _paint_pup.bind(false)], ["trying heart", Vector2(8, 8), _paint_heart]])
+	make_early_pics()
 	if team():
 		Players.stamp_part_lights(cv, lights(), TRAY_R)   # first: they were the last thing in the scenery
 	_draw_glow()
@@ -1204,3 +1216,86 @@ func _puddle_pic(ci: CanvasItem) -> void:
 	ci.draw_circle(Vector2(-4, 2), 14.0, col.lightened(0.12))
 	Items._ellipse(ci, Vector2(-12, -9), 9.0, 4.0, Color(1, 1, 1, 0.55), -0.4)
 	ci.draw_circle(Vector2(14, -10), 3.0, Color(1, 1, 1, 0.5))
+
+
+# ---------------------------------------------------------------- the robot's thought bubble
+
+const THINK_R := 62.0      # the thought picture is drawn for a bubble this size (RobotTalk gives about this)
+const THINK_CELL := 14.0   # a tile of the little rug in it
+
+
+## The robot's thought bubble when a level is won (PlayLevel; docs/ROBOT-TALK.md, "7. Robot puppy"): the rug, small,
+## with the way the pup learned as arrows from its start to the treat. Level 2: the puddles it learned to go round.
+## Level 3 and the top stage: the treat where it moved to, and a faint one where it was. All one picture (a stamp,
+## made at the win), so the bubble costs one draw a frame.
+func _talk_thought() -> Callable:
+	var way := learned_way()
+	if way.size() < 2:
+		return Callable()
+	var data := {"way": Array(way), "start": start_cell, "treat": treat_cell(), "puddles": Array(puddle_cells()),
+		"was": treat_was if moved else Vector2i(-1, -1), "tiles": _look()["tiles"]}
+	var key := "trying thought %d" % data.hash()
+	var paint := _paint_thought.bind(data)
+	return func(ci: CanvasItem, at: Vector2, r: float):
+		Stamp.draw(ci, key, Vector2.ONE * THINK_R, paint, at, 0.0, Color.WHITE, Vector2.ONE * (r / THINK_R))
+
+
+## The way the pup has learned: from its start, always the way it expects the most from (as its arrows show), to the
+## treat. If that doesn't get there (it may not, when it was won after MAX_TRIES), its last try if that found the
+## treat, or else the shortest way round the puddles.
+func learned_way() -> Array[Vector2i]:
+	var tc := treat_cell()
+	var wet := puddle_cells()
+	var way: Array[Vector2i] = [start_cell]
+	while way[-1] != tc and way.size() <= GRID * GRID:
+		var s := idx(way[-1])
+		var a := 0
+		for k in range(1, 4):
+			if q[s * 4 + k] > q[s * 4 + a]:
+				a = k
+		var n: Vector2i = way[-1] + DIRS[a]
+		if not on_rug(n) or n in way or n in wet:
+			break   # (a bump, going round in a loop, or a splash: it hasn't learned the whole way)
+		way.append(n)
+	if way[-1] == tc:
+		return way
+	if last_result == "treat" and not path.is_empty() and path[-1] == tc:
+		return path.duplicate()
+	return way_between(start_cell, tc, wet)
+
+
+## The thought picture (see _talk_thought), centred on (0, 0), for a bubble THINK_R across the middle.
+func _paint_thought(ci: CanvasItem, d: Dictionary) -> void:
+	var c := THINK_CELL
+	var o := -Vector2.ONE * GRID * c / 2.0   # the little rug's top left tile corner
+	var at := func(t: Vector2i) -> Vector2: return o + (Vector2(t) + Vector2(0.5, 0.5)) * c
+	Things._soft_poly(ci, _box_poly(o - Vector2(4, 4), -o + Vector2(4, 4)), 4.0, AMBER)   # the rug's border
+	ci.draw_rect(Rect2(o, Vector2.ONE * GRID * c), d["tiles"][0])
+	for y in GRID:
+		for x in GRID:
+			if (x + y) % 2 == 1:
+				ci.draw_rect(Rect2(o + Vector2(x, y) * c, Vector2(c, c)), d["tiles"][1])
+	ci.draw_circle(at.call(MIDDLE), c * 0.45, Robot.PEACH)   # the big robot, in the middle
+	for p in d["puddles"]:
+		ci.draw_circle(at.call(p), c * 0.46, Color("9cc9e8"))
+		ci.draw_circle(at.call(p) + Vector2(-2, -2), c * 0.15, Color(1, 1, 1, 0.55))
+	if d["was"] != Vector2i(-1, -1):   # where the treat was: a faint biscuit
+		ci.draw_circle(at.call(d["was"]), c * 0.42, Color(Color("e8b46a"), 0.4))
+	# The start mat, then the way as arrows (one each step, as the pup's arrows on the rug), then the treat.
+	ci.draw_circle(at.call(d["start"]), c * 0.5, AMBER.lightened(0.55))
+	ci.draw_arc(at.call(d["start"]), c * 0.42, 0, TAU, 16, AMBER, 2.5)
+	ci.draw_circle(at.call(d["start"]), 2.5, AMBER)
+	var way: Array = d["way"]
+	for i in way.size() - 1:
+		var a: Vector2 = at.call(way[i])
+		var b: Vector2 = at.call(way[i + 1])
+		var dir := (b - a).normalized()
+		var tip := (a + b) / 2.0 + dir * 4.5 if i < way.size() - 2 else b - dir * c * 0.5
+		ci.draw_line(tip - dir * c * 0.8, tip - dir * 4.0, ARROW, 3.0)
+		ci.draw_colored_polygon(PackedVector2Array([tip, tip - dir * 6.5 + dir.orthogonal() * 5.0,
+			tip - dir * 6.5 - dir.orthogonal() * 5.0]), ARROW)
+	var t: Vector2 = at.call(d["treat"])
+	ci.draw_circle(t, c * 0.55, Color("e8b46a"))
+	ci.draw_circle(t, c * 0.42, Color("efc685"))
+	for chip in [Vector2(-2.5, -2), Vector2(2.5, -1), Vector2(-0.5, 2.5)]:
+		ci.draw_circle(t + chip, 1.4, Color("8a5a3c"))

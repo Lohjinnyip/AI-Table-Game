@@ -120,6 +120,13 @@ func restart() -> void:
 	match_i = -1
 	robot.celebrate = false
 	robot.set_mood("idle", 0.0)
+	talk_pictures(_talk_key(), _talk_names())
+	talk_goal(_talk_key())
+
+
+## The lines name the first weather kids teach ("What's the move for snow?"); hard has all four from the start.
+func _talk_names() -> Dictionary:
+	return {} if hard else {"weather": "w_" + order[0]}
 
 
 func _start_round_count() -> void:
@@ -250,6 +257,48 @@ func _has_progress() -> bool:
 	return stage != "teach" or memory.examples.size() > 0 or round_i > 0
 
 
+## This level's key for the robot's lines (TalkLines): world 2's level 5, or its hard stage 6.
+func _talk_key() -> String:
+	return "training.top" if hard else "training.5"
+
+
+## The robot's thought bubble when the level is won: each weather, with a move the kids taught for it under it.
+func _talk_thought() -> Callable:
+	var shown := []   # [weather, move points (centred, about -2..2)]
+	for w in weathers:
+		for e in memory.examples:
+			if e["weather"] == w:
+				shown.append([w, e["fwd"]["pos"]])
+				break
+	# Two weathers side by side; three or four in a 2 x 2 grid, each weather with its move just right of it.
+	return func(ci: CanvasItem, at: Vector2, r: float):
+		var n := shown.size()
+		var was := cv
+		cv = ci
+		for i in n:
+			var icon: Vector2
+			var move: Vector2
+			var size := r * 0.62
+			var k := r * 0.16
+			if n <= 2:
+				var x := at.x + (i - (n - 1) / 2.0) * r * 0.95
+				icon = Vector2(x, at.y - r * 0.3)
+				move = Vector2(x, at.y + r * 0.48)
+			else:
+				var cell := at + Vector2((i % 2 - 0.5) * r * 0.98, (i / 2 - 0.5) * r * 0.9)
+				icon = cell + Vector2(-r * 0.2, 0)
+				move = cell + Vector2(r * 0.24, 0)
+				size = r * 0.34
+				k = r * 0.13
+			draw_weather(shown[i][0], icon, size)
+			var pts := PackedVector2Array()
+			for p: Vector2 in shown[i][1]:
+				pts.append(move + p * k)
+			if pts.size() > 1:
+				ci.draw_polyline(pts, Color("6b4f3a"), 3.0, true)
+		cv = was
+
+
 ## A round's dance is over (or the robot was tapped): the next round, or after the hard one the level is done.
 func _end_round() -> void:
 	if round_i < ROUND_SIZES.size() - 1:
@@ -269,6 +318,8 @@ func _step(_delta: float) -> void:
 		phase_time = 0.0
 		robot.celebrate = true
 		robot.set_mood("dance", 2.0)
+		if round_i >= ROUND_SIZES.size() - 1:   # the level's last round: the robot's lesson
+			talk_lesson(_talk_key(), _talk_thought())
 	if stage == "done" and phase_time > (ROUND_PAUSE if round_i < ROUND_SIZES.size() - 1 else DONE_SECONDS):
 		_end_round()
 

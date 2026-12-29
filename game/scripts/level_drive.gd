@@ -130,6 +130,8 @@ func restart() -> void:
 	robot.celebrate = false
 	robot.set_mood("idle", 0.0)
 	_start_teach()
+	talk_pictures("training.4")
+	talk_goal("training.4")
 
 
 ## Reads Players: one slice per kid, and where neighbouring slices meet (the hand-over marks).
@@ -331,6 +333,19 @@ func _finish() -> void:
 	stage = "done"
 	phase_time = 0.0
 	robot.set_mood("dance", 2.0)
+	# The robot's thought: the way the kids drove the last road, small (the robot copied it).
+	var path := PackedVector2Array()
+	for m in kid_trail:
+		path.append(point(m.x, m.y) - CENTRE)
+	talk_lesson("training.4", func(ci: CanvasItem, at: Vector2, r: float):
+		if path.size() < 2:
+			return
+		var k := r * 0.95 / 480.0
+		var pts := PackedVector2Array()
+		for p in path:
+			pts.append(at + p * k)
+		ci.draw_polyline(pts, Color("c9b8a4"), 7.0, true)
+		ci.draw_polyline(pts, Color("f2a649"), 3.5, true))
 
 
 # ---------------------------------------------------------------- hooks

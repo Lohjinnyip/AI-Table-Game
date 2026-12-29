@@ -21,8 +21,12 @@ func clear() -> void:
 	examples.clear()
 
 
-func add(item: Dictionary, label: bool) -> void:
-	examples.append({"item": item, "label": label, "features": Items.features(item)})
+## `seat`: the seat of the kid who taught it (Players; -1 for none), so the robot's memory can show whose it is.
+func add(item: Dictionary, label: bool, seat := -1) -> void:
+	var e := {"item": item, "label": label, "features": Items.features(item)}
+	if seat >= 0:
+		e["seat"] = seat
+	examples.append(e)
 
 
 func count(label: bool) -> int:

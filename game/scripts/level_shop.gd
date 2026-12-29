@@ -89,6 +89,22 @@ var wrong := 0                         # the robot's "no thanks" serves
 var results: Array[String] = []        # "right" (the robot served it) or "fixed" (kids helped)
 ## true: any fruit can come, as before (the checks use this). false: each round has its own stock (make_stock).
 var fixed := false
+## Whose example (the user, 29 Dec 2026, from test shots: "go with seat colours, keep the words, build it"): the seat of
+## the kid handing a fruit over, while the robot sees it (-1: the robot's own serve, or 1 player). See _hand.
+var _hand_seat := -1
+## "It looked like this one!": after a wrong serve, the fruit it got wrong (per robot), for the dashed line to the
+## memory that fooled it while that memory glows (Robot.why); the words are said once a round (_why_said).
+const WHY_KEY := "training.why"
+var _why_cards: Array = []
+var _why_said := false
+## The robot's first go (level 1 only, as play starts): before it is taught anything it has a go at an apple customer
+## and gets it wrong (its memory is empty: it can only guess). When it serves, that customer comes back first, and it
+## gets it right; the win's thought shows both (_talk_thought). Off in headless runs, so the checks play as before
+## (a check turns it on). {step: wait, think, hand, no, done; t; card; spot; kind; animal; back; right}
+static var first_go_on := DisplayServer.get_name() != "headless"
+const FIRST_GO_PAUSE := 0.6     # seconds after the robot's question before it has its go
+var first_go := {"step": "done"}
+var _last_right := {}           # the last fruit the robot served right (the win's thought, if its customer never came back)
 ## This round's shelf: {teach_yes, teach_no, try_yes, try_no} (kinds), or empty for any fruit.
 var stock := {}
 
@@ -101,6 +117,8 @@ func _ready() -> void:
 	robot = robots[0]
 	learner = learners[0]
 	restart()
+	if Players.count >= 2:
+		add_child(SeatMarks.new())   # each kid's colour at their edge, to match the dots on their memories
 
 
 ## Level 1: one robot in the middle. Level 2 overrides this with two.
@@ -137,6 +155,85 @@ func restart() -> void:
 	robot.set_mood("idle", 0.0)
 	stock = {} if fixed else make_stock()
 	_reset_belt()
+	_why_cards.clear()
+	for r in robots:
+		_why_cards.append(null)
+		r.why = null
+	_why_said = false
+	_last_right = {}
+	first_go = {"step": "wait", "t": 0.0} if _first_go_level() else {"step": "done"}
+	talk_pictures(_talk_key(), _talk_names(), _talk_later())
+	_early_seat_pics()
+	talk_goal(_talk_key())
+
+
+## Pictures shown during play for whose example and "It looked like this one!", made as the level opens: the seat
+## dots (2 to 4 players), the glowing ring and the words.
+func _early_seat_pics() -> void:
+	var pics := []
+	if seated:
+		for i in Players.count:
+			var seat := i
+			pics.append([Robot.seat_dot_key(seat), Vector2.ONE * (Robot.SEAT_DOT_R + 3.0),
+				func(): Robot.paint_seat_dot(cv, seat)])
+	pics.append([Robot.WHY_RING_KEY, Vector2.ONE * (Robot.WHY_RING_R + 4.0), func(): Robot.paint_why_ring(cv)])
+	if RobotTalk.on and not _why_said:
+		for pic in talk.pictures([TalkLines.text(WHY_KEY, "say", lang)]):
+			var paint: Callable = pic[2]
+			pics.append([pic[0], pic[1], func(): paint.call(cv)])
+	early_pics(pics)
+
+
+## This level's key for the robot's lines (TalkLines; the levels built on this one have their own).
+func _talk_key() -> String:
+	return "training.1"
+
+
+## The robot's thought bubble when the level is won: its first go (wrong, crossed) and now (right, ticked), after its
+## first go; else the apples it was shown, over the fruit that weren't apples.
+func _talk_thought() -> Callable:
+	if first_go.has("kind") and (first_go.has("right") or not _last_right.is_empty()):
+		return before_after(Items.plain(first_go["kind"]), first_go.get("right", _last_right))
+	var yes := []
+	var no := []
+	for e in learner.examples:
+		(yes if e["label"] else no).append(e["item"])
+	return talk_rows([yes, no], [Color("8cc084"), Color("e27d8c")])
+
+
+## A thought picture of "before and after": the thing it first picked (crossed), an arrow, and now (ticked).
+static func before_after(before: Dictionary, after: Dictionary) -> Callable:
+	var was := Items.look(before)
+	var now := Items.look(after)
+	return func(ci: CanvasItem, at: Vector2, r: float):
+		var l := at + Vector2(-r * 0.5, -r * 0.05)
+		var rr := at + Vector2(r * 0.5, -r * 0.05)
+		Items.stamp(ci, was, l, r * 0.3)
+		Items.stamp(ci, now, rr, r * 0.3)
+		var brown := Color("c79a6b")
+		ci.draw_line(at + Vector2(-r * 0.12, -r * 0.05), at + Vector2(r * 0.1, -r * 0.05), brown, 5.0)
+		ci.draw_colored_polygon(PackedVector2Array([at + Vector2(r * 0.2, -r * 0.05), at + Vector2(r * 0.08, -r * 0.17),
+			at + Vector2(r * 0.08, r * 0.07)]), brown)
+		var y := at.y + r * 0.45
+		var red := Color("e27d8c")
+		ci.draw_line(Vector2(l.x - 11, y - 11), Vector2(l.x + 11, y + 11), red, 6.0)
+		ci.draw_line(Vector2(l.x + 11, y - 11), Vector2(l.x - 11, y + 11), red, 6.0)
+		ci.draw_polyline(PackedVector2Array([Vector2(rr.x - 13, y), Vector2(rr.x - 3, y + 10), Vector2(rr.x + 14, y - 11)]),
+			Color("6fa866"), 6.0)
+
+
+## A thought picture of rows of things (up to 4 a row), each row after a little dot in its colour (`marks`).
+func talk_rows(rows: Array, marks: Array) -> Callable:
+	var shown := []
+	for row in rows:
+		shown.append((row as Array).slice(0, 4))
+	return func(ci: CanvasItem, at: Vector2, r: float):
+		for j in shown.size():
+			var y := at.y + (j - (shown.size() - 1) / 2.0) * r * 0.72
+			if j < marks.size():
+				ci.draw_circle(Vector2(at.x - r * 1.0, y), r * 0.09, marks[j])
+			for i in shown[j].size():
+				Items.stamp(ci, shown[j][i], Vector2(at.x - r * 0.62 + i * r * 0.5, y), r * 0.23)
 
 
 # ---------------------------------------------------------------- the stock (a new shelf every run)
@@ -412,6 +509,10 @@ func _new_customer(b: int) -> void:
 			pool.erase(customers[k]["animal"])
 	var want := _next_wish()
 	customers[b] = {"animal": pool[randi() % pool.size()], "want": want, "state": "walk", "t": 0.0, "refused": []}
+	if phase == Phase.TRY and first_go.has("animal") and not first_go.has("back") and first_go["animal"] in pool:
+		customers[b]["animal"] = first_go["animal"]   # the robot's first go: the same customer, now it has learned
+		customers[b]["back"] = true
+		first_go["back"] = true
 	_make_sure_on_belt(want)
 
 
@@ -560,7 +661,7 @@ func _tutorial_on() -> bool:
 
 
 func _hand_ready() -> bool:
-	return phase == Phase.TEACH
+	return phase == Phase.TEACH and first_go["step"] == "done"
 
 
 ## Which level (BeltLevel: the guided round's words; only world 2's first level has a guided round, _tutorial_on).
@@ -620,7 +721,9 @@ func _hand(c: Card, b: int, by_robot: bool, r := 0) -> void:
 	var item: Dictionary = c.item
 	var ok := wants(item, cu["want"])
 	var first_try: bool = cu["refused"].is_empty()
+	_hand_seat = b if seated and not by_robot else -1   # each customer stands at its own kid's seat
 	_robot_sees(item, by_robot, r)
+	_hand_seat = -1
 	if by_robot:
 		_robot_served(r, ok, first_try)
 	if ok and not by_robot and phase == Phase.TEACH and b < part_in.size():
@@ -638,6 +741,10 @@ func _hand(c: Card, b: int, by_robot: bool, r := 0) -> void:
 		if by_robot:
 			right += 1
 			robots[r].set_mood("happy", 0.9)
+			if phase == Phase.TRY and cu["want"] == "apple":
+				_last_right = item
+				if cu.get("back", false) and not first_go.has("right"):
+					first_go["right"] = item
 	else:
 		cu["state"] = "no"
 		cu["t"] = 0.0
@@ -647,6 +754,7 @@ func _hand(c: Card, b: int, by_robot: bool, r := 0) -> void:
 		if by_robot:
 			wrong += 1
 			robots[r].set_mood("oops", 1.0)
+			_show_why(r, c)
 	if by_robot:
 		serves[r] = {}
 		serve_waits[r] = 0.0
@@ -663,7 +771,7 @@ func _robot_sees(item: Dictionary, by_robot: bool, _r := 0) -> void:
 	if phase == Phase.TEACH:
 		if learner.count(label) >= KEEP_EACH:
 			return
-		learner.add(item, label)
+		learner.add(item, label, _hand_seat)
 		robot.look_at_pos = robot.position + robot.memory_pos(learner.examples.size() - 1)
 		robot.set_mood("happy", 0.5)
 		if learner.count(true) >= TEACH_EACH and learner.count(false) >= TEACH_EACH:
@@ -671,7 +779,112 @@ func _robot_sees(item: Dictionary, by_robot: bool, _r := 0) -> void:
 	elif by_robot or not label or learner.predict(item)["label"] != label:
 		# Serving: a "no thanks", or an apple the robot wouldn't have picked, teaches it something new.
 		learner.forget_wrong(item["kind"], label)
-		learner.add(item, label)
+		learner.add(item, label, _hand_seat)
+
+
+## Robot `r` got fruit `c` wrong: the memory that fooled it glows, with a dashed line from the fruit, and (once a
+## round) it says "It looked like this one!". It really chose by that memory (the most alike one: Learner.predict).
+func _show_why(r: int, c: Card) -> void:
+	var ex = serves[r].get("ex")
+	if ex == null or not learners[r].examples.any(func(e): return is_same(e, ex)):
+		return
+	robots[r].why = ex
+	robots[r].why_left = Robot.WHY_SECONDS
+	_why_cards[r] = c
+	if not _why_said:
+		_why_said = true
+		talk.say(TalkLines.text(WHY_KEY, "say", lang))
+
+
+## Where robot `r`'s memory `ex` is drawn (level coordinates), or INF if it no longer remembers it.
+func _memory_spot(r: int, ex: Variant) -> Vector2:
+	var ex_list: Array = learners[r].examples
+	for i in ex_list.size():
+		if is_same(ex_list[i], ex):
+			return robots[r].position + robots[r].memory_pos(i)
+	return Vector2.INF
+
+
+## World 2's first level has the robot's first go (see first_go); levels 2 and 3 extend this script and don't.
+func _first_go_level() -> bool:
+	return first_go_on and (get_script() as Script).resource_path.get_file() == "level_shop.gd"
+
+
+## The robot's first go: after its question, it picks a fruit that isn't an apple for an apple customer (it knows
+## nothing yet, so it guesses), thinks a moment with a "?", hands it over, and the customer says no. Kids teaching
+## first, or serving that customer meanwhile, simply skip it.
+func _step_first_go(delta: float) -> void:
+	var step: String = first_go["step"]
+	if step == "done":
+		return
+	first_go["t"] += delta
+	match step:
+		"wait":
+			if not learner.examples.is_empty():
+				first_go = {"step": "done"}
+				return
+			if talk.reading():
+				first_go["t"] = 0.0
+				return
+			if first_go["t"] < FIRST_GO_PAUSE:
+				return
+			for b in spot_n:
+				var cu = customers[b]
+				if cu == null or cu["state"] != "wait" or cu["want"] != "apple":
+					continue
+				var pick: Card = null
+				for c in belt:
+					if c.state == "belt" and not wants(c.item, "apple") and (pick == null or
+							c.position.distance_to(spot_pos(b)) < pick.position.distance_to(spot_pos(b))):
+						pick = c
+				if pick == null:
+					return
+				pick.state = "picked"
+				pick.target_scale = 1.15
+				pick.glow = THINK_SECONDS
+				pick.question = true
+				robot.look_at_pos = pick.position
+				robot.set_mood("think", THINK_SECONDS)
+				first_go = {"step": "think", "t": 0.0, "card": pick, "spot": b, "kind": pick.item["kind"],
+					"animal": cu["animal"]}
+				return
+		"think":
+			var c: Card = first_go["card"]
+			var b: int = first_go["spot"]
+			if not is_instance_valid(c):
+				first_go = {"step": "done"}
+				return
+			if not is_waiting(b):   # a kid served that customer meanwhile
+				c.question = false
+				_back_on_belt(c)
+				first_go = {"step": "done"}
+				return
+			if first_go["t"] >= THINK_SECONDS:
+				c.question = false
+				belt.erase(c)
+				robot.look_at_pos = spot_pos(b)
+				first_go["step"] = "hand"
+				_fly(c, hand_pos(b), _first_go_hand.bind(c, b))
+		"no":
+			if first_go["t"] >= NO_SECONDS:
+				first_go["step"] = "done"
+
+
+## The robot's first go reaches the customer: a polite no. It is only a guess, so it teaches the robot nothing (the
+## kids' examples do that), and it doesn't count as a wrong serve.
+func _first_go_hand(c: Card, b: int) -> void:
+	if not is_instance_valid(c):
+		first_go["step"] = "done"
+		return
+	var cu = customers[b]
+	if cu != null and is_waiting(b):
+		cu["state"] = "no"
+		cu["t"] = 0.0
+		robot.set_mood("oops", 1.0)
+	c.wobble = 0.5
+	_back_on_belt(c)
+	first_go["step"] = "no"
+	first_go["t"] = 0.0
 
 
 # ---------------------------------------------------------------- play
@@ -680,6 +893,7 @@ func _step(delta: float) -> void:
 	_step_customers(delta)
 	match phase:
 		Phase.TEACH:
+			_step_first_go(delta)
 			_move_belt(delta, true)
 			var a := learner.count(true)
 			var n := learner.count(false)
@@ -763,6 +977,14 @@ func serving_robots() -> Array[int]:
 
 ## Which waiting customer robot `r` serves next (-1 for none): level 1, any apple customer nobody is serving yet.
 func _spot_for(r: int) -> int:
+	for b in spot_n:   # the robot's first-go customer, back again, first (see first_go): it waits while they walk up
+		var cu = customers[b]
+		if cu == null or not cu.get("back", false) or first_go.has("right"):
+			continue
+		if cu["state"] == "walk":
+			return -1
+		if cu["state"] == "wait" and cu["want"] == "apple" and not serves.any(func(sv): return sv.get("spot", -1) == b):
+			return b
 	for b in spot_n:
 		var cu = customers[b]
 		if cu == null or cu["state"] != "wait" or cu["want"] != "apple":
@@ -835,7 +1057,8 @@ func _choose(b: int, r := 0) -> void:
 	robots[r].highlight = best_pred["index"]
 	robots[r].look_at_pos = best.position
 	robots[r].set_mood("think", THINK_SECONDS)
-	serves[r] = {"card": best, "spot": b, "step": "think", "t": 0.0, "pred": best_pred}
+	serves[r] = {"card": best, "spot": b, "step": "think", "t": 0.0, "pred": best_pred,
+		"ex": l.examples[best_pred["index"]] if best_pred["index"] >= 0 else null}   # (for _show_why)
 
 
 func _apple_distance(item: Dictionary, l: Learner) -> float:
@@ -866,6 +1089,7 @@ func _finish() -> void:
 	phase_time = 0.0
 	robot.set_mood("dance", 3.0)
 	robot.celebrate = true
+	talk_lesson(_talk_key(), _talk_thought(), _talk_won_names())
 	for b in spot_n:
 		if customers[b] != null and customers[b]["state"] != "happy":
 			customers[b]["state"] = "leave"
@@ -876,7 +1100,21 @@ func _finish() -> void:
 
 ## What moves, every frame, over the scenery and the shelf (see _shelf_layer): the touch ripples, the customers, the
 ## robot's dashed "this reminded me" line, the part lights and the result dots.
+var _early_trim := Color(0, 0, 0, 0)   # the shop trim whose customer pictures were queued (see early_pics)
+
+
 func _draw() -> void:
+	var trim: Color = _shop_look()["trim"]
+	if trim != _early_trim:
+		# Every customer, on its mat and alone (shaking its head), made as the level opens: each new animal was made
+		# when it first came in or was handed a fruit, a missed frame on the table (29 Dec 2026).
+		_early_trim = trim
+		var pics := []
+		for a in animals():
+			pics.append(["shop customer %s %s" % [a, trim.to_html()], Vector2.ONE * 70.0, _paint_customer.bind(a, trim, 0)])
+			pics.append(["shop animal %s" % a, Vector2.ONE * 70.0, _paint_animal.bind(a)])
+		early_pics(pics)
+	make_early_pics()
 	for rp in ripples:
 		var k: float = rp[1] / 0.6
 		cv.draw_arc(rp[0], 20 + 50 * k, 0, TAU, 32, Color(1, 1, 1, 0.7 * (1.0 - k)), 4.0)
@@ -889,6 +1127,14 @@ func _draw() -> void:
 		var sv: Dictionary = serves[r]
 		if sv.get("step", "") == "think" and is_instance_valid(sv["card"]) and sv["pred"]["index"] >= 0:
 			_dashed_line(sv["card"].position, robots[r].position + robots[r].memory_pos(sv["pred"]["index"]), Color("eeb050"), 5.0)
+	# After a wrong serve: from the fruit to the memory that fooled it, while that memory glows (see _show_why).
+	for r in mini(_why_cards.size(), robots.size()):
+		var wc = _why_cards[r]
+		if robots[r].why == null or wc == null or not is_instance_valid(wc):
+			continue
+		var mp := _memory_spot(r, robots[r].why)
+		if mp != Vector2.INF:
+			_dashed_line(wc.position, mp, Color("eeb050"), 5.0)
 	if seated and phase == Phase.TEACH:
 		_draw_part_lights(part_in, PART_LIGHT_R)
 	if phase == Phase.DONE:

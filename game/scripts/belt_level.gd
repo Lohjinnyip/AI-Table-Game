@@ -89,6 +89,10 @@ var hand: TutorialHand
 var goal_at := 0.0           # when a goal was last reached (or the first level began): the tutorial hand waits from here
 var demo := ""               # "words" while "How to play" shows at the start of the guided round, else ""
 var banner: HowToPlay        # the "How to play" words
+var talk: RobotTalk          # the robot's goal and lesson lines (talk_goal, talk_lesson)
+## Lines already said this visit ("<key> <part>"): each is said once, until the menu opens or the table goes idle.
+static var talked := {}
+var _done_held := false      # _done() waits while the lesson is still being read
 var _demo_for: Variant = null   # the level the words last showed for (_demo_level())
 var _demo_t := 0.0
 var _down := {}              # real fingers this level listens to: touch index -> last position (level frame)
@@ -126,6 +130,9 @@ func _ready() -> void:
 	banner = HowToPlay.new()
 	banner.lang = lang
 	add_child(banner)
+	talk = RobotTalk.new()
+	talk.lang = lang
+	add_child(talk)
 
 
 ## Turns the whole level round the centre of the table (its children turn with it, and touches are turned back
@@ -170,6 +177,74 @@ func _stamp_paint(ci: CanvasItem, fn: Callable) -> void:
 	cv = ci
 	fn.call()
 	cv = was
+
+
+var _early: Array = []        # pictures still to make as the level opens (see early_pics)
+var _early_made: Array = []   # keys early_pics started, so a level closed meanwhile leaves none half made
+const EARLY_PER_FRAME := 12   # many a frame: a page is redrawn once a frame however many go on it (see Stamp)
+
+
+## Pictures this level shows during play that would otherwise first be made then (a missed frame on the table, 29 Dec
+## 2026): [key, half, fn] each, as for stamp(). They are made unseen as the level opens (make_early_pics, from the
+## level's _draw), where a hitch is allowed, and kept while the level is there.
+func early_pics(pics: Array) -> void:
+	_early.append_array(pics)
+	if not tree_exiting.is_connected(_forget_early):
+		tree_exiting.connect(_forget_early)
+
+
+var _early_cards: Array[Card] = []   # cards (never shown) whose pictures are still being made (see early_cards)
+
+
+## Like early_pics, for cards this level will deal during play: their pictures (resting and lifted, Card.premake)
+## are made as the level opens. Pass cards made for this (never shown, not in the tree); they are freed when done.
+func early_cards(cards: Array) -> void:
+	for c in cards:
+		_early_cards.append(c)
+	if not tree_exiting.is_connected(_forget_early):
+		tree_exiting.connect(_forget_early)
+
+
+## Call first thing in the level's _draw: makes up to EARLY_PER_FRAME of early_pics' and early_cards' pictures.
+func make_early_pics() -> void:
+	if _early.is_empty() and _early_cards.is_empty():
+		return
+	Stamp.allow_more(EARLY_PER_FRAME)
+	var started := 0
+	var still: Array[Card] = []
+	for c in _early_cards:
+		if started < EARLY_PER_FRAME:
+			started += c.premake(cv, self)
+		if c.premade():
+			c.free()
+		else:
+			still.append(c)
+	_early_cards = still
+	while not _early.is_empty() and started < EARLY_PER_FRAME:
+		var pic: Array = _early[0]
+		if not Stamp.has(pic[0]):
+			Stamp.draw(cv, pic[0], pic[1], _stamp_paint.bind(pic[2]), CENTRE, 0.0, Color(1, 1, 1, 0))   # unseen
+			if not Stamp.has(pic[0]):
+				return   # this frame's limit was used up elsewhere: next frame
+			started += 1
+			_early_made.append(pic[0])
+		if not Stamp._keep.has(pic[0]):   # (one kept for good stays so)
+			Stamp.keep(pic[0], self)
+		_early.pop_front()
+
+
+func _forget_early() -> void:
+	for key in _early_made:   # its painter needs this level: a half-made one would stay blank
+		if Stamp.has(key) and not Stamp.is_ready(key):
+			Stamp.forget(key)
+	_early_made.clear()
+	for c in _early_cards:   # (their painters are these cards)
+		if is_instance_valid(c):
+			for key in c._premake_keys():
+				if Stamp.has(key) and not Stamp.is_ready(key):
+					Stamp.forget(key)
+			c.free()
+	_early_cards.clear()
 
 
 ## Start the level from the beginning.
@@ -273,12 +348,112 @@ func facing(p: Vector2) -> float:
 	return (p - CENTRE).angle() - PI / 2.0 if p.distance_to(CENTRE) > 1.0 else 0.0
 
 
-## The level is done: let the world move on, or start again if this level runs on its own.
+## The level is done: let the world move on, or start again if this level runs on its own. While the robot's lesson
+## is still being read, it waits for it (_process), so nobody misses the point of the level.
 func _done() -> void:
+	if talk != null and talk.reading():
+		_done_held = true
+		return
+	_done_held = false
 	if finished.get_connections().is_empty():
 		restart()
 	else:
 		finished.emit()
+
+
+# ---------------------------------------------------------------- the robot's goal and lesson lines
+# The user, 29 Dec 2026 (from a review: "ai driven, very brief context, what is the point, does the kid learn what is
+# the game about"): the robot says what each level is for as it opens, and what AI idea it showed when it is won, in
+# a speech bubble at every seat, with a thought bubble of what it learned (RobotTalk; the words: TalkLines).
+# A level calls talk_pictures(key) as it opens, talk_goal(key) when play starts and talk_lesson(key, picture) when
+# it is won. Keys: "<world id>.<level>" ("top" for the stage that repeats).
+
+## Pick level `key`'s wording and make the pictures of its two lines as the level opens (early_pics), so neither is
+## made during play. `names`: this round's things for the lines' {slots} (TalkLines.text), known now. `later`: names
+## the lesson may add once the kids have played (a rule they chose), one set per maybe; each one's lesson is made now.
+func talk_pictures(key: String, names := {}, later := []) -> void:
+	var need := names.duplicate()
+	if not later.is_empty():
+		need.merge(later[0])
+	var fit := TalkLines.fitting(key, need)
+	var i: int = fit[_talk_rng.randi() % fit.size()] if not fit.is_empty() else 0
+	_talk_pick[key] = {"i": i, "names": names}
+	if not RobotTalk.on or (talked.has(key + " goal") and talked.has(key + " lesson")):
+		return   # (both said already: a top stage starting again needs no pictures, nor the hitch of making them)
+	var texts := [_talk_text(key, "goal"), _talk_text(key, "lesson")]
+	for more in later:
+		texts.append(_talk_text(key, "lesson", more))
+	var pics := []
+	for pic in talk.pictures(texts):
+		var paint: Callable = pic[2]
+		pics.append([pic[0], pic[1], func(): paint.call(cv)])
+	early_pics(pics)
+
+
+## The robot says what level `key` is for (once this visit).
+func talk_goal(key: String) -> void:
+	_talk(key, "goal", Callable())
+
+
+## The robot says what AI idea level `key` showed (once this visit). `thought`: Callable(ci, centre, radius) drawing
+## what it learned, from what the kids did, inside its thought bubble; or none. `names`: the round's things learned in
+## play (one of talk_pictures' `later`), added to those it opened with.
+func talk_lesson(key: String, thought := Callable(), names := {}) -> void:
+	_talk(key, "lesson", thought, names)
+
+
+## This level's things for its lines' {slots} (TalkLines.NAMES ids or {en, ms, zh}), known as it starts; a level
+## overrides this (the user: "the stage should be apple then it should display the question of what is apple").
+func _talk_names() -> Dictionary:
+	return {}
+
+
+## Names the lesson may add once the kids have played, one Dictionary per maybe (BeltLevel.talk_pictures `later`).
+func _talk_later() -> Array:
+	return []
+
+
+## Which of _talk_later's names came true, as the level is won; {} if none.
+func _talk_won_names() -> Dictionary:
+	return {}
+
+
+var _talk_pick := {}   # key -> {i: the wording picked as the level opened, names: its things}
+## Its own dice, so picking a wording never changes the rounds the game's random picks make.
+static var _talk_rng := RandomNumberGenerator.new()
+
+
+## Level `key`'s `part` in the wording picked as it opened, with its names (and `more`).
+func _talk_text(key: String, part: String, more := {}) -> String:
+	var pick: Dictionary = _talk_pick.get(key, {"i": 0, "names": {}})
+	var names: Dictionary = pick["names"].duplicate()
+	names.merge(more, true)
+	var t := TalkLines.text(key, part, lang, pick["i"], names)
+	if t.contains("{"):
+		for i in TalkLines.fitting(key, names):
+			return TalkLines.text(key, part, lang, i, names)
+		return ""
+	return t
+
+
+func _talk(key: String, part: String, thought: Callable, more := {}) -> void:
+	var id := key + " " + part
+	if talked.has(id) or talk == null:
+		return
+	talked[id] = true
+	talk.say(_talk_text(key, part, more), thought)
+
+
+## Once a frame: the bubbles' tails follow the robot, and a level that was done goes on once its lesson is read.
+func _update_talk() -> void:
+	if talk == null:
+		return
+	if talk.busy():
+		var rs := _robots()
+		if not rs.is_empty():
+			talk.speaker = rs[0].position
+	if _done_held and not talk.reading():
+		_done()
 
 
 func _new_card(item: Dictionary, at: Vector2) -> Card:
@@ -669,11 +844,14 @@ func _process(delta: float) -> void:
 	_update_basket_hints(delta)
 	_check_purring()
 	_step(delta)
+	_update_talk()
 	_update_tutorial(delta)
 	# Nobody has touched for a while: start fresh for the next visitors.
 	if time - last_touch > IDLE_RESET and _has_progress():
 		last_touch = time
 		_demo_for = null   # the next visitors see "How to play" again
+		talked.clear()     # and hear the robot's lines again
+		talk.clear()
 		if idle.get_connections().is_empty():
 			restart()
 		else:
@@ -698,7 +876,7 @@ func _update_tutorial(delta: float) -> void:
 		if _demo_t >= GUIDE_WORDS:
 			demo = ""
 			banner.on = false
-	if not _tutorial_on():
+	if not _tutorial_on() or talk.reading():   # (the robot's goal line first, then "How to play" and the hand)
 		goal_at = time
 		hand.showing = false
 		return

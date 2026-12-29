@@ -51,8 +51,35 @@ static func make(kind: String) -> Dictionary:
 		return Things.make(kind)
 	var k: Dictionary = KINDS[kind]
 	var c: Color = k["colour"]
+	var base := c
 	c = c.lightened(randf_range(0.0, 0.1)) if randf() < 0.5 else c.darkened(randf_range(0.0, 0.1))
-	return {"kind": kind, "apple": k["apple"], "colour": c, "size": k["size"] * randf_range(0.93, 1.07)}
+	# plain_*: the card's picture (see Card._pic): the change is for the robot, too small to see.
+	return {"kind": kind, "apple": k["apple"], "colour": c, "size": k["size"] * randf_range(0.93, 1.07),
+		"plain_colour": base, "plain_size": k["size"]}
+
+
+## A piece as Items.look shows it, with no random numbers used: for making its picture ahead (BeltLevel.early_cards)
+## without changing what the game's random numbers deal next.
+static func plain(kind: String) -> Dictionary:
+	if not KINDS.has(kind):
+		return Things.plain(kind)
+	var k: Dictionary = KINDS[kind]
+	return {"kind": kind, "apple": k["apple"], "colour": k["colour"], "size": k["size"]}
+
+
+## How a piece is drawn on a picture made once (a card, a robot's memory, a garden plant): from Items.make or
+## Things.make, in its plain colour and size (29 Dec 2026). Its small random change is for the robot and too small
+## to see; with it, every piece was a picture of its own, made during play (a missed frame on the table each time).
+## Anything else comes back as it is.
+static func look(item: Dictionary) -> Dictionary:
+	if not item.has("plain_colour"):
+		return item
+	var p := item.duplicate()
+	p["colour"] = item["plain_colour"]
+	p["size"] = item["plain_size"]
+	p.erase("plain_colour")
+	p.erase("plain_size")
+	return p
 
 
 ## The clues the robot sees: colour (r, g, b), roundness, stem, leaf, size, pattern, and redness

@@ -2,6 +2,490 @@
 
 Newest first. Each entry: what was asked, what changed, what is still open.
 
+## 29 Dec 2026: robot lines vary, and name this round's things
+
+**Asked:** "now i thought there is variations on each level and their goals so it doesnt feel repeatitive, then why
+is the dialog the same for each leave", then "go with both, name things and vary the wording. then it must be the
+same answer as the variation of the stage answer. example the stage should be apple then it should display the
+question of what is apple".
+
+**Changed:**
+- `scripts/talk_lines.gd`:
+  - Every level now has 3 wordings (177 in all), each a question with its own answer, in EN, MS and ZH.
+  - Lines can hold `{slots}` (`{veg}`, `{bug}`, `{rule}`...), filled from a new `NAMES` table: 126 things in three
+    languages, with English plurals (`{veg+s}`).
+  - `colour_id()` names a colour by its hue, as a child would; nearest-colour matching called lavender "blue".
+  - `text()` keeps its old form; `pick` and `names` are new, optional arguments. The Godot session's `training.why`
+    is kept as it was.
+- `scripts/belt_level.gd`:
+  - `talk_pictures(key, names, later)` picks the wording as the level opens, among those its names can fill. It uses
+    its own dice, so the game's random rounds are unchanged. The answer uses the same wording and names.
+  - `later`: a name the kids choose in play (the rule, the delivered filling). Every possible answer's picture is made
+    as the level opens, so none is made during play.
+  - A line never shows a raw `{slot}`: it falls back to a wording that needs no names.
+  - `_talk_names()`, `_talk_later()` and `_talk_won_names()` are hooks a level overrides; PlayLevel calls them.
+- What each level names (this session):
+  - World 1: the filling a delivery brought ("I used fish.").
+  - Fruit shop level 3: the rule chosen ("Kamu pilih buah merah").
+  - Magic moves: the first weather taught ("彩虹用什么动作？").
+  - Robot gardener: its vegetable and the colour it never saw ("Did I water every pumpkin?" → "Now I know green
+    pumpkins too.").
+  - Dress the doll: the weather or pieces it was never shown ("测试让我知道晴天要穿什么。").
+  - Flower meadow: a plant (level 1) and the two colours (level 3).
+- The Art session wired its games (see its note to this session): Bug hunt (the bug, and colour in round 2), Train
+  ride level 1 (two shapes), Rock pool levels 1 and 2 (the animals), Pet show level 2 (the pet and its wrong name),
+  Art table level 3 and top (the new doodles), Make a critter levels 2 and 3 (the wish's colour, its hat).
+- `docs/ROBOT-TALK.md`: all three wordings per level, the slots per world, and the names table.
+
+**Checks:**
+- Pass: check_language, check_rules(_players), check_shop, _more, _rule, _players, _random, _teach,
+  check_drive_players/_random, check_weather_players/_random, check_missing(_players/_random),
+  check_testing(_players/_random), check_groups(_players) and check_world.
+- The Art session's checks for games 3, 6–10, 12–14 pass with the same counts.
+- A scratch check filled all 177 wordings in three languages with sample names: no raw slot, no empty line.
+- Window captures (World 1, Fruit shop 3, Magic moves, Robot gardener, Dress the doll; EN, MS and ZH) show the named
+  question, and the matching answer with the same name.
+
+**Still open:**
+- The user to check the new wordings and names, the Malay and Chinese most.
+- The top stage still says its lines only on its first run each visit (as before), so later top runs stay quiet.
+
+## 29 Dec 2026: Fruit shop pilot: seat colours, "It looked like this one!" and the robot's first go
+
+**Asked:** on how kids learn and what the AI teaches, the user asked for a recommendation, then "go ahead" with test
+shots of a Fruit shop pilot (whose example caused it, plus a before and after moment). From the shots: "go with seat
+colours, keep the words, build it. but the seat color the bar doesnt look good", then "not each game have a doormat so
+it have to be like universal", and from a labelled picture of what the colours are for: "keep it simple, memory dots
+plus edge dot".
+
+**Changed:**
+- `scripts/players.gd`: `COLOURS` (blue, purple, orange, teal) and `colour(i)`: each seat's own colour.
+- `scripts/learner.gd`, `scripts/free_learner.gd`: `add(item, label, seat := -1)` keeps the teacher's seat in the
+  example (only when given).
+- `scripts/robot.gd`:
+  - Each memory with a seat shows a small dot in that kid's colour (2 to 4 players).
+  - `why` / `why_left`: the memory that fooled it is highlighted with a soft yellow ring that glows slowly (about
+    once every 2 s), for 3.5 s.
+- `scripts/level_shop.gd` (levels 2 and 3 get these too, except the first go):
+  - The seat: a fruit a kid hands to the customer at their seat is remembered with that seat (`_hand_seat`).
+  - After a wrong serve: the memory the robot really chose by (kept at `_choose`, `serves[r]["ex"]`) glows, with a
+    dashed line from the fruit. The robot says "It looked like this one!" once a round (TalkLines "training.why":
+    "Nampak macam yang ini!" / "它看起来像这个！").
+  - The robot's first go (level 1 only, `first_go`):
+    - After its question, it picks a fruit that isn't an apple for an apple customer (it knows nothing, so it can
+      only guess), shows a "?", and hands it over; the customer says no.
+    - The guess teaches it nothing and doesn't count as a wrong serve. The guided round waits for it. Kids
+      teaching first, or serving that customer meanwhile, skip it.
+    - When the robot serves, that customer comes back first (it waits while they walk up), so the robot redoes its
+      first test.
+    - The win's thought cloud shows its first go crossed and the apple it served right ticked
+      (`before_after`); otherwise the rows, as before.
+  - Off in headless runs (`first_go_on`), so the other checks play as before.
+  - Each kid's colour at their edge: the bar from the mockup is gone. Doormat styles were tried, then dropped (the
+    user: "not each game have a doormat so it have to be like universal").
+- New `scripts/seat_marks.gd` (`SeatMarks`): each kid's colour on the table's rim (498 to 540, in every world, where
+  nothing is picked up), centred on their seat and upright for them; drawn once as kept stamps. Fruit shop adds one with
+  2 to 4 players. Its look is a dot, the memory dot made bigger (a handprint and a flag were tried and dropped).
+  - The seat dots, the glowing ring and the words are made as the level opens (`_early_seat_pics`).
+- `scripts/level_shop_more.gd`: level 2's helpers keep the seat too.
+- New check `tests/check_shop_teach.gd`: the words in 3 languages; the first go, seats, the returning customer, the
+  glow after a wrong serve, the edge dots and the win's picture with 1 to 4 players; no first go in levels 2 and 3.
+
+**Checks:** check_shop, check_shop_players, check_shop_more, check_shop_rule, check_shop_random, check_learner,
+check_free, check_language and the new check_shop_teach pass.
+
+**On the table** (user: "yes install it on the table and check the speed"):
+- The probe was given a helper in its copy only: it plays Fruit shop level 1 like kids (hands each customer what they
+  want, and puts one look-alike by the robot so a wrong serve glows). So for the first time the probe reached the
+  robot serving and the win. 50 s a case.
+- Pilot on: 1 player 56.9 fps, 8 slow frames; 2 players 56.8, 5; 4 players 55.9, 24. Every case went through the
+  first go, serving, the glow (4p) and the win.
+- The same play with the pilot switched off in the copy: 1 player 56.8, 19; 2 players 56.8, 13; 4 players 52.3, 141.
+  So the pilot adds no slow frames. The slow frames are the same kinds in both runs, and were there before:
+  - A ~105 ms hitch as the robot's turn starts (1 player, the first case after the app opens).
+  - 4 to 8 slow frames as the serving shelf is dealt (new card pictures made during play, 2 a frame).
+  - With 4 players, a long run of slow frames (20 to 30 ms of game code a frame) in level 2 (two helpers).
+- Table screenshots show the four edge dots on the rim, also over level 2's bunting.
+- Installed as the pixel app (com.aitablegame.pixel), the home icon put back; the build is
+  `builds/ai-table-game-pixel-29dec-pilot.apk`. The crayon app is untouched; the probe copy was removed.
+
+**Shots:** the real build plays itself (2 players: the whole level; 4 players: teaching), in all three edge styles.
+They're in the scratchpad (teach/built.html), not the repo.
+
+**Still open:**
+- Fruit shop level 1 has slow frames during play that were there before the pilot (see "On the table").
+- If the pilot works, other worlds could follow: Robot gardener, Art table and Toy room use the same "most alike" robot.
+
+## 29 Dec 2026: robot answers in a calm "Now I know" style
+
+**Asked:** "why does the answer dialog feels like they ai is fighting something", then, from three styles, "use the
+now i know style for all answers".
+
+**Changed:**
+- `scripts/talk_lines.gd`: 57 of the 59 answers rewritten in English, Malay and Chinese ("It's OK to say "I don't
+  know"" and "AI makes new things from examples" were already calm). The questions are unchanged.
+- Before, answers opened with "Yes!" or "No!", used words like "tricked", "wrong", "only", "in charge", and set the
+  rule cook against the learner. Now the robot quietly says what it learned: "Now I know apples from your examples.",
+  "Now I look for better clues.", "Rules help, and examples teach." No "!" in any answer, at most 7 words.
+- `docs/ROBOT-TALK.md`: all tables updated, plus the style rules at the top.
+- Side effect: the Robot puppy answer no longer names the treat, so the Chinese 零食 / 奖励 mismatch is gone.
+
+**Checks:** check_language passes. A scratch script checked every answer for "!", word count and "anda".
+
+**Still open:** the user to check the Malay and Chinese.
+
+## 29 Dec 2026: robot talk in Malay and Chinese, bubbles close round the robot, "How many players?" on the picker
+
+**Asked:** "ok now do the malay and chinese, make the dialog stick closer to the robot. then when choosing how much
+player need to have like context saying how much play and a thin line from the middle to the edge of 4 quaters".
+
+**Changed:**
+- `scripts/talk_lines.gd`: all 59 questions and answers in Malay ("kamu") and Chinese, using the game's own words
+  (petunjuk / 线索, ganjaran / 奖励, makhluk / 小怪物, contoh / 例子; "AI " with a space, as in the existing Chinese).
+  The list is in `docs/ROBOT-TALK.md` ("Malay and Chinese").
+- `scripts/robot_talk.gd`:
+  - The bubbles moved in: `R` went from 374 to 225, measured from the robot (where it stood as the line began). It
+    used to be measured from the table's centre, so in world 1, where the robot cook stands right of the middle,
+    they now ring round it.
+  - `WRAP` went from 330 to 270, so that with 4 players the bubbles' corners never meet.
+  - A bubble that would leave the table comes in towards the robot (`_bubble_at`).
+  - The thought cloud finds its own spot (`_cloud_spot`): as near the robot as it can be without touching a speech
+    bubble or leaving the table. That's above it when free (1 player), else in a gap between the seats. Its puffs
+    (2–6) lead back to the robot.
+- `scripts/level_rules.gd`: world 1 no longer moves the bubbles out (`talk.r` 334 removed).
+- `scripts/player_picker.gd`:
+  - "How many players?" ("Berapa ramai pemain?", "几个人玩？") above each set of buttons, upright for its edge, at
+    268 from the centre. It's a plain-words stamp (`Stamp.PIXEL_PLAIN` gets "players ask"), made as the picker opens.
+  - Four thin lines (2.5 px, `QUARTER_LINE`) run from the little table in the middle out to the edge, between the
+    sets of buttons, marking the quarters.
+- The Art session was asked to re-check its own bubble spots, now measured from the robot: games 3, 9, 10 and 12.
+
+**Checks:**
+- check_menu, check_language, check_rules, check_players and check_turn pass.
+- Captures of 8 levels (worlds 1, 2, 4, 5; 1–4 players; EN, MS and ZH) show the bubbles close round the robot, and
+  every tail on the robot. The thought cloud sits above the robot (1 and 3 players) or in a diagonal gap (2 and 4).
+- The picker in all three languages shows the question at each edge and the four quarter lines clear of the buttons.
+
+**Still open:**
+- The user to check the Malay and Chinese.
+- (Done: the Art session re-checked games 3, 9, 10 and 12 and dropped their overrides. Two remain for 1 player:
+  Busy road's words at 150 from the robot, clear of the clue lamp board, and Art table's thought cloud off the top
+  pad. See its entry.)
+- The bubbles now sit over things near the robot for their few seconds (fruit slots, dolls). Touches pass through.
+
+## 29 Dec 2026: robot talk rewritten: the robot asks, then answers
+
+**Asked:** on the first draft of the lines, the user said: "no the tone is not fine, need to be minimal like very
+little texts but still explain the game, then now its like ordering the kids instead of teaching". From three
+styles, they picked a wonder question with its answer later, adding: "the wonder question must be like from the
+middle robots like what should i do something like that. and then when the user is done with the task then says the
+answer".
+
+**Changed:**
+- All 59 lines in `scripts/talk_lines.gd` were rewritten, and the same in `docs/ROBOT-TALK.md`.
+- At the start, the robot asks for help with the task ("Which fruit is an apple?", "Did I dress them right?").
+- At the win, it answers in a few words ("Your examples taught me!", "Testing found my mistakes!").
+- No commands. The longest line is 39 characters (7 words), so every bubble is one line or two short ones.
+- The doc's headings are now "Question (start)" and "Answer (win)". Its open questions are now the review and the
+  name "Pebble".
+- The code is unchanged: the same keys and the same goal/lesson parts.
+
+**Checks:**
+- check_language passes.
+- A capture of Fruit shop level 1 (3 players) shows the question and the answer each as one short line at every
+  seat, with the thought picture.
+
+- The user, next: "the dialog must be pointing toward the robot". The tail was a 26 px nub, so at the rim it seemed to
+  point at whatever was in front of it (a customer, a doll). It is now a long, narrowing tail (`TAIL` 120 px, 28 px
+  wide at the bubble), aimed at the robot. It stops `TAIL_GAP` (22 px) short of the robot's body, so close-in bubbles
+  (Busy road, Pet show) get a shorter one. A capture with 4 players in Fruit shop levels 1 and 2, Dress the doll and
+  Robot gardener shows every tail plainly pointing at the robot. In level 2 they point at the helper who talks.
+
+**Still open:** the user to review the new lines; then Malay ("kamu") and Chinese.
+
+## 29 Dec 2026: the robot's thought pictures in games 3, 6–10 and 12–14
+
+**Asked:** the robot talk (entry "the robot says what each level is about" below) needs a thought picture per level,
+made from what the kids did. The README chat asked this session for its games; the pictures follow
+`docs/ROBOT-TALK.md`.
+
+**Changed:**
+- Games 6–10 and 12–14: `_talk_thought()` (PlayLevel) copies the level's data at the win and returns a picture. The
+  pictures are still, have no words (only "?", "+", "=", ticks, crosses, arrows, hearts), and are made of the game's own
+  pieces drawn small. Their stamps are made at the win, never in play.
+  - 6 Train ride: the pattern, then "?" → the next shape; the little train with stars where the robot guessed right;
+    the robot's wagons framed.
+  - 7 Robot puppy: a tiny rug with arrows the way the pup learned (round the puddles; the old treat spot faint).
+  - 8 Rock pool: the question forks with tick and cross paths and the animals in their pools.
+  - 9 Busy road: the clue lamps wired to the helpers (thick, thin, red); top: the helpers lit.
+  - 10 Pet show: the pet or photo with its right tag and a tick; "?" → the right tag; top: the pets round a tick.
+  - 12 Art table: the kids' drawings on little pads; a drawing → the robot's guess; new doodles with "+".
+  - 13 Make a critter: two critters + → the new one; the wish → what hatched; top: its critters round an egg.
+  - 14 Picnic: mat food → the suggested food and a heart; two mats "=" and the friend's food; a "no thanks" crossed out.
+- Game 3 Bug hunt (`level_clues.gd`): goal at the end of restart(), lesson where the round is won (keys clues.1–3, top).
+  The pictures: the bug above the clue(s) that sorted it; round 2 crosses out the colour clue. `_draw` now also calls
+  make_early_pics(), which it was missing.
+- Bubble spots: after the README chat moved the robot's words close to the robot (RobotTalk.R 225, measured from
+  the robot; the thought cloud finds its own free spot; the user: "make the dialog stick closer to the robot"), this
+  session's own spots (Busy road, Pet show, Bug hunt, Art table) were taken out, so these games use the defaults.
+  Two are kept, both 1 player only: Busy road `TALK_R_ONE` 150 (the robot sits at the top, and 225 put the words on
+  the clue lamps), and Art table `THOUGHT_AT_ONE` (the cloud's own spot above the robot covered the top pad).
+  Window captures at 1–4 players were looked at.
+- Round names for the robot's lines (the README chat's TalkLines slots; the user: "name things and vary the wording"):
+  `_talk_names()` gives the bug to find (3, plus round 2's trick colour), level 1's first two pattern shapes (6), the
+  pools' animals in levels 1-2 (8), level 2's photo pet and its wrong name (10), the new doodles in level 3 and top (12),
+  and the first wish's paint (level 2) or hat (level 3) (13). Games 7, 9 and 14 have nothing single to name at the start.
+- Small record-keeping only, no gameplay change: `autofill_from` (6), `treat_was` and `learned_way()` (7), `_last_mix`
+  (13), `_log_yes()` and `MAT_COLOURS` (14), `_mixed_photo` (10); in game 8 the stone drawing is split so it can be
+  drawn small (same at full size).
+
+**Checks:** the game checks for games 3, 6–10 and 12–14 (main, _players, and _random, _stay and _team where they exist)
+all pass, with the same counts as before. Scratch scripts (not in the repo) win every level and the top stage at 1–4
+players and draw each picture: no errors. The screenshots were looked at, and pieces made bigger where they were hard to
+read.
+
+**Still open:**
+- For the few seconds a line shows, the words near the robot lie over some play: Busy road, the helpers in the middle
+  (2–4 players) and half of the car below the robot (1 player); Pet show and Bug hunt, a few photos or bug cards near
+  the robot; Art table, the edge of the pads with 2–4 players.
+- Not tried on the table.
+
+## 29 Dec 2026: fewer missed frames in play (pictures made as the level opens); menu timed on the table
+
+**Asked:** "yes fix the skipped frames and check the menu speed", then "then reinstall the apk into the table".
+
+**Found:** most of the 24 single missed frames (2 to 4 players, entry below) came from a stamp being made during
+play. A PC copy of the speed probe that names every new stamp (scratchpad, not in the repo) listed 115 of them across
+the 15 worlds at 1 to 4 players:
+- Cards: Items.make and Things.make give each piece a small random change in colour and size, and the card's
+  stamp key held it, so every dealt card was a new picture (Train ride: 2 for every card that rolls in; Busy road,
+  Robot gardener, Two cooks and Fruit shop's belt the same). The robot's memory pictures and the garden's plants too.
+- Fixed pictures first shown in play: Fruit shop's animals, Rock pool's stones (6 lift steps at once when a question
+  changes), the pup's glad face and hearts, Busy road's lamps, Pet show's rosettes.
+
+**Changed:**
+- `items.gd`, `things.gd`: make() also keeps the piece's `plain_colour` and `plain_size` (the robot still reads the
+  changed ones). New `Items.look(item)` (the plain piece, for any picture made once) and `Items.plain(kind)` (the
+  same with no random numbers used, for making pictures ahead without changing what is dealt next).
+- `card.gd`: `_pic()` shows Items.look(item), so a dealt card's picture is one already made for its kind. This is
+  how Dress the doll's shelf already worked (28 Dec). The change is too small to see (up to 8 to 10% lighter or
+  darker, 6 to 7% bigger or smaller), but cards of one kind now look exactly alike.
+- `robot.gd`: memory pictures use Items.look. When a new round fills the memory at once, every memory picture and
+  its highlighted one is made then, not when the robot first points at it.
+- `level_garden.gd`: plants use Items.look; each round's hidden vegetables are made as cards as the round starts.
+- `belt_level.gd`: `early_pics(pics)` and `early_cards(cards)`: a level lists the pictures it will show during play
+  and `make_early_pics()` (first thing in its _draw) makes them unseen, 12 a frame, as the level opens. Kept while the
+  level is there; a level closed meanwhile leaves none half made. Used by Fruit shop (every customer, on its mat and
+  alone), Rock pool (every stone at every lift step), Robot puppy, Busy road (lamps, and the parade's vehicles),
+  Pet show (the rosettes for every count) and Two cooks (the pantry's ingredient cards). The robot talk lines use it
+  too (entry above).
+
+**PC check:** pictures made during play went from 115 to 16 (all in Robot gardener's first round: memory pictures for
+examples taught then), before the robot change.
+
+**Checks:** things, shop, questions, trying, helpers (and random), mistakes, missing (and random), next, rules (and
+players), clues, suggest, groups, draw, make, free, testing, team_play, play: all pass.
+
+**Table (pixel app reinstalled, `builds/ai-table-game-pixel-29dec.apk`, with the gliding menu bubbles):**
+- Menu: 57.0 fps in 9 samples, no slow frame (worst 18 ms), GPU 75 to 78% (77 to 81% before the gliding bubbles).
+- All 15 worlds at 2, 3 and 4 players, 12 s each: every run 56.9 to 57.0 fps held, idle and demo. **9 missed frames
+  in about 27 minutes (24 before), none with a new picture.** 7 had little game code (3 to 6 ms) and only just
+  missed (26.7 to 32 ms): the table's own timing, not the game. Two had a code spike: Pet show 4p idle (16.7 ms of
+  game code) and Dress the doll 4p idle (11.1 ms).
+- This build has no robot talk yet (hooked in after it was made).
+
+**The two code spikes (asked: "yes look into the pet show and dress the doll spikes"):** a PC run of Pet show and
+Dress the doll (1 to 4 players, 4 players three times) that printed every frame with more than 2.2 times its run's
+usual game code found one every whole second, in every case: about 2.5 times the usual (0.3 to 0.8 ms on the PC,
+roughly 4-5 to 11-15 ms on the table), nearly all in the per-frame logic. It was team play: once a second its packet
+went to every address (3 or 4) on every port (5) in one frame, 15 to 20 sends. `team.gd` now sends 2 a frame
+(`_outbox`, `_send_some`); a full round still goes out within about 10 frames (0.17 s), once a second. After: 3
+scattered heavy frames on the PC instead of about 130. On a table (Android) it no longer sends to 127.0.0.1 either
+(only useful for two windows on one PC): 5 fewer sends a round. Checks team_play, mistakes_team, helpers_team pass. (The team
+play session was told.) Not yet measured on the table.
+
+**Open:** Two cooks still makes "rules step" pictures when its steps first show. Measure on the table again with the
+team play change and robot talk in every world.
+
+## 29 Dec 2026: the robot says what each level is about (goal and lesson lines)
+
+**Asked:** from a review: "ai driven, very brief context, what is the point, does the kid learn what is the game
+about, then what does the images to sharpen it, what the game is about mostly and add text." Before this, only one
+level in the whole game said its AI idea in words. The user's picks:
+- a goal line as each level opens, and a lesson line when it is won;
+- in a robot speech bubble at every seat;
+- a thought bubble showing what the robot learned, from the kids' play;
+- own lines for each level.
+
+**Changed:**
+- New `scripts/robot_talk.gd` (RobotTalk) draws the bubbles:
+  - A speech bubble at every seat facing that kid, with its tail at the robot. It sits 374 px from the centre (`r`;
+    a level can move it), clear of the corners where the house buttons and team jars sit.
+  - Lines are evenly wrapped, and stay 3.5–7 s (time to read aloud).
+  - A thought cloud above the robot holds the level's picture.
+  - The words are plain stamps like "How to play" (`Stamp.PIXEL_PLAIN` gets "robot talk"), made as the level opens
+    (`early_pics`).
+  - It is off in headless runs, so checks don't wait.
+- New `scripts/talk_lines.gd` (TalkLines) holds the lines. Keys are "<world id>.<level>" or ".top". English only so
+  far; other languages fall back to it.
+- New `docs/ROBOT-TALK.md` has every line and thought picture, for review.
+- `scripts/belt_level.gd`:
+  - `talk`, `talk_pictures(key)`, `talk_goal(key)` and `talk_lesson(key, thought)`.
+  - Each line is said once per visit (`talked`, cleared by the menu and the idle reset).
+  - `_done()` waits until the lesson is read. The guide hand and "How to play" wait for the goal line.
+- `scripts/play_level.gd` (games 6–15; OK'd by the Art session):
+  - The goal shows at every level start, and the lesson at `_level_won()`.
+  - The pause before the next level, or the top stage, lasts until the lesson is read.
+  - `talk_key()` comes from the game's file name. Games override `_talk_thought()` for their picture.
+- Hooked in my worlds:
+  - World 1 (`level_rules.gd`): bubbles at r 334, between the bins and the worktops. The thought is the sandwiches the
+    kids showed.
+  - Game 11: the groups (kids' loops on level 1, the robot's own after), each with one of its plants.
+  - Game 15: never won, so the lesson comes once the kids have taught 3 things. The thought is what they taught.
+- Worlds 2, 4 and 5 hooked too (the Godot session handed them back), each line at the level's own start and win:
+  - Fruit shop: what the robot was shown, apples over not-apples (`talk_rows`). In level 2, robot A's short row
+    over robot B's longer one. In level 3, the rule the kids picked and fruit that fit it.
+  - Copy me: the road the kids drove.
+  - Magic moves: each weather with a move taught for it. Two side by side, or three or four in a 2 x 2 grid. Stage 6
+    has its own lines (`training.top`).
+  - Robot gardener: its vegetable in each colour it now knows, newest first.
+  - Dress the doll: each weather in the round, with a piece for it (the kids' pieces first).
+  - The Art session's `Team.star()` lines and the Godot session's early-picture code are untouched.
+- `scripts/menu.gd`: opening the menu clears `talked`.
+
+**Checks:** check_rules, check_groups, check_free, check_next, check_play and check_tutorial pass. The leak warnings
+in check_rules and check_play were there before. A capture of world 1 with 2 and 4 players showed:
+- the goal at every seat;
+- the lesson with the sandwiches in the thought bubble;
+- the next round starting once it was read.
+
+For worlds 2, 4 and 5:
+- These checks pass: check_shop, check_shop_more, check_shop_rule, check_shop_players, check_drive_players,
+  check_weather_players, check_weather_random, check_missing, check_missing_players, check_testing,
+  check_testing_players, check_world and check_tutorial.
+- A capture of all 8 levels (talk on, a win faked) showed every goal line and every lesson with its picture. The
+  first capture had no goal in Magic moves (fixed), and too-small pictures in four levels (made bigger).
+- In Dress the doll, nothing at any seat is free of dolls or wardrobe cards, so the goal covers a few cards for its
+  few seconds. Touches pass through it; left as is.
+
+**Still open:**
+- The user to review the English (docs/ROBOT-TALK.md). Then Malay ("kamu") and Chinese.
+- (Done: world 3 and the thought pictures for games 3, 6–10 and 12–14, by the Art session; see its entry above.)
+- (Done: Art table's thought cloud moved clear of the drawing pads, by the Art session. Its speech bubbles still
+  cover each kid's pad for their few seconds, as in Dress the doll.)
+- A look at the bubbles in every game, with 1–4 players, for anything they cover (`talk.r`).
+
+## 29 Dec 2026: menu bubbles stop waving and glide smoothly; no crayon flash when one is tapped
+
+**Asked:** "maybe its due to the speed and the amount of pixels within the art that causes the wave, check it out"
+(a crop of the Busy road bubble), then "also in the menu screen, when i click on one of the world in the pixel
+version, i can briefly see the crayon version".
+
+**Why:**
+- With the pixel look, both rings were one picture turned as a whole. Each frame every bubble landed between art
+  pixels at a new spot (the outer ring moves about 13 art pixels a second), so its rim, the road and the bus came out
+  in new pixel steps every frame. That is the wave.
+- A tapped bubble (squish) or a wobbling one was left out of that picture and drawn live with plain shapes. That
+  skipped the pixel-art step (outline, flat colours), so for the squish it looked like the crayon art.
+
+**Changed** (`scripts/menu.gd`, pixel look only; the crayon look keeps `_rings`):
+- Each bubble is its own pixel picture (a Stamp, all on one page), made once as the menu opens. Nothing shows until
+  they are made, so the crayon drawing never shows.
+- Every frame each bubble is drawn with its centre on the middle of an art pixel. This uses the stage's real pixel
+  size, so it also works in a PC window that isn't square. A bubble now moves round in whole art pixels and keeps its
+  steps; only its slow turn to face the edge changes a few pixels.
+- Squish and wobble stretch and turn that same picture.
+
+**Measured** (the pixel stage saved frame by frame, Busy road, pixels that change between frames once the bubble's
+whole-pixel move is allowed for, out of 4053):
+
+| | Before | After |
+|---|---|---|
+| Table size (640 x 640) | 216 a frame | 16 a frame |
+| PC window (652 x 640) | 217 a frame | 15 a frame |
+
+No pixel inside a bubble changes more than about 3 times a second (the slow turn). Frames saved during a squish:
+before, the bubble lost its outline; now it keeps it.
+
+**Then asked:** "no why is the menu screen the bubbles for the world is like shaking uncontroblle and iss not smooth
+anymore". Kept on the grid, a bubble jumped a whole art pixel about 11 times a second (sideways and down on
+different frames), against the smooth titles and clouds. On a grid of art pixels a moving picture can only re-step
+(wave) or jump (shake). Offered: glide smoothly, stop the slow turn, half speed, or go back. The user: "option 1, after
+that i will check it, if doesnt work then option 2".
+
+**Changed again** (glide):
+- `scripts/menu.gd`: each bubble's finished pixel picture (outline and all) is made once on a sheet (`_sheet`, a
+  448 x 448 view, one texel per art pixel, from the same stamps). The bubbles are drawn from it every frame at the
+  screen's full size over the pixel view (`_glide` in `PixelScreen.top`, a disc each), moving and turning smoothly.
+  Their pixels glide with them like a sticker, so they never re-step or jump. Turned, the pixels are turned squares.
+- New `shaders/menu_bubbles.gdshader`: each art pixel a solid square with a one-screen-pixel soft border (as
+  `pixel.gdshader` does for the view), the view's colour boost (1.15), and the titles' covering: the gear buttons
+  and the open settings panel cut a hole, and the settings and picker veils fade the bubbles.
+- While the player picker is up, the bubbles are drawn in the pixel view instead (`_still`), so the picker's veil
+  and buttons are over them. The rings have stopped turning by then.
+
+**Measured:** in a 1061-pixel PC window the Busy road bubble moves 0.31 screen pixels right and 0.20 down every frame
+(it was 0 or a whole art pixel, 1.66 screen pixels). A tap squishes the pixel picture, and the picker's buttons show
+over the bubbles.
+
+**Checks:** check_menu, check_language and check_turn pass.
+
+**Still open:**
+- (Done: the user, "ok the pixel looks smooth now".)
+- Speed on the table (the pixel session's budget: menu at 57 fps, GPU about 80%). The bubble discs are drawn at the
+  screen's full size, about 0.5 million screen pixels with one texture read each. The pixel view no longer draws the
+  bubbles, but this hasn't been measured. The pixel session's 29 Dec table probe was built before the glide, with the
+  grid-stepping bubbles.
+
+## 29 Dec 2026: pixel look drawn at art size (57 fps on the table), menu titles smooth
+
+**Asked:** "check the pixel version and debug it because when the other chat is installed the pixel version, it was
+going 1 fps per 8 sec", then "get it to 57 fps". Shown full size against art size, the user picked: "go with art size
+and keep the menu titles smooth", and noted "a visible desaturation of the game which is not good".
+
+**Found on the table** (pixel copy installed beside the crayon app, a debug copy with number keys that switch parts
+off, frame times from SurfaceFlinger, GPU load from devfreq):
+- The freeze was local arrays in shaders (Scale2x in pixel_art, the pick pass): gone in the entry below; 23.5 fps.
+- Then the cost was work for each of the 1.6 million screen pixels: drawing everything at full size, a pick pass,
+  a screen pass reading 2 to 5 textures. After four rounds of trimming: 36.9 fps at the menu, GPU full. The crayon
+  app itself runs the menu at 98% GPU.
+- Drawing the stage at art size (640 x 640) and only doubling it: 57.0 fps, GPU 68%.
+
+**Changed:**
+- `scripts/pixel_screen.gd`: the stage is one pixel per art pixel; no `art` view or pick pass
+  (`shaders/pixel_pick.gdshader` removed). New `PixelScreen.top`: a layer over the view at the screen's full size.
+- `shaders/pixel.gdshader`: one blended read per screen pixel (square pixels in any window) plus the colour boost
+  (saturation 1.15). The desaturation the user saw was this boost missing (it lived in the pick pass): saturation
+  now measures the same as the full-size look (menu 0.126 against 0.126, Two cooks 0.158 against 0.157).
+- `scripts/menu.gd`, new `shaders/menu_titles.gdshader`: with the pixel look the world names are a plain Baked in
+  `PixelScreen.top`, smooth, only on two thin rings (GPU time); the gear buttons and the open settings panel cut a
+  hole in them and the settings and player-picker veils fade them, so they look as before. Titles never draw live
+  (they don't squish), so a tapped bubble's title stays smooth.
+- `scripts/baked.gd`: a texture is made at its view's real size (the stage: art pixels, not the screen's); the
+  extra "turned" view for pixel pictures is gone (the stage is art size already); `ring_also` (a second band) and
+  `show_material`.
+
+**Table (menu):** 57.0 fps, no slow frames, GPU 77 to 81%.
+**Table (all 15 worlds, speed probe, 1 and 4 players, 12 s each):** 56.8 to 57.0 fps everywhere, held and idle.
+Two single slow frames, neither repeated with 4 players: Train ride 27.5 ms (1 player), Pet show 27.8 ms (1 player,
+2 new pictures made in play, so a picture not yet made as the level opens).
+**Table (all 15 worlds, 2, 3 and 4 players, 12 s each, asked "run the 2p and 3p, 4p check when free"):** all 45
+runs 56.7 to 57.0 fps held, idle and demo. 24 single slow frames of 26 to 38 ms in about 27 minutes of play (one
+missed frame each, never two in a row). Most worlds had none or one per run. Where they bunch up:
+- Picnic (`suggest`) 3p: 3, each while a new picture was made in play (12 to 15 ms of game code).
+- Train ride (`next`) 3p and 4p: 2 each, picture making in play.
+- Fruit shop (`training`) 3p idle: 3 (the worst, 37.8 ms), 15 to 18 ms of game code, no new pictures.
+- Dress the doll (`testing`) 4p held: 3, game code only 4 to 9 ms (drawing side).
+- Demo words (Pet show 3p, Make a critter 4p, Picnic 2p): 1 each, Make a critter's at 22.5 ms of game code.
+This build had the menu's earlier snapped bubbles (the probe doesn't measure the menu). The pictures made in play
+and Fruit shop's code spike are the things to fix if one missed frame a minute is too many.
+
+**On the table:** the crayon app (`com.aitablegame.game`) and this pixel build (`com.aitablegame.pixel`, built to
+`builds/ai-table-game-pixel-29dec.apk`), side by side. The debug copy was removed.
+
+**Open:** words in the worlds are a little more pixel-like than before (the user saw this and picked it). Pet show
+makes 2 pictures in play (one slow frame).
+
 ## 29 Dec 2026: turning lines made clean; pixel shaders made lighter for the table
 
 **Asked:** "these look good but for the rest still look wavey, maybe is the line issue like not a straight line and
@@ -138,6 +622,10 @@ debugging, with the table and this pc".
   the pixel look) was built from a copy outside the project and installed:
   `builds/ai-table-game-crayon-28dec.apk`. It has no small toys and no team play (both came later). On the table:
   57.0 fps at the menu, 0 slow frames. **The table runs this older version until the next install.**
+- **Table + PC test passed (29 Dec).** After the pixel speed pass, the Godot chat installed the current tree beside the
+  crayon app as `com.aitablegame.pixel`. A listener on this PC now hears the table (`aitt1|<id>||0|0` from
+  192.168.100.213), so the IPv4 bind and multicast permission work. With one PC window (`TEAM_START_STARS=17`) and the
+  table in the same game, the user: "the jar showed up on both, stars work".
 
 **Still open:**
 - Not tried on two real tables. School Wi-Fi that keeps devices apart ("client isolation") blocks the packets: then a

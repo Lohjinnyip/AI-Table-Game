@@ -1,8 +1,11 @@
 class_name PlayerPicker
 extends Node2D
 ## "How many players?" (docs/PLAYERS-PLAN.md): shown each time a game is chosen, before it opens.
-## Pictures, not words: four round buttons with 1, 2, 3 and 4 little crayon kids, and a small number on each.
-## There's no "up" on the table, so the four buttons are there four times, near each edge, each set facing its edge.
+## Four round buttons with 1, 2, 3 and 4 little crayon kids, and a small number on each. There's no "up" on the
+## table, so the four buttons are there four times, near each edge, each set facing its edge. Each set has the
+## question in words above it ("How many players?", the user: "need to have like context saying how much play"), and
+## thin lines from the middle to the edge split the table into its four quarters, one set in each ("a thin line from
+## the middle to the edge of 4 quaters").
 ## The kid who taps one becomes seat 1 at the angle they tapped (the others are spread evenly, see Players).
 ## Calm: it fades in slowly; a tapped button swells a little; nothing flashes.
 
@@ -35,6 +38,11 @@ const KIDS := [
 	["short", Color("eec5a0"), Color("2f2622"), Color("df5454")],
 ]
 const INK := Color("4a3b33")
+## The question over each set of buttons, in the menu's language (EN, MS, ZH share the key).
+const ASK := {"en": "How many players?", "ms": "Berapa ramai pemain?", "zh": "几个人玩？"}
+const ASK_RING := 268.0      # the question's middle, from the centre: between the little table and the buttons
+const ASK_SIZE := 30
+const QUARTER_LINE := Color("cdb89c")
 
 var time := 0.0
 var chosen := -1        # the count tapped (1 to 4), or -1
@@ -99,11 +107,37 @@ func _draw() -> void:
 	var k := clampf(time / FADE_IN, 0.0, 1.0)
 	k = k * k * (3.0 - 2.0 * k)
 	draw_circle(CENTRE, TABLE_R, Color(Color("f3e9dc"), 0.88 * k))   # a soft veil over the menu
+	_draw_quarters(k)
 	_draw_centre(k)
+	_draw_asks(k)
 	var bs := buttons()
 	for i in bs.size():
 		_draw_button(bs[i][0], bs[i][1], bs[i][2], k, i == chosen_at, i / 4)
 	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+
+
+## Thin lines from the little table in the middle out to the edge, between the sets of buttons: the four quarters.
+func _draw_quarters(k: float) -> void:
+	for g in GROUP_ANGLES:
+		var dir := Vector2.from_angle(g + PI / 4.0)
+		draw_line(CENTRE + dir * 120.0, CENTRE + dir * (TABLE_R - 14.0), Color(QUARTER_LINE, 0.8 * k), 2.5, true)
+
+
+## "How many players?" over each set of buttons, upright for that edge. A stamp (made as the picker opens) with
+## plain words, like "How to play" (Stamp.PIXEL_PLAIN "players ask").
+func _draw_asks(k: float) -> void:
+	var text: String = ASK.get(Menu.lang, ASK["en"])
+	var font := ThemeDB.fallback_font
+	var half := Vector2(font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, ASK_SIZE).x / 2.0 + 6.0, 24.0)
+	for g in GROUP_ANGLES:
+		Stamp.draw(self, "players ask %s" % Menu.lang, half, _paint_ask.bind(text, half), CENTRE + Vector2.from_angle(g) *
+			ASK_RING, g - PI / 2.0, Color(1, 1, 1, k))
+
+
+func _paint_ask(ci: CanvasItem, text: String, half: Vector2) -> void:
+	var font := ThemeDB.fallback_font
+	var y := (font.get_ascent(ASK_SIZE) - font.get_descent(ASK_SIZE)) / 2.0
+	ci.draw_string(font, Vector2(-half.x + 6.0, y), text, HORIZONTAL_ALIGNMENT_LEFT, -1, ASK_SIZE, INK)
 
 
 ## The middle: a small round table with four kids round it, so the question reads as "how many of you?".

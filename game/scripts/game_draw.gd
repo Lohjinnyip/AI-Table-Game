@@ -118,6 +118,8 @@ var idle_time := 0.0
 var hint_time := 0.0
 var _sheets: Array[Baked] = []     # per pad: its paper, finished drawing and result, drawn once (see _update_sheets)
 var _sheet_was: Array = []         # per pad: what its sheet was last drawn from
+var _learned: Array = []           # this level's drawings the robot kept, small (_keep_drawing): {label, lines, guess, ok}
+var _seen := {}                    # this run: the latest small drawing of each doodle (label -> lines)
 
 
 func _ready() -> void:
@@ -140,8 +142,10 @@ func _start_level(n: int) -> void:
 	new_right = {}
 	idle_time = 0.0
 	hint_time = 0.0
+	_learned.clear()
 	if n == 1:
 		memory.clear()
+		_seen.clear()
 		pick_doodles()
 	elif known.is_empty():
 		pick_doodles()
@@ -158,6 +162,12 @@ func _start_level(n: int) -> void:
 		pads.append({"strokes": [], "target": "", "wait": -1.0, "result": "", "show": 0.0, "guess": "", "wobble": 0.0,
 			"wins": 0})
 		_new_target(i)
+	if talk != null:   # 1 player: RobotTalk's own spot, above the robot, covers the top pad
+		talk.thought_at = THOUGHT_AT_ONE if Players.count == 1 else Vector2.INF
+
+
+## The robot's thought cloud with 1 player: in the gap between the top and right pads, beside the robot.
+const THOUGHT_AT_ONE := CENTRE + Vector2(138, -138)
 
 
 func _targets() -> Array:
@@ -383,6 +393,7 @@ func _check_trace(i: int) -> void:
 	if traced_part(i) >= TRACE_DONE and tidy_part(i) >= TRACE_TIDY and drawn <= outline_len * TRACE_INK:
 		var label: String = pads[i]["target"]
 		memory.add(pads[i]["strokes"], label)
+		_keep_drawing(label, pads[i]["strokes"], label, true)
 		traced += 1
 		pads[i]["wins"] += 1
 		_show(i, "right", label)
@@ -403,6 +414,7 @@ func guess_pad(i: int) -> void:
 	else:
 		robot.set_mood("oops", 0.8)
 	memory.add(pads[i]["strokes"], target)   # right or wrong, it keeps the drawing with its real name
+	_keep_drawing(target, pads[i]["strokes"], g["label"], ok)
 	_show(i, "right" if ok else "wrong", g["label"])
 
 
@@ -437,6 +449,143 @@ func part_done(i: int) -> bool:
 
 func part_lights() -> Array:
 	return range(pads.size()).map(part_done)
+
+
+# ---------------------------------------------------------------- the robot's thought bubble
+
+const THOUGHT_INK := Color("4a3b33")
+const THOUGHT_MAX := 9             # drawings in the top stage's bubble at most
+
+## Keeps a small copy of a drawing the robot just learned from, for its thought bubble (_talk_thought): the pads are
+## wiped before a level is won, so it is kept now, while the drawing is there.
+func _keep_drawing(label: String, strokes: Array, guess: String, ok: bool) -> void:
+	var lines := _thumb(strokes)
+	_learned.append({"label": label, "lines": lines, "guess": guess, "ok": ok})
+	_seen[label] = lines
+
+
+## A drawing's lines fitted into a box one unit across round (0, 0), with a point every 1/30 of it at most (it is
+## drawn tiny, so fewer points look the same).
+static func _thumb(strokes: Array) -> Array:
+	var lo := Vector2(INF, INF)
+	var hi := Vector2(-INF, -INF)
+	for s in strokes:
+		for p in s:
+			lo = Vector2(minf(lo.x, p.x), minf(lo.y, p.y))
+			hi = Vector2(maxf(hi.x, p.x), maxf(hi.y, p.y))
+	var out := []
+	if lo.x == INF:
+		return out
+	var side := maxf(maxf(hi.x - lo.x, hi.y - lo.y), 1.0)
+	var mid := (lo + hi) / 2.0
+	for s in strokes:
+		if s.is_empty():
+			continue
+		var line := PackedVector2Array()
+		for p in s:
+			var q: Vector2 = ((p as Vector2) - mid) / side
+			if line.is_empty() or q.distance_to(line[line.size() - 1]) >= 1.0 / 30.0:
+				line.append(q)
+		var end: Vector2 = ((s[s.size() - 1] as Vector2) - mid) / side
+		if line[line.size() - 1] != end:
+			line.append(end)
+		if line.size() < 2:
+			line.append(end + Vector2(0.01, 0.01))   # a dot
+		out.append(line)
+	return out
+
+
+## The names the robot's lines use (TalkLines slots): level 3 and the top stage, the first two new doodles.
+func _talk_names() -> Dictionary:
+	if level_no != 3 or new_kinds.size() < 2:
+		return {}
+	return {"d1": new_kinds[0], "d2": new_kinds[1]}
+
+
+## The robot's thought bubble when a level is won (PlayLevel): the kids' own drawings, small, each on a little sketch
+## pad. Level 1: the pictures they traced. Level 2: a drawing, an arrow, and the robot's right guess in its bubble.
+## Level 3: the new doodles it learned, each with a "+". The top stage: every doodle it knows now (the kids' latest
+## drawing of each; one it was only given at the top stage's start, as its outline).
+func _talk_thought() -> Callable:
+	var pics := []      # [lines, new]
+	var guess := ""
+	var labels := []
+	if top:
+		for e in memory.examples:
+			if not e["label"] in labels:
+				labels.append(e["label"])
+	elif level_no == 2:
+		for e in _learned:
+			if e["ok"]:
+				pics = [[e["lines"], false]]
+				guess = e["guess"]
+	else:
+		for e in _learned:
+			if not e["label"] in labels and (level_no == 1 or e["label"] in new_kinds):
+				labels.append(e["label"])
+	for k in labels.slice(0, THOUGHT_MAX):
+		pics.append([_seen[k] if _seen.has(k) else _thumb(OUTLINES[k]), level_no == 3 and not top])
+	if pics.is_empty():
+		return Callable()
+	if guess != "":
+		var item := _plain(guess)
+		var lines: Array = pics[0][0]
+		return func(ci: CanvasItem, at: Vector2, r: float):
+			_thought_pad(ci, lines, at + Vector2(-0.46, 0.0) * r, 0.8 * r, false)
+			_thought_arrow(ci, at, at + Vector2(0.2, 0.0) * r)
+			var b := at + Vector2(0.58, 0.0) * r
+			ci.draw_circle(b, 0.38 * r, Color("6fa866"))
+			ci.draw_circle(b, 0.32 * r, Color("fffaf2"))
+			Items.stamp(ci, item, b, 0.24 * r)
+	var grid := _thought_grid(pics.size())
+	var spots: Array = grid[0]
+	var size: float = grid[1]
+	return func(ci: CanvasItem, at: Vector2, r: float):
+		for i in pics.size():
+			_thought_pad(ci, pics[i][0], at + spots[i] * r, size * r, pics[i][1])
+
+
+## Where n little pads go in the thought bubble, in rows (fuller rows in the middle): [centres, size], both in
+## bubble radii.
+static func _thought_grid(n: int) -> Array:
+	var rows := 1 if n <= 3 else (2 if n <= 6 else 3)
+	var counts := []
+	for row in rows:
+		counts.append(n / rows)
+	for k in n % rows:
+		counts[[1, 0, 2][k] if rows == 3 else k] += 1
+	var size := minf(0.8, (1.9 if rows == 1 else 1.6) / maxf(counts.max(), rows) / 1.2)
+	var gap := size * 1.2
+	var out := []
+	for row in rows:
+		for c in counts[row]:
+			out.append(Vector2((c - (counts[row] - 1) / 2.0) * gap, (row - (rows - 1) / 2.0) * gap))
+	return [out, size]
+
+
+## A little sketch pad `s` across at c with a drawing's lines on it (and a green "+" in its corner when `new`).
+static func _thought_pad(ci: CanvasItem, lines: Array, c: Vector2, s: float, new: bool) -> void:
+	var h := s / 2.0
+	ci.draw_rect(Rect2(c.x - h - 2.0, c.y - h - 2.0, s + 4.0, s + 4.0), ACCENT.lightened(0.25))
+	ci.draw_rect(Rect2(c.x - h, c.y - h, s, s), Color("fffaf2"))
+	var k := s * 0.76
+	ci.draw_set_transform(c, 0.0, Vector2(k, k))
+	for line in lines:
+		ci.draw_polyline(line, THOUGHT_INK, 2.6 / k)
+	ci.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+	if new:
+		var b := c + Vector2(h, -h) * 0.9
+		ci.draw_circle(b, 7.5, Color("6fa866"))
+		ci.draw_line(b - Vector2(4, 0), b + Vector2(4, 0), Color.WHITE, 2.5)
+		ci.draw_line(b - Vector2(0, 4), b + Vector2(0, 4), Color.WHITE, 2.5)
+
+
+static func _thought_arrow(ci: CanvasItem, a: Vector2, b: Vector2) -> void:
+	var col := Color("8a7a6e")
+	var d := (b - a).normalized()
+	ci.draw_line(a, b, col, 3.0)
+	ci.draw_line(b, b - d.rotated(0.6) * 7.0, col, 3.0)
+	ci.draw_line(b, b - d.rotated(-0.6) * 7.0, col, 3.0)
 
 
 # ---------------------------------------------------------------- the frame

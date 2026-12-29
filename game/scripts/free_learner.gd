@@ -33,8 +33,11 @@ static func features(item: Dictionary) -> PackedFloat32Array:
 	return out
 
 
-func add(item: Dictionary, label: bool) -> void:
-	examples.append({"item": item, "label": label, "features": features(item)})
+func add(item: Dictionary, label: bool, seat := -1) -> void:
+	var e := {"item": item, "label": label, "features": features(item)}
+	if seat >= 0:
+		e["seat"] = seat
+	examples.append(e)
 
 
 func predict(item: Dictionary) -> Dictionary:

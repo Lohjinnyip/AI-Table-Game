@@ -125,6 +125,7 @@ var egg_age: Array[float] = []     # seconds since the egg came (negative: waiti
 var egg_hit: Array[bool] = []      # its critter makes a wish come true
 var egg_squish: Array[float] = []
 var hop_in: Array[float] = []      # seconds until the hatchling there hops again
+var _last_mix := {}                # the last hatching that made something, for the thought bubble: {a, b, made, hit}
 
 
 func _ready() -> void:
@@ -180,6 +181,7 @@ func _start_level(n: int) -> void:
 	egg_squish.fill(0.0)
 	hop_in.resize(n_eggs)
 	hop_in.fill(1.0)
+	_last_mix = {}
 	lv =LEVELS[n - 1].duplicate(true) if fixed else make_level(n, _wish_count(n))
 	_lay_out()
 	for j in lv["shelf"].size():
@@ -417,6 +419,7 @@ func _hatch() -> void:
 	var w := wish()
 	var hit_seats := []   # 2 to 4 players: the seats whose wish hatched
 	var any_hit := false
+	var hit_look := []    # the new critter that makes a wish come true, if any
 	sealed.fill(false)
 	egg_hit.fill(false)
 	for j in mini(made.size(), EGG_ANGLES.size()):
@@ -436,6 +439,10 @@ func _hatch() -> void:
 		elif m == w:
 			egg_hit[j] = true
 		any_hit = any_hit or egg_hit[j]
+		if egg_hit[j] and hit_look.is_empty():
+			hit_look = m.duplicate()
+	if not made.is_empty():   # kept for the thought bubble (the plates are empty again by the time a level is won)
+		_last_mix = {"a": looks(a.item), "b": looks(b.item), "made": made.duplicate(true), "hit": hit_look}
 	hatches += 1
 	goal_reached()   # a hatching: the tutorial hand waits again
 	if Players.count > 1:
@@ -500,6 +507,95 @@ func part_done(s: int) -> bool:
 
 func part_lights() -> Array:
 	return range(Players.count).map(part_done)
+
+
+# ---------------------------------------------------------------- the robot's thought bubble
+
+const THOUGHT_INK := Color("8a7a6e")
+const THOUGHT_PUFFS := [Vector3(-24, 6, 26), Vector3(0, -10, 32), Vector3(26, 4, 26), Vector3(0, 14, 28)]   # _paint_wish's cloud
+
+## The names the robot's lines use (TalkLines slots): level 2, the first wish's paint; level 3, its hat (if any).
+func _talk_names() -> Dictionary:
+	if top or level_no < 2:
+		return {}
+	var w := wish()
+	if w.is_empty() and not lv.get("wishes", []).is_empty():
+		w = lv["wishes"][0]
+	if w.size() < 3:
+		return {}
+	if level_no == 2:
+		return {"paint": w[1]}
+	return {"hat": "hat_" + w[2]} if w[2] in HATS else {}   # ("none": a bare critter)
+
+
+## The robot's thought bubble when a level is won (PlayLevel), the critters small, as the game draws them. Level 1:
+## the last two critters fed in, a "+", and below them a new one that hatched (on a soft lilac glow: new). Level 2:
+## the last wish in a little wish cloud, an arrow, and the critter that hatched for it. Level 3: like level 1, the
+## new one the wish with its hat. The top stage: every critter it made for the wishes, round one of its new eggs.
+func _talk_thought() -> Callable:
+	if top:
+		var wishes: Array = lv.get("wishes", []).duplicate(true)
+		if wishes.is_empty():
+			return Callable()
+		return func(ci: CanvasItem, at: Vector2, r: float):
+			Stamp.draw(ci, "make new egg 0", Vector2(24, 32), _stamp_paint.bind(_draw_new_egg.bind(0)), at, 0.0,
+				Color.WHITE, Vector2.ONE * 0.75)
+			var n := wishes.size()
+			for i in n:
+				_thought_critter(ci, wishes[i], at + Vector2.from_angle(-PI / 2.0 + i * TAU / n) * r * 0.62, 0.27 * r)
+	if _last_mix.is_empty():
+		return Callable()
+	var a: Array = _last_mix["a"]
+	var b: Array = _last_mix["b"]
+	var made: Array = _last_mix["made"]
+	var new: Array = _last_mix["hit"] if not _last_mix["hit"].is_empty() else made[0]
+	if _last_mix["hit"].is_empty() and level_no == 3:
+		for m in made:   # (a mix with a hat, if there is one)
+			if m[2] != "none":
+				new = m
+				break
+	if level_no == 2:
+		return func(ci: CanvasItem, at: Vector2, r: float):
+			var w := at + Vector2(-0.5, 0.0) * r
+			var k := 0.0092 * r   # the game's wish cloud, small
+			for pf in THOUGHT_PUFFS:
+				ci.draw_circle(w + Vector2(pf.x, pf.y) * k, (pf.z + 3.0) * k, Color(LILAC, 0.45))
+			for pf in THOUGHT_PUFFS:
+				ci.draw_circle(w + Vector2(pf.x, pf.y) * k, pf.z * k, Color("fffaf2"))
+			_thought_critter(ci, new, w + Vector2(0.0, 0.04) * r, 0.27 * r)
+			_thought_arrow(ci, at + Vector2(0.02, 0.0) * r, at + Vector2(0.2, 0.0) * r)
+			ci.draw_circle(at + Vector2(0.58, 0.0) * r, 0.4 * r, Color(LILAC, 0.25))
+			_thought_critter(ci, new, at + Vector2(0.58, 0.0) * r, 0.34 * r)
+	return func(ci: CanvasItem, at: Vector2, r: float):
+		_thought_critter(ci, a, at + Vector2(-0.52, -0.42) * r, 0.3 * r)
+		var p := at + Vector2(0.0, -0.42) * r   # a "+"
+		ci.draw_line(p - Vector2(0.09 * r, 0), p + Vector2(0.09 * r, 0), THOUGHT_INK, 3.0)
+		ci.draw_line(p - Vector2(0, 0.09 * r), p + Vector2(0, 0.09 * r), THOUGHT_INK, 3.0)
+		_thought_critter(ci, b, at + Vector2(0.52, -0.42) * r, 0.3 * r)
+		_thought_arrow(ci, at + Vector2(0.0, -0.24) * r, at + Vector2(0.0, -0.02) * r)
+		ci.draw_circle(at + Vector2(0.0, 0.5) * r, 0.4 * r, Color(LILAC, 0.25))
+		_thought_critter(ci, new, at + Vector2(0.0, 0.5) * r, 0.34 * r)
+
+
+## Critter `look` ([kind, paint, hat]) at `at`, `s` its size, as one picture (Stamp; made the first time it shows,
+## as the level is won).
+func _thought_critter(ci: CanvasItem, look: Array, at: Vector2, s: float) -> void:
+	Stamp.draw(ci, "make thought %s %s %s %.1f" % [look[0], look[1], look[2], s], Vector2(1.4, 1.5) * s,
+		_paint_thought_critter.bind(look, s), at)
+
+
+## The critter as the shelf's cards show it (Things.draw and its hat on top), centred on (0, 0).
+func _paint_thought_critter(ci: CanvasItem, look: Array, s: float) -> void:
+	var y := 0.2 * s if look[2] != "none" else 0.0
+	Things.draw(ci, {"kind": look[0], "colour": Color(PAINTS[look[1]]), "size": 1.0}, Vector2(0, y), s)
+	CritterCard.draw_hat(ci, look[2], Vector2(0, y - 0.72 * s), 0.024 * s)
+
+
+static func _thought_arrow(ci: CanvasItem, a: Vector2, b: Vector2) -> void:
+	var d := (b - a).normalized()
+	ci.draw_line(a, b, THOUGHT_INK, 3.0)
+	ci.draw_line(b, b - d.rotated(0.6) * 7.0, THOUGHT_INK, 3.0)
+	ci.draw_line(b, b - d.rotated(-0.6) * 7.0, THOUGHT_INK, 3.0)
 
 
 # ---------------------------------------------------------------- hooks

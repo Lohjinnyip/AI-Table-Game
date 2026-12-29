@@ -1129,7 +1129,21 @@ func _dips() -> Array:
 
 ## What moves, every frame, over the scenery: the glow on an empty fork, the animals swimming, the level dots and
 ## ripples. First, what was scenery but changes during play (_draw_changing) and the kids' lights.
+var _early_queued := false
+
+
 func _draw() -> void:
+	if not _early_queued:
+		# Every stone at every lift step, made as the level opens: a new question's stone rising made six pictures
+		# during play, a missed frame on the table (29 Dec 2026).
+		_early_queued = true
+		var pics := []
+		for q in QUESTIONS:
+			for step in Card.LIFT_STEPS + 1:
+				var l := step / float(Card.LIFT_STEPS)
+				pics.append(["questions stone %s %d" % [q, step], Vector2(39, 51), func(): _stone_pic(cv, q, l)])
+		early_pics(pics)
+	make_early_pics()
 	_draw_changing()
 	Players.stamp_part_lights(cv, part_lit(), LIGHT_AT)   # they were the last thing in the scenery
 	for id in forks:
@@ -1331,26 +1345,120 @@ func _stone_look(piece: PieceScript) -> Variant:
 
 func _stone_pic(ci: CanvasItem, kind: String, lift: float) -> void:
 	ci.draw_circle(Vector2(0, 4 + 8 * lift), 38.0, Color(0, 0, 0, 0.08))
-	ci.draw_circle(Vector2.ZERO, 38.0, Color("fffaf2"))
-	ci.draw_arc(Vector2.ZERO, 35.0, 0, TAU, 32, Color("c9b8a4"), 3.5)
-	ci.draw_arc(Vector2.ZERO, 28.0, PI * 1.1, PI * 1.45, 10, Color(1, 1, 1, 0.9), 4.0)
+	_stone_face(ci, kind, Vector2.ZERO, 1.0)
+
+
+## A stone without its shadow: the pebble and its clue, round `at`, `k` times the size of a real one (the robot's
+## thought bubble draws them small).
+func _stone_face(ci: CanvasItem, kind: String, at: Vector2, k: float) -> void:
+	ci.draw_circle(at, 38.0 * k, Color("fffaf2"))
+	ci.draw_arc(at, 35.0 * k, 0, TAU, 32, Color("c9b8a4"), 3.5 * k)
+	if k >= 1.0:
+		ci.draw_arc(at, 28.0 * k, PI * 1.1, PI * 1.45, 10, Color(1, 1, 1, 0.9), 4.0 * k)
 	var ink := Color("6b5a50")
 	match kind:
 		"fins":
-			ci.draw_colored_polygon(PackedVector2Array([Vector2(-16, 12), Vector2(6, -18), Vector2(16, 12)]), Color("6f8fc4"))
+			ci.draw_colored_polygon(_at(PackedVector2Array([Vector2(-16, 12), Vector2(6, -18), Vector2(16, 12)]), at, k),
+				Color("6f8fc4"))
 		"legs":
-			for k in 4:
-				var x := -15.0 + k * 10.0
-				ci.draw_polyline(PackedVector2Array([Vector2(x, -14), Vector2(x + 4, -4), Vector2(x - 2, 6), Vector2(x + 3, 16)]), Color("c497d6"), 4.0)
+			for j in 4:
+				var x := -15.0 + j * 10.0
+				ci.draw_polyline(_at(PackedVector2Array([Vector2(x, -14), Vector2(x + 4, -4), Vector2(x - 2, 6),
+					Vector2(x + 3, 16)]), at, k), Color("c497d6"), 4.0 * k)
 		"claws":
-			ci.draw_arc(Vector2(0, 2), 15.0, -2.6, 0.5, 16, Color("e9684b"), 7.0)
-			ci.draw_arc(Vector2(0, 2), 15.0, 1.2, 2.2, 8, Color("e9684b"), 7.0)
+			ci.draw_arc(at + Vector2(0, 2) * k, 15.0 * k, -2.6, 0.5, 16, Color("e9684b"), 7.0 * k)
+			ci.draw_arc(at + Vector2(0, 2) * k, 15.0 * k, 1.2, 2.2, 8, Color("e9684b"), 7.0 * k)
 		"stripes":
-			ci.draw_circle(Vector2.ZERO, 18.0, Color("f08a4b"))
+			ci.draw_circle(at, 18.0 * k, Color("f08a4b"))
 			for x in [-8.0, 0.0, 8.0]:
-				ci.draw_line(Vector2(x, -15), Vector2(x, 15), ink, 3.0)
+				ci.draw_line(at + Vector2(x, -15) * k, at + Vector2(x, 15) * k, ink, 3.0 * k)
 		_:
 			var pts := PackedVector2Array()
 			for j in 10:
 				pts.append(Vector2.from_angle(j * PI / 5.0 - PI / 2.0) * (20.0 if j % 2 == 0 else 8.0))
-			ci.draw_colored_polygon(pts, Color("f5c242"))
+			ci.draw_colored_polygon(_at(pts, at, k), Color("f5c242"))
+
+
+## `pts` made `k` times bigger round (0, 0), then moved to `at`.
+static func _at(pts: PackedVector2Array, at: Vector2, k: float) -> PackedVector2Array:
+	return Transform2D(0.0, Vector2(k, k), 0.0, at) * pts
+
+
+# ---------------------------------------------------------------- the robot's thought bubble
+
+const THINK_R := 62.0   # the thought picture is drawn for a bubble this size (RobotTalk gives about this)
+## Where each fork and pool goes in the thought picture, by level (the top stage has level 3's forks).
+const THINK_AT := {
+	1: {"root": Vector2(0, -28), 0: Vector2(-38, 30), 1: Vector2(38, 30)},
+	2: {"root": Vector2(-10, -40), "b": Vector2(24, -4), 0: Vector2(-40, 16), 1: Vector2(4, 36), 2: Vector2(44, 36)},
+	3: {"root": Vector2(0, -40), "a": Vector2(-30, -6), "b": Vector2(30, -6), 0: Vector2(-48, 32), 1: Vector2(-16, 32),
+		2: Vector2(16, 32), 3: Vector2(48, 32)},
+}
+
+
+## The names the robot's lines use (TalkLines slots): levels 1 and 2, the animals the pools want.
+func _talk_names() -> Dictionary:
+	if top or level_no > 2:
+		return {}
+	var names := {}
+	var slots := ["a", "b", "c"]
+	for i in mini(pools.size(), slots.size()):
+		names[slots[i]] = pools[i][1]
+	return names
+
+
+## The robot's thought bubble when a level is won (PlayLevel; docs/ROBOT-TALK.md, "8. Rock pool"): the forks as a
+## little tree of channels, each with its question stone, a tick on the way a yes goes and a cross on the way a no
+## goes, and the animal in each pool at the ends. Level 1: one fork and an animal each way; level 2: the two forks and
+## their questions; level 3 and the top stage: the robot's own question path. All one picture (a stamp, made at the
+## win), so the bubble costs one draw a frame.
+func _talk_thought() -> Callable:
+	var lv := clampi(level_no, 1, 3)
+	var fs := {}
+	for id in forks:
+		var f: Dictionary = forks[id]
+		if f["stone"] == null or not THINK_AT[lv].has(id):
+			return Callable()
+		fs[id] = {"q": f["stone"].kind, "yes": f["no"] if f["flip"] else f["yes"],
+			"no": f["yes"] if f["flip"] else f["no"]}
+	var kinds := pools.map(func(p): return p[1])
+	if fs.is_empty() or kinds.has(""):
+		return Callable()
+	var data := {"level": lv, "forks": fs, "pools": kinds, "rock": _look()["rock"]}
+	var key := "questions thought %d" % data.hash()
+	var paint := _paint_thought.bind(data)
+	return func(ci: CanvasItem, at: Vector2, r: float):
+		Stamp.draw(ci, key, Vector2.ONE * THINK_R, paint, at, 0.0, Color.WHITE, Vector2.ONE * (r / THINK_R))
+
+
+## The thought picture (see _talk_thought), centred on (0, 0), for a bubble THINK_R across the middle.
+func _paint_thought(ci: CanvasItem, d: Dictionary) -> void:
+	var where: Dictionary = THINK_AT[d["level"]]
+	var fs: Dictionary = d["forks"]
+	var small: bool = d["level"] == 3
+	for w in [13.0, 8.0]:   # the channels: a soft teal edge, then a lighter middle (round ends, so joints are smooth)
+		var col := TEAL.lightened(0.45 if w > 10.0 else 0.62)
+		for id in fs:
+			for side in ["yes", "no"]:
+				ci.draw_line(where[id], where[fs[id][side]], col, w)
+		for p in where.values():
+			ci.draw_circle(p, w / 2.0, col)
+	for id in fs:   # a tick plate on the way a yes goes, a cross plate on the way a no goes
+		for side in ["yes", "no"]:
+			var m: Vector2 = (where[id] as Vector2).lerp(where[fs[id][side]], 0.52)
+			ci.draw_circle(m, 6.5, Color("fffaf2"))
+			if side == "yes":
+				ci.draw_polyline(PackedVector2Array([m + Vector2(-3.5, 0), m + Vector2(-1, 3), m + Vector2(4, -3)]),
+					Color("6fa866"), 2.0)
+			else:
+				ci.draw_line(m + Vector2(-3, -3), m + Vector2(3, 3), Color("e27d8c"), 2.0)
+				ci.draw_line(m + Vector2(-3, 3), m + Vector2(3, -3), Color("e27d8c"), 2.0)
+	for id in fs:   # each fork's question stone
+		_stone_face(ci, fs[id]["q"], where[id], (0.48 if id == "root" else 0.4) * (0.9 if small else 1.0))
+	var pools_now: Array = d["pools"]
+	var pr: float = [15.0, 13.5, 12.0][d["level"] - 1]
+	for i in pools_now.size():   # the pools at the ends, rock-rimmed, each with its animal
+		var p: Vector2 = where[i]
+		ci.draw_circle(p, pr + 2.5, d["rock"])
+		ci.draw_circle(p, pr, TEAL.lightened(0.45))
+		Items.draw(ci, Things.plain(pools_now[i]), p, pr * 0.82)

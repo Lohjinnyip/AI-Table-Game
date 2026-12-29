@@ -119,6 +119,7 @@ var checked := {}                   # pet index -> true: its kid has checked it 
 var wants := {}                     # kind -> when a kid asked for that label (it glows a while)
 var relearn := false                # level 2: a photo's label was fixed; the robot learns once every light is on
 var _pet_seats: Array[int] = []     # 2 to 4 players: each pet's kid, worked out once per deal (see seat_of_pet)
+var _mixed_photo := ""              # level 2: the pet in the photo that had the wrong label (for the robot's thought)
 
 
 func level_count() -> int:
@@ -132,8 +133,11 @@ func _start_level(n: int) -> void:
 	PETS.assign(spec.get("pets", FIXED_PETS))
 	parade.assign(spec["parade"])
 	memory = []
+	_mixed_photo = ""
 	for m in spec.get("memory", []):
 		memory.append(m.duplicate())
+		if m[0] != m[1]:
+			_mixed_photo = m[0]
 	marks.clear()
 	picks.clear()
 	found = 0
@@ -616,6 +620,103 @@ func _play_progress() -> bool:
 	return found > 0 or not marks.is_empty() or not checked.is_empty()
 
 
+## The names the robot's lines use (TalkLines slots): level 2, the pet in the photo and the wrong name on it.
+func _talk_names() -> Dictionary:
+	if level_no != 2 or top:
+		return {}
+	for m in memory:
+		if m[0] != m[1]:
+			return {"pet": m[0], "tag": m[1]}
+	return {}
+
+
+## What the robot learned, for its thought bubble (docs/ROBOT-TALK.md), from what the kids just did:
+##   level 1: a pet the kids caught it out on, with its tag put right (a green ring) and a tick;
+##   level 2: the photo that had the wrong label, with its right label now, and a tick;
+##   level 3: a pet it asked about: its "?" tag, then the name the kids told it;
+##   top stage: the pets on show, every one's tag right, round a tick.
+## Small copies of the game's own pet, photo and tag pictures (made now, at the win, if they aren't yet: the bubble
+## draws every frame) and a few lines.
+func _talk_thought() -> Callable:
+	var kind := ""
+	if level_no == 1:
+		var last := -INF
+		for i in marks:   # the last mistake found
+			if marks[i]["kind"] == "fixed" and marks[i]["at"] > last:
+				last = marks[i]["at"]
+				kind = parade[i]
+	elif level_no == 2:
+		kind = _mixed_photo
+	else:
+		for m in memory:   # the last pet the kids taught it
+			if m.size() > 2:
+				kind = m[1]
+	if kind == "" and not parade.is_empty():
+		kind = parade[0]
+	var pics := []   # what the picture shows, each [key, half, painter] as for early_pics
+	var show := top
+	if show:
+		for k in parade:
+			if pics.size() < SHOW and not pics.any(func(p): return p[0] == _tag_key(k)):
+				pics.append(_tag_pic(k, TAG_SIZE))
+	elif level_no == 2:
+		pics = [["mis photo %s" % kind, Vector2(MEM_SIZE + 5.0, MEM_SIZE + 9.0), _paint_photo.bind(kind)],
+			_tag_pic(kind, MEM_TAG_SIZE)]
+	else:
+		pics = [["mis pet %s %.3f" % [kind, 0.0], Vector2(76, 76), _paint_pet.bind(kind, 0.0)], _tag_pic(kind, TAG_SIZE)]
+		if level_no == 3:
+			pics.append(_tag_pic("?", TAG_SIZE))
+	early_pics(pics)
+	var lv := level_no
+	var green := Color("6fa866")
+	return func(ci: CanvasItem, at: Vector2, r: float):
+		var k := r / 62.4   # (the bubble's picture is about 125 across)
+		if show:   # every pet named right, round a tick
+			for j in pics.size():
+				_thought_stamp(ci, pics[j], at + Vector2.from_angle(-PI / 2.0 + j * TAU / pics.size()) * 35.0 * k, 0.55 * k)
+			_thought_tick(ci, at, 1.1 * k)
+			return
+		if lv == 3:   # the pet, and under it its "?" tag, then the right one
+			var q := at + Vector2(-32, 22) * k
+			var t := at + Vector2(32, 22) * k
+			_thought_stamp(ci, pics[0], at + Vector2(0, -26) * k, 0.42 * k)
+			ci.draw_line(q + Vector2(20, 0) * k, t - Vector2(27, 0) * k, Color("b8946a"), 3.0 * k)
+			ci.draw_colored_polygon(PackedVector2Array([t - Vector2(21, 0) * k, t - Vector2(29, 6) * k,
+				t - Vector2(29, -6) * k]), Color("b8946a"))
+			_thought_stamp(ci, pics[2], q, 0.62 * k)
+			ci.draw_arc(t, 19.0 * k, 0, TAU, 24, green, 3.0 * k)
+			_thought_stamp(ci, pics[1], t, 0.62 * k)
+			return
+		# Levels 1 and 2: the pet (or photo) on the left, on a string to its tag (or label), put right, and a tick.
+		var p := at + Vector2(-26, 6) * k
+		var t := at + Vector2(28, -16) * k
+		ci.draw_line(p, t, Color("c9b8a4"), 2.0 * k)
+		_thought_stamp(ci, pics[0], p, (0.85 if lv == 2 else 0.52) * k)
+		ci.draw_arc(t, 22.0 * k, 0, TAU, 24, green, 3.0 * k)
+		_thought_stamp(ci, pics[1], t, (0.95 if lv == 2 else 0.72) * k)
+		_thought_tick(ci, at + Vector2(30, 28) * k, k)
+
+
+## A tag's picture ([key, half, painter], as _stamp_tag draws it), for the robot's thought bubble.
+func _tag_pic(kind: String, r: float) -> Array:
+	return [_tag_key(kind, r), Vector2.ONE * r * 1.45, _draw_tag.bind(Vector2.ZERO, r, kind, false)]
+
+
+func _tag_key(kind: String, r := TAG_SIZE) -> String:
+	return "mis tag %s %d %s" % [kind, r, false]
+
+
+## One of the game's pictures ([key, half, painter]) drawn small in the robot's thought bubble.
+func _thought_stamp(ci: CanvasItem, pic: Array, at: Vector2, size: float) -> void:
+	Stamp.draw(ci, pic[0], pic[1], _stamp_paint.bind(pic[2]), at, 0.0, Color.WHITE, Vector2.ONE * size)
+
+
+## A green tick (as on a pet checked right), `s` times its size on the table.
+func _thought_tick(ci: CanvasItem, at: Vector2, s: float) -> void:
+	ci.draw_polyline(PackedVector2Array([at + Vector2(-8, 0) * s, at + Vector2(-2, 7) * s, at + Vector2(9, -8) * s]),
+		Color("6fa866"), 4.0 * s)
+
+
 # ---------------------------------------------------------------- team play (2 to 4 players)
 
 ## A kid checks their pet `i`: a right tag gets a tick; a wrong one (or a "?") is spotted, and the label it needs
@@ -921,7 +1022,11 @@ func _paint_scenery() -> void:
 ## photos' labels (fixed by the kids), the spotted lines, the parade and its tags and marks, the picture choices, the
 ## kids' lights, the rosettes, the level dots and ripples. Each pet, photo, tag, photo label, picture choice, mark and
 ## rosette group is one picture a frame (Stamp), drawn where and in the order it always was.
+var _early_to_find := -1   # the count of mistakes whose rosette pictures were queued (see early_pics)
+
+
 func _draw() -> void:
+	make_early_pics()
 	_draw_memory()
 	if multi():
 		_draw_wants()
@@ -953,9 +1058,19 @@ func _draw() -> void:
 		_stamp_lights(lights(), LIGHT_AT)
 	# Level 1: one little rosette for each mistake to find, both sides of the robot.
 	if level_no == 1:
+		if to_find != _early_to_find:
+			# Every count of found ones, made as the round starts: each find made two new pictures during play, a
+			# missed frame on the table (29 Dec 2026).
+			_early_to_find = to_find
+			var pics := []
+			for f in to_find + 1:
+				for side in [0.0, PI]:
+					pics.append(["mis rosettes %.2f %d %d" % [side, f, to_find], Vector2(18, 18 + 11 * to_find),
+						_paint_rosettes.bind(side, f, to_find)])
+			early_pics(pics)
 		for side in [0.0, PI]:
 			stamp("mis rosettes %.2f %d %d" % [side, found, to_find], Vector2(18, 18 + 11 * to_find),
-				_paint_rosettes.bind(side), CENTRE + Vector2.from_angle(side) * 132.0)
+				_paint_rosettes.bind(side, found, to_find), CENTRE + Vector2.from_angle(side) * 132.0)
 	_draw_dots()
 	draw_ripples()
 
@@ -1019,12 +1134,12 @@ func _stamp_tag(at: Vector2, rot: float, r: float, kind: String, glow: bool) -> 
 
 
 ## Level 1: the rosettes on one side of the robot, round the middle of the group (as a stamp).
-func _paint_rosettes(side: float) -> void:
+func _paint_rosettes(side: float, found_n: int, to_find_n: int) -> void:
 	var mid := Vector2.from_angle(side) * 132.0
-	for k in to_find:
-		var a: float = side + (k - (to_find - 1) / 2.0) * 0.16
+	for k in to_find_n:
+		var a: float = side + (k - (to_find_n - 1) / 2.0) * 0.16
 		var p: Vector2 = Vector2.from_angle(a) * 132.0 - mid
-		if k < found:
+		if k < found_n:
 			for j in 6:
 				cv.draw_circle(p + Vector2.from_angle(j * TAU / 6.0) * 6.0, 5.0, Robot.SUN.darkened(0.06))
 			cv.draw_circle(p, 6.5, Robot.SUN)

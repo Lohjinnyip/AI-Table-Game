@@ -242,9 +242,45 @@ func restart() -> void:
 	robot.want_pulse = [false, false]
 	robot.want_each = Robot.SLOTS_EACH
 	robot.set_mood("idle", 0.0)
+	talk_pictures(_talk_key(), _talk_names())
+	talk_goal(_talk_key())
 
 
-# ---------------------------------------------------------------- hooks
+## The lines name the robot's vegetable and the first colour of it the robot never saw ("I'd never seen purple
+## carrots."): the first plant in its beds of its kind, but not the one it was shown.
+func _talk_names() -> Dictionary:
+	var t: String = setup.get("target", "")
+	if t == "":
+		return {}
+	var seen: String = setup["apples"][0]
+	for sp in setup["tests"]:
+		if str(sp).get_slice(":", 0) == t and sp != seen:
+			var c: Color = Color(str(sp).get_slice(":", 1)) if str(sp).contains(":") else Things.KINDS[t]["colour"]
+			return {"veg": t, "colour": TalkLines.colour_id(c)}
+	return {"veg": t}
+
+
+## This round's key for the robot's lines (TalkLines): rounds 1 to 3, then the top stage.
+func _talk_key() -> String:
+	return "missing.top" if top else "missing.%d" % (variant + 1)
+
+
+## The robot's thought bubble at the win: its vegetable in every colour it now knows (new ones first).
+func _talk_thought() -> Callable:
+	var seen := {}
+	var veg := []
+	for j in range(learner.examples.size() - 1, -1, -1):
+		var e: Dictionary = learner.examples[j]
+		var spec: String = e["item"].get("spec", "")
+		if e["label"] and not seen.has(spec):
+			seen[spec] = true
+			veg.append(e["item"])
+	veg = veg.slice(0, 4)
+	return func(ci: CanvasItem, at: Vector2, r: float):
+		for i in veg.size():
+			var a := TAU * i / veg.size() - PI / 2.0
+			var p := at if veg.size() == 1 else at + Vector2.from_angle(a) * r * 0.48
+			Things.draw(ci, veg[i], p, r * (0.75 if veg.size() == 1 else 0.48))
 
 func _grabbable() -> Array[Card]:
 	var out: Array[Card] = []
@@ -629,6 +665,15 @@ static func _colour_gap(spec: String, specs: Array) -> float:
 	return best
 
 
+## make_item's card as Items.look shows it, with no random numbers used (see early_cards in _draw).
+func _plain_item(spec: String) -> Dictionary:
+	var kind := spec.get_slice(":", 0)
+	var it := Things.plain(kind, Color(spec.get_slice(":", 1)) if spec.contains(":") else Color(0, 0, 0, 0))
+	it["spec"] = spec
+	it["apple"] = kind == target()
+	return it
+
+
 ## A card for a vegetable ("kind" or "kind:colour"), keeping its `spec`.
 func make_item(spec: String) -> Dictionary:
 	var kind := spec.get_slice(":", 0)
@@ -893,6 +938,7 @@ func _finish() -> void:
 	robot.want_each = Robot.SLOTS_EACH
 	robot.set_mood("dance", 3.0)
 	robot.celebrate = true
+	talk_lesson(_talk_key(), _talk_thought())
 
 
 # ---------------------------------------------------------------- drawing
@@ -946,7 +992,25 @@ func _scenery_key() -> Array:
 
 ## What moves, every frame, over the scenery: the hiding places (shaking, rustling), the plants (watered or
 ## drying), the ripples, the "show it to me" ring, the robot's dashed thought line, the water and the done dots.
+var _early_round := -1   # the round whose hidden vegetables' card pictures were queued (see early_cards)
+
+
 func _draw() -> void:
+	if _early_round != round_id:
+		# Every vegetable hidden this round, as a card, made as the round starts: each one shaken out was made then,
+		# during play (a missed frame on the table, 29 Dec 2026).
+		_early_round = round_id
+		var cards := []
+		var seen := {}
+		for sp in spots:
+			for spec in sp["items"]:
+				if not seen.has(spec):
+					seen[spec] = true
+					var c := Card.new()
+					c.item = _plain_item(spec)
+					cards.append(c)
+		early_cards(cards)
+	make_early_pics()
 	for i in spots.size():
 		_draw_spot(i)
 	for i in plants.size():
@@ -1115,7 +1179,7 @@ func _plant_set(i: int, pl: Dictionary, code: int) -> Array:
 		return c[1]
 	var dry := 1.0 if code == 1 else 0.0
 	var wet := 1.0 if code == 2 else 0.0
-	var it: Dictionary = pl["item"].duplicate()
+	var it: Dictionary = Items.look(pl["item"]).duplicate()   # plain (see Items.look): one picture per vegetable kind
 	it["colour"] = (it["colour"] as Color).lerp(Color("c9bfb4"), 0.35 * dry)
 	var r := PLANT_R * 0.92
 	var out := ["garden plant %d %d" % [dry, wet], Vector2(60, 50), _stamp_paint.bind(_paint_plant_bed.bind(dry, wet)),

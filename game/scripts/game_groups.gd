@@ -109,6 +109,49 @@ func pick_kinds(n: int) -> Array:
 			return out
 
 
+## Level 1's lines name one of its plants ("Which plants go with the daisy?"); level 3's, its two colours.
+func _talk_names() -> Dictionary:
+	if top or kinds.is_empty():
+		return {}
+	if level_no == 1:
+		return {"plant": str(kinds[0]).get_slice(":", 0)}
+	if level_no == 3:
+		var cs := []
+		for k in kinds:
+			var c := str(k).get_slice(":", 1)
+			if str(k).contains(":") and not c in cs:
+				cs.append(c)
+		if cs.size() >= 2:
+			return {"c1": TalkLines.colour_id(Color(cs[0])), "c2": TalkLines.colour_id(Color(cs[1]))}
+	return {}
+
+
+## The robot's thought bubble when a level is won (PlayLevel): one ring per group in that group's colour, with one of
+## its plants inside: the kids' loops on level 1, the robot's own after that (it found them by itself).
+func _talk_thought() -> Callable:
+	var groups := []   # [colour, item]
+	if level_no == 1 and not top:
+		for lp in loops:
+			if lp["fade"] >= 0.0:
+				continue   # (a line or a loop that is going away)
+			for c in plants:
+				if Geometry2D.is_point_in_polygon(c.position, lp["points"]):
+					groups.append([lp["colour"], c.item])
+					break
+	else:
+		for lp in robot_loops:
+			if not lp["members"].is_empty():
+				groups.append([lp["colour"], plants[lp["members"][0]].item])
+	if groups.is_empty():
+		return Callable()
+	return func(ci: CanvasItem, at: Vector2, r: float):
+		var n := groups.size()
+		for i in n:
+			var p := at if n == 1 else at + Vector2.from_angle(-PI / 2.0 + i * TAU / n) * r * 0.52
+			ci.draw_arc(p, r * 0.34, 0, TAU, 24, groups[i][0], 3.0)
+			Items.stamp(ci, groups[i][1], p, r * 0.2)
+
+
 func _start_level(n: int) -> void:
 	stage = "play"
 	phase_time = 0.0

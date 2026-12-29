@@ -93,6 +93,30 @@ func make_stock() -> Dictionary:
 	return {}
 
 
+func _talk_key() -> String:
+	return "training.3"
+
+
+## The answer names the rule the kids chose in round 2 ("Now I know red fruit."), picked in play, so all three are
+## made as the level opens.
+func _talk_later() -> Array:
+	return [{"rule": "rule_red"}, {"rule": "rule_round"}, {"rule": "rule_leaf"}]
+
+
+func _talk_won_names() -> Dictionary:
+	return {"rule": "rule_" + rule} if rule != "" else {}
+
+
+## The robot's thought bubble when the level is won: the rule the kids chose, and fruit that fit it.
+func _talk_thought() -> Callable:
+	var chosen := rule
+	var fits: Array = learner.examples.filter(func(e): return e["label"]).map(func(e): return e["item"]).slice(0, 3)
+	return func(ci: CanvasItem, at: Vector2, r: float):
+		RuleToken.draw_icon(ci, chosen, at + Vector2(0, -r * 0.36), 0.42)
+		for i in fits.size():
+			Items.stamp(ci, fits[i], at + Vector2((i - (fits.size() - 1) / 2.0) * r * 0.5, r * 0.34), r * 0.2)
+
+
 func restart() -> void:
 	rule = ""   # first, so the shop's restart makes no stock for last run's rule
 	super()

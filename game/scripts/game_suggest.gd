@@ -98,6 +98,7 @@ var yes_after_no := 0
 var idle_time := 0.0
 var hint_time := 0.0
 var resting: Array[Card] = []      # foods let go on the open grass: they stay, for anyone to carry on (RESTING_MAX)
+var _yes_log: Array = []           # this level's yeses, for the thought bubble: {mat, had, got, pet, likes, no}
 
 
 func _ready() -> void:
@@ -137,6 +138,7 @@ func _start_level(n: int) -> void:
 	yes_after_no = 0
 	idle_time = 0.0
 	hint_time = 0.0
+	_yes_log.clear()
 
 
 func _food_card(kind: String, at: Vector2) -> Card:
@@ -415,6 +417,7 @@ func _drop(c: Card, _b: int) -> void:
 		return
 	if i == tip_of:
 		# Yes, please.
+		_log_yes(i, c.item["kind"])
 		mats[tip_of]["tip"] = null
 		_put_on_mat(i, c)
 		mats[i]["hearts"] += 1
@@ -556,6 +559,129 @@ func part_lights() -> Array:
 	return out
 
 
+# ---------------------------------------------------------------- the robot's thought bubble
+
+const THOUGHT_INK := Color("8a7a6e")
+const THOUGHT_NO := Color("d06a64")   # the cross over a "no, thanks"
+
+## Notes a yes on mat i (the food `got`) for the thought bubble: what the mat had before, the friend whose picnic the
+## suggestion came from (level 2) and the mat's "no, thanks" so far (level 3). Copies: the level clears its own.
+func _log_yes(i: int, got: String) -> void:
+	var f: int = mats[i]["friend"]
+	var ok := f >= 0 and f < friends.size()
+	_yes_log.append({"mat": i, "had": kinds_on(i), "got": got, "no": (mats[i]["no"] as Array).duplicate(),
+		"pet": friends[f]["pet"] if ok else "", "likes": (friends[f]["likes"] as Array).duplicate() if ok else []})
+
+
+## The robot's thought bubble when a level is won (PlayLevel), from the last yes. Level 1: a food from the kid's mat,
+## an arrow, and the alike food it suggested (with a heart: yes). Level 2: the kid's mat and the friend's picnic (its
+## pet peeking over) with the same food on both, "=" between, and the food passed on from the friend to the kid.
+## Level 3: the food handed back crossed out, an arrow, and the better one (with a heart). The top stage: every food
+## the kids said yes to, round a heart.
+func _talk_thought() -> Callable:
+	if _yes_log.is_empty():
+		return Callable()
+	if top:
+		var got := []
+		for x in _yes_log:
+			if not x["got"] in got:
+				got.append(x["got"])
+		got = got.slice(0, 8)
+		return func(ci: CanvasItem, at: Vector2, r: float):
+			_thought_heart(ci, at, 1.5)
+			var n := got.size()
+			var start := PI if n == 2 else -PI / 2.0   # (two: either side of the heart)
+			for i in n:
+				_thought_food(ci, got[i], at + Vector2.from_angle(start + i * TAU / n) * r * 0.6, 0.26 * r)
+	var e: Dictionary = _yes_log[-1]
+	var got: String = e["got"]
+	var col: Color = MAT_COLOURS[int(e["mat"]) % MAT_COLOURS.size()]
+	if level_no == 2:
+		for x in _yes_log:
+			if x["pet"] != "":
+				e = x
+		var shared: Array = (e["had"] as Array).filter(func(k): return k in e["likes"]).slice(0, 2)
+		if e["pet"] != "" and not shared.is_empty():
+			var pet: String = e["pet"]
+			got = e["got"]
+			col = MAT_COLOURS[int(e["mat"]) % MAT_COLOURS.size()]
+			return func(ci: CanvasItem, at: Vector2, r: float):
+				var kid := at + Vector2(-0.48, -0.2) * r
+				var pal := at + Vector2(0.48, -0.2) * r
+				_thought_mat(ci, kid, 0.36 * r, col)
+				ci.draw_circle(pal, 0.36 * r, Color("fbf3e6"))   # the friend's picnic, as _draw_friend
+				ci.draw_arc(pal, 0.34 * r, 0, TAU, 32, Color(ACCENT, 0.6), 3.0)
+				Items.stamp(ci, Things.plain(pet), pal + Vector2(0.0, -0.4) * r, 0.22 * r)
+				for k in shared.size():
+					var dx := 0.0 if shared.size() == 1 else (k - 0.5) * 0.34 * r
+					var sz := 0.24 * r if shared.size() == 1 else 0.17 * r
+					_thought_food(ci, shared[k], kid + Vector2(dx, 0.0), sz)
+					_thought_food(ci, shared[k], pal + Vector2(dx, 0.06 * r), sz)
+				for y in [-0.05, 0.05]:   # "="
+					ci.draw_line(at + Vector2(-0.07, y - 0.2) * r, at + Vector2(0.07, y - 0.2) * r, THOUGHT_INK, 3.0)
+				var g := at + Vector2(0.0, 0.5) * r
+				_thought_arrow(ci, at + Vector2(0.4, 0.2) * r, at + Vector2(0.24, 0.42) * r)
+				_thought_food(ci, got, g, 0.28 * r)
+				_thought_heart(ci, g + Vector2(0.26, 0.18) * r, 0.8)
+				_thought_arrow(ci, at + Vector2(-0.24, 0.42) * r, at + Vector2(-0.4, 0.2) * r)
+	elif level_no == 3:
+		for x in _yes_log:
+			if not (x["no"] as Array).is_empty():
+				e = x
+		if not (e["no"] as Array).is_empty():
+			var no: String = e["no"][-1]
+			got = e["got"]
+			return func(ci: CanvasItem, at: Vector2, r: float):
+				var n := at + Vector2(-0.5, 0.0) * r
+				_thought_food(ci, no, n, 0.3 * r, Color(1, 1, 1, 0.7))
+				ci.draw_line(n + Vector2(-0.26, -0.26) * r, n + Vector2(0.26, 0.26) * r, THOUGHT_NO, 3.5)
+				ci.draw_line(n + Vector2(0.26, -0.26) * r, n + Vector2(-0.26, 0.26) * r, THOUGHT_NO, 3.5)
+				_thought_arrow(ci, at + Vector2(-0.12, 0.0) * r, at + Vector2(0.1, 0.0) * r)
+				var g := at + Vector2(0.48, 0.0) * r
+				_thought_food(ci, got, g, 0.32 * r)
+				_thought_heart(ci, g + Vector2(0.28, 0.26) * r, 1.0)
+	# Level 1 (and a level 2 or 3 without a friend or a no to show): the kid's food most like the one suggested.
+	var had: Array = e["had"]
+	var base := ""
+	for h in had:
+		if base == "" or alike(got, h) > alike(got, base):
+			base = h
+	return func(ci: CanvasItem, at: Vector2, r: float):
+		var m := at + Vector2(-0.48, 0.0) * r
+		if base != "":
+			_thought_mat(ci, m, 0.36 * r, col)
+			_thought_food(ci, base, m, 0.28 * r)
+		_thought_arrow(ci, at + Vector2(-0.06, 0.0) * r, at + Vector2(0.14, 0.0) * r)
+		var g := at + Vector2(0.48, 0.0) * r
+		_thought_food(ci, got, g, 0.32 * r)
+		_thought_heart(ci, g + Vector2(0.28, 0.26) * r, 1.0)
+
+
+## A food as the cards show it, small (Items.stamp: one picture).
+static func _thought_food(ci: CanvasItem, kind: String, at: Vector2, s: float, tint := Color.WHITE) -> void:
+	Items.stamp(ci, Things.plain(kind), at, s, 0.0, tint)
+
+
+## A little picnic mat (round, with its gingham colour round the edge).
+static func _thought_mat(ci: CanvasItem, at: Vector2, rad: float, col: Color) -> void:
+	ci.draw_circle(at, rad + 2.5, col.lerp(Color.WHITE, 0.25))
+	ci.draw_circle(at, rad, Color("fffaf2"))
+	ci.draw_arc(at, rad - 3.0, 0, TAU, 32, Color(col, 0.5), 4.0)
+
+
+## The mats' heart (the same picture), `k` times its size.
+func _thought_heart(ci: CanvasItem, at: Vector2, k: float) -> void:
+	Stamp.draw(ci, "suggest heart", Vector2(9, 9), _stamp_paint.bind(_heart.bind(Vector2.ZERO, 9.0)), at, 0.0,
+		Color.WHITE, Vector2.ONE * k)
+
+
+static func _thought_arrow(ci: CanvasItem, a: Vector2, b: Vector2) -> void:
+	var d := (b - a).normalized()
+	ci.draw_line(a, b, THOUGHT_INK, 3.0)
+	ci.draw_line(b, b - d.rotated(0.6) * 7.0, THOUGHT_INK, 3.0)
+	ci.draw_line(b, b - d.rotated(-0.6) * 7.0, THOUGHT_INK, 3.0)
+
+
 ## The guided round (BeltLevel.GUIDE_QUIET) shows putting a food on a mat; when the robot suggests something, taking
 ## it (onto the mat: yes, please) and, for the next suggestion, giving it back (onto the robot: no, thanks). After
 ## that the kids choose for themselves, with a hint after 10 s.
@@ -643,6 +769,7 @@ const DECOR := [["daisy", "butterfly", "tulip", "daisy", "tulip", "butterfly", "
 	["tulip", "ladybird", "mapleleaf", "tulip", "mapleleaf", "ladybird", "tulip", "mapleleaf"],
 	["tulip", "butterfly", "daisy", "bee", "tulip", "daisy", "butterfly", "tulip"]]
 const DECOR_R := 245.0
+const MAT_COLOURS := [Color("e27d8c"), Color("8fbfe0"), Color("f5c242"), Color("8cc084")]   # the mats' gingham, by mat
 
 var _decor := {}     # per level: the flowers in the grass, made once
 var _tufts := []     # grass tufts: [position, size], made once
@@ -757,8 +884,7 @@ func _draw_picnic_cloth(lv: int) -> void:
 ## A picnic mat: a round gingham blanket with pom-poms (part of the still scenery; its hearts are _draw_hearts).
 func _draw_mat(i: int) -> void:
 	var p := mat_pos(i)
-	var cols := [Color("e27d8c"), Color("8fbfe0"), Color("f5c242"), Color("8cc084")]
-	var col: Color = cols[i % cols.size()]
+	var col: Color = MAT_COLOURS[i % MAT_COLOURS.size()]
 	cv.draw_circle(p + Vector2(4, 7), MAT_SIZE + 2.0, Color(0, 0, 0, 0.07))
 	for k in 20:   # little pom-poms round the edge
 		cv.draw_circle(p + Vector2.from_angle(k * TAU / 20.0) * (MAT_SIZE + 3.0), 4.5, col.lerp(Color.WHITE, 0.25))

@@ -47,6 +47,9 @@ var _udp: PacketPeerUDP
 var _targets: Array[String] = []
 var _port := PORT
 var _send_ports: Array[int] = []
+var _outbox: Array = []        # [address, port] the latest packet still goes to (see _send)
+var _msg := PackedByteArray()
+const SENDS_PER_FRAME := 2
 var _start_stars := 0          # stars a new jar starts with (TEAM_START_STARS, to try a nearly full jar on a PC)
 var _clock := 0.0
 var _send_in := 0.0
@@ -132,6 +135,8 @@ func _open() -> void:
 		push_warning("team: can't listen on ports %d to %d" % [_port, _port + PORT_COUNT - 1])
 		return
 	_targets = ["255.255.255.255", "127.0.0.1"]   # this computer too (another copy of the game on it)
+	if OS.has_feature("android"):
+		_targets.erase("127.0.0.1")   # a table runs one copy: 5 fewer sends a round (see _send)
 	for a in IP.get_local_addresses():   # also each network's own broadcast address (some routers drop the first)
 		var parts := a.split(".")
 		if parts.size() == 4 and not a.begins_with("127.") and not a.begins_with("169.254."):
@@ -267,17 +272,29 @@ func _sync_order() -> void:
 
 # ---------------------------------------------------------------- the network
 
+## The packet goes to every address on every port (15 to 20 in all), SENDS_PER_FRAME a frame: all in one frame took
+## ~10 ms of game code on the table once a second, a missed frame now and then in every world (29 Dec 2026).
 func _send() -> void:
 	if _udp == null:
 		return
-	var msg := ("%s|%d|%s|%d|%d" % [MAGIC, table_id, game, jar, mine]).to_utf8_buffer()
+	_msg = ("%s|%d|%s|%d|%d" % [MAGIC, table_id, game, jar, mine]).to_utf8_buffer()
+	_outbox.clear()
 	for addr in _targets:
 		for port in _send_ports:
-			_udp.set_dest_address(addr, port)
-			var err := _udp.put_packet(msg)
-			if err != OK and not _send_warned:
-				_send_warned = true
-				push_warning("team: can't send to %s:%d (error %d)" % [addr, port, err])
+			_outbox.append([addr, port])
+	_send_some()
+
+
+func _send_some() -> void:
+	var n := 0
+	while not _outbox.is_empty() and n < SENDS_PER_FRAME and _udp != null:
+		var to: Array = _outbox.pop_front()
+		_udp.set_dest_address(to[0], to[1])
+		var err := _udp.put_packet(_msg)
+		if err != OK and not _send_warned:
+			_send_warned = true
+			push_warning("team: can't send to %s:%d (error %d)" % [to[0], to[1], err])
+		n += 1
 
 
 func _read() -> bool:
@@ -311,6 +328,8 @@ func _process(delta: float) -> void:
 	if _send_in <= 0.0:
 		_send_in = SEND_EVERY
 		_send()
+	elif not _outbox.is_empty():
+		_send_some()
 	if _full_t >= 0.0:
 		_full_t += delta
 		if _full_t >= FULL_SECONDS:

@@ -282,6 +282,61 @@ func restart() -> void:
 	lever_hint = 2.0   # once at the start: "pull me"
 	robot.celebrate = false
 	robot.set_mood("idle", 0.0)
+	talk_pictures(_talk_key(), _talk_names())
+	talk_goal(_talk_key())
+
+
+## The answer names what the robot was never shown, read from what it was (so the hand-picked rounds work too):
+## round 1 a whole weather ("clothes for rainy days"), round 2 one piece and its weather, round 3 its two pieces.
+## The top stage misses three: no names.
+func _talk_names() -> Dictionary:
+	if top:
+		return {}
+	var seen_k := {}
+	var seen_w := {}
+	for s in setup.get("seen", []):
+		seen_k[str(s[0]).get_slice(":", 0)] = true
+		seen_w[s[1]] = true
+	var miss: Array = Clothes.KINDS.keys().filter(func(k): return not seen_k.has(k))
+	match variant:
+		0:
+			for w in Clothes.WEATHERS:
+				if not seen_w.has(w):
+					return {"day": "day_" + w}
+		1:
+			if not miss.is_empty():
+				return {"piece": miss[0], "day": "day_" + Clothes.KINDS[miss[0]]["weather"]}
+		_:
+			if miss.size() >= 2:
+				return {"piece": miss[0], "piece2": miss[1]}
+	return {}
+
+
+## This round's key for the robot's lines (TalkLines): rounds 1 to 3, then the top stage.
+func _talk_key() -> String:
+	return "testing.top" if top else "testing.%d" % (variant + 1)
+
+
+## The robot's thought bubble at the win: each weather, with a piece the kids taught for it (or one it knew) below.
+func _talk_thought() -> Callable:
+	var cols := []   # [weather, item]
+	for w in days:
+		if cols.any(func(c): return c[0] == w):
+			continue
+		var pick: Dictionary = {}
+		for m in memory:
+			if m["weather"] == w and (pick.is_empty() or m["kids"]):
+				pick = m["item"]
+		cols.append([w, pick])
+	cols = cols.slice(0, 4)
+	return func(ci: CanvasItem, at: Vector2, r: float):
+		var n := cols.size()
+		for i in n:
+			var x := at.x + (i - (n - 1) / 2.0) * r * (1.9 / maxf(n, 2.0))
+			var s := r * (0.4 if n <= 2 else 0.3)
+			Clothes.draw_weather(ci, cols[i][0], Vector2(x, at.y - r * 0.36), s)
+			if not cols[i][1].is_empty():
+				Clothes.draw(ci, cols[i][1], Vector2(x, at.y + r * 0.36), s * 1.3)
 
 
 # ---------------------------------------------------------------- places
@@ -1213,6 +1268,7 @@ func _end_run() -> void:
 		phase_time = 0.0
 		robot.set_mood("dance", 3.0)
 		robot.celebrate = true
+		talk_lesson(_talk_key(), _talk_thought())
 		return
 	phase = Phase.READY
 	phase_time = 0.0

@@ -32,15 +32,16 @@ straight to a level. To open world 2 without the menu, run `main.tscn`.
 - `scripts/menu.gd`: the menu (placeholder look). The worlds and which ones are made are listed in `Menu.WORLDS`:
   to add a world, give its entry a scene (and a title in `TEXT`, or it shows its number). The first
   `INNER_COUNT` entries go on the inner ring, the rest on the outer ring.
-- `scripts/pixel_screen.gd`, `shaders/pixel_pick.gdshader`, `shaders/pixel.gdshader`: the pixel look (28 Dec 2026).
-  Everything is drawn at full size into a view that uses the game's own 1080 coordinates, then shown on the whole
-  screen in square art pixels, 640 across (2 x 2 screen pixels on the table). A small 640 view (`art`) first picks
-  each art pixel's colour (one drawn pixel, never a blend, so nothing is blurry) and marks fine detail (thin dark
-  strokes: letters, dark lines); the screen shows fine detail at full size, so text stays easy to read and thin
-  lines don't break up, hardens soft edges into pixel steps, and brightens colours a little. Touches and keys are passed
-  into the view (`game.gd`). With it on, the crayon look is off. On a PC, P switches it off and on. In a window
-  that isn't a whole number of screen pixels per art pixel (most PC windows), pixel borders blend over one screen
-  pixel so every pixel looks the same size.
+- `scripts/pixel_screen.gd`, `shaders/pixel.gdshader`: the pixel look (28 Dec 2026). Everything is drawn into a
+  view one pixel per art pixel (640 x 640 on the table) that uses the game's own 1080 coordinates, then shown on the
+  whole screen with each art pixel 2 x 2 screen pixels and colours brightened a little (saturation 1.15). This
+  replaced drawing at full size and picking art pixels from it (`pixel_pick`, removed 29 Dec 2026): 37 fps on the
+  table at best, against 57 now. `PixelScreen.top` is a layer over it at the screen's full size: the menu's world
+  names are drawn there, so they stay smooth (`shaders/menu_titles.gdshader` cuts holes for the gear buttons and
+  the open settings panel, and fades them under veils). Touches and keys are passed into the view (`game.gd`).
+  With it on, the crayon look is off. On a PC, P switches it off and on. In a window that isn't a whole number of
+  screen pixels per art pixel (most PC windows), pixel borders blend over one screen pixel so every pixel looks the
+  same size.
 - `scripts/pixel_art.gd`, `shaders/pixel_art.gdshader`: real pixel art, built pixel by pixel at the table's art size
   from simple shapes (ellipses, boxes, polygons, arcs, lines; hard edges, soft coloured outlines, round shading lit
   from the top left, a shine), kept as textures. A layer made with `PixelArt.layer` draws them on the same art-pixel
@@ -59,8 +60,9 @@ straight to a level. To open world 2 without the menu, run `main.tscn`.
   much of each texel the shape covers, and the outline (a light rim on pale things like cards) is drawn on the
   screen by `pixel_art.gdshader`. Big stamps (turning belts, shelves, mats) too. Not converted:
   the How to play pill (words) and soft glows (`Stamp.PIXEL_PLAIN`). A `Baked` with `pixel_art = true` (the menu's
-  turning bubbles) is converted the same way (kept at 2 x 2 texels per art pixel) and shown on the art-pixel grid; the menu's titles are a second Baked
-  left sharp, so they stay easy to read.
+  turning bubbles) is converted the same way (one texel per art pixel) and shown on the art-pixel grid; the menu's
+  titles are a second, plain Baked in `PixelScreen.top`, left smooth so they stay easy to read. A Baked's texture is
+  made at its own view's real resolution (the stage: art pixels).
 - `scripts/mascot_pixels.gd`: the 14 game mascots as pixel art in the pebble bot's style (same shapes and colours
   as `mascots.gd`), built already shrunk by each design's FIT while the level opens; arms turn on their own while
   they swing, blinking bulbs are small pictures of their own.
@@ -72,12 +74,22 @@ straight to a level. To open world 2 without the menu, run `main.tscn`.
 - `scripts/world.gd` (`main.tscn`): world 2. Runs its levels in order, and goes back to level 1 after 60 s with no touches.
 - `scripts/belt_level.gd`: what every belt level shares: the table, the card belt, the baskets, multi-touch
   dragging, cups and elbows (touches that never move), the idle reset, and the tutorial hand's guided round ("How to play").
+  `early_pics()` / `early_cards()` + `make_early_pics()`: pictures a level will show during play, made as it opens
+  (a stamp made during play is a missed frame on the table). Cards show their piece plain (`Items.look`), so one
+  picture serves every card of a kind.
 - `scripts/tutorial_hand.gd`: the soft ghost hand: its repeating show (level 1's guided round and hints), and
   `play()`, a move done for real with touches the level answers like a finger's (used by the checks).
 - `scripts/how_to_play.gd`: the "How to play" words on the rim at every seat as the guided round starts.
 - `scripts/level_shop.gd`: world 2, level 1, "The fruit shop": animal customers ask for fruit (a picture bubble);
   kids hand it over, and the robot watches every fruit that changes hands; then it serves apple customers itself,
   and a "no thanks" teaches it. No baskets (the sorting version is in `../archive/world2-sorting-levels/`).
+  Before anything is taught, the robot has a first go (it guesses wrong); that customer comes back first when it
+  serves, and the win's thought shows both (`first_go`). With 2 to 4 players each memory shows the colour of the kid
+  who taught it (`Players.COLOURS`, `Learner.add`'s seat); after a wrong serve the memory it chose by glows and it
+  says "It looked like this one!" (`_show_why`, `Robot.why`). These parts are used by levels 2 and 3 too, except the
+  first go.
+- `scripts/seat_marks.gd`: each kid's colour on the table's rim at their seat (2 to 4 players), to match the dots on
+  the memories they taught. On the rim so it works in any world; a level adds one.
 - `scripts/level_shop_more.gd`: world 2, level 2, "More examples, better robot": two shop helpers; one naps while
   kids teach the other, then they race to serve customers (stars).
 - `scripts/level_shop_rule.gd`: world 2, level 3, "You pick the rule": drop a rule token (red, round, has a leaf)
@@ -182,6 +194,7 @@ godot --headless --path . --script res://tests/check_shop_more.gd
 godot --headless --path . --script res://tests/check_shop_rule.gd
 godot --headless --path . --script res://tests/check_shop_random.gd
 godot --headless --path . --script res://tests/check_shop_players.gd
+godot --headless --path . --script res://tests/check_shop_teach.gd
 godot --headless --path . --script res://tests/check_level4.gd
 godot --headless --path . --script res://tests/check_level5.gd
 godot --headless --path . --script res://tests/check_drive_random.gd
