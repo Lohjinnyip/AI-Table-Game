@@ -2,6 +2,119 @@
 
 Newest first. Each entry: what was asked, what changed, what is still open.
 
+## 29 Dec 2026: farm animals you can tell apart, and a Marble run doll that shows how it feels
+
+Asked: some pictures looked disturbing, not cute ("like the pig in the fruit shop"). I drew all 222 assets on
+numbered pages in the pixel look (a scratch tool, not in the project). The user picked 44, the chilly doll ("looks like
+the kid gonna die"), and 112 cow, 113 sheep, 114 pig, 118 goat, 120 donkey ("look like gonna beat the kid with their
+death stare"). For the dolls: "just redraw them". A first cute front-view try got this feedback: "the sheep good but
+its too small", the cow, pig, goat and donkey still couldn't be told apart "for a distant", and the dolls had "not
+much indication of hot, cold or wet ... the design is good but the eyes no".
+
+- `things.gd`: new `_cute_face()` (front) and `_side_face()` (side), each a round eye with a white sparkle, a pink
+  cheek and a small smile. Cow and pig are now drawn from the side, facing right, so their shape reads from afar. The
+  cow has a long white body on four legs, big dark patches, an udder, a tufted tail, small horns and a pink muzzle.
+  The pig has a round pink body, short legs, a curly tail, a folded ear and a big flat snout. The sheep stays front on
+  but is bigger (the wool cloud nearly fills its circle) and has a light face. Clue features are kept: the cow's spots
+  and horns, the sheep's wool, the goat's horns.
+- `things_more_b.gd`: the goat and donkey are side views too. The goat has thin legs, a short tail up, big horns
+  curving back and a pointed beard. The donkey has very long ears, a dark mane along its neck, a pale belly and muzzle,
+  and a tufted tail.
+- `clothes.gd` (game 5, the Godot chat's file; it said go ahead): the doll has dark brown hair, round hands and plain
+  round eyes (no sparkle). Each feeling is now plain to see. Every wrong feeling gets a soft glow behind the doll
+  (`FEEL_GLOW`: orange hot, blue-grey wet, icy blue cold). Hot: a flushed face, an open puffing mouth, sweat drops
+  and orange heat waves. Cold: chattering teeth, red cheeks, a big breath puff, shiver lines and two snowflakes, and
+  the skin is never grey-blue. Wet: rain falling on it, six drops and a big puddle, and a wavy mouth. All of it is
+  still, and it stays inside game 5's doll picture size (0.9 r across, 1.25 r up and down), with no new stamp keys.
+- Checks: check_things, check_testing (+ _players, _random), check_mistakes (+ _players), check_shop: all pass.
+- Clothes now fit the doll (the user, on the table picture: "the clothes not fit the doll"; the worn pieces were the
+  card pictures stuck on top). `Clothes._piece` draws each piece shaped to the doll: a t-shirt with short sleeves, a
+  knee-long raincoat and puffy coat with sleeves along the arms, hats sitting on the head (the rain hat with ear flaps),
+  boots up the legs and sandals under the feet. Cards (shelves, memory) use the new `_card` through `Clothes.draw`
+  and look as before. Each piece stays inside the s * 1.04 picture game 5 keeps for it, so level_testfix.gd is
+  unchanged. The arms are now `ARM_FROM` / `ARM_TO`, with the hands a little closer in, so sleeves fit inside that
+  picture. check_testing (+ _players, _random), check_things, check_menu: all pass.
+- On the table (the user asked): built as the pixel app (`com.aitablegame.pixel`, `builds/ai-table-game-pixel-29dec-cute.apk`)
+  and installed beside the crayon app, which is untouched. The export preset's app ID was switched only for the
+  build and put back as it was. The game started on the table and showed the menu.
+- Still open: the user hasn't looked at the new animals and dolls on the table yet. The user can pick more pictures from the sheet (I flagged the spider, the
+  one-eyed and three-eyed critters and the shrimp; they weren't picked). The horse (117) is still a front-view head.
+
+## 29 Dec 2026: "what is AI" intro, and Two cooks' top stage is now a job (using AI)
+
+**Asked:** the boss keeps asking what kids learn. The user: "ultimatly is to let kids learn what is ai and how to use
+ai and how to teach ai which is have. so there is two things is missing". Teaching AI was in every world; "what is AI"
+was never said plainly, and "how to use AI" was missing. Picked: a short intro, once; and for using AI, "both": a job
+in place of each world's top stage (the robot goes to work, kids check it) plus asking with picture cards where it
+fits. "make sure its fun and educational". Build one world first for the user to try: Two cooks.
+
+**Changed:**
+- The intro (`belt_level.gd` talk_goal, `robot_talk.gd` say(seconds), `talk_lines.gd` "intro"): before the first
+  question of a visit, the robot says "I'm an AI. I learn from examples." for 5 s, with a thought picture that plays
+  out: three fruit glide into a little robot face, its eyes light up, a green tick comes out. Once a visit (talked is
+  cleared when a table is left alone). Its words are made as the level opens, with the goal line.
+- `talk_pictures(key, names, later, parts)`: `parts` makes the pictures of lines said during play; `talk_part()` says
+  one (once a visit).
+- Two cooks' top stage is now the job (`level_rules.gd`, "the job" section):
+  - The rule cook has the day off; a customer stands at its worktop, with a bubble showing the two fillings they want.
+  - Kids ask the robot by dropping fillings on its order ticket (where its teaching plate was). Bread is added by
+    itself; tap a slot to clear it. The bell makes it: what the ticket asks, and the robot's guess (its learned style)
+    for a slot left empty ("Some was missing, so I guessed.").
+  - Kids check: hand the sandwich to the customer (right: they beam, a heart, they go; not: a puzzled face and it
+    comes back) or give it back to the robot.
+  - Once a run, the robot mixes up two of a kind (asked honey, used jam), so checking matters ("Oh, they look alike.
+    I'll fix it."). That customer's order always holds something with a lookalike on the shelf.
+  - 3 customers a run, new pantry, customers, colours and orders each run. The robot keeps the sandwiches the kids
+    taught it in round 3. The tutorial hand helps in the first run, after 10 quiet seconds.
+  - Can't get stuck: the ticket and bell always work while a customer waits, a wrong sandwich always comes back, every
+    order is from the shelf, and the shelf never changes in the job.
+  - Customer and ticket stand upright (the first pictures had them tilted towards the empty left edge).
+- New lines for rules.top (job questions and answers, guess, fix) in EN, MS, ZH; docs/ROBOT-TALK.md updated.
+
+**Checks:** check_rules (now plays the job: a vague ask, a wrong hand-out coming back, the mix-up caught, all served,
+then 12 more runs by the tutorial hand's moves only: none stuck, orders vary) and check_rules_players pass. Window
+pictures (1 and 4 kids, EN and MS) look right.
+
+**Open:**
+- The robot's speech bubble covers the ticket for a few seconds while it talks (as it covered the teaching plate).
+- 14 more worlds' jobs; Fruit shop's fruit to learn should change each round (the user, same day; the Godot session
+  handed level_shop*.gd over for it); all worlds to vary goals, challenges and answers without any stuck round (an
+  audit of every world was done, see the reply of the same day).
+
+## 29 Dec 2026: Fruit shop slowdowns fixed (robot's turn, shelf, memory, bubbles)
+
+**Asked:** "yes fix the fruit shop slowdowns": the three found on the table that were there before the pilot.
+
+**Changed:**
+- `robot.gd`: the pebble bot's pixel pictures (armless body, arm, bare body, bulbs, belly lights) are made in
+  `_ready`. They were made the first time it swung its arms, which is the dance as the robot's turn starts: a
+  ~105 ms hitch on the table. `Stamp` doesn't count these, which is why the probe showed new_pictures=0. New
+  `memory_pic(item, label, hl)` gives one memory picture's key, size and painter. The robot's drawing uses it too,
+  so the keys stay in step.
+- `level_shop.gd`: new `_early_fruit_cards()`. As each round starts (from `_draw`, before `make_early_pics`), it makes
+  every picture the round's stock can show during play:
+  - each kind's card (plus the "?" card for the robot's first go);
+  - each kind's memory picture, plain and highlighted;
+  - each wish bubble at every bubble spot, and the "no thanks" one;
+  - the heart and the part lights.
+  
+  These used to be made the first time each one showed: 4 to 8 missed frames as the robot's shelf was dealt, plus one
+  or two as each fruit was taught or each customer walked in. Hooks `_early_label(k)` / `_early_extra()`: level 3
+  (`level_shop_rule.gd`) uses the kids' rule and makes them again once the rule is picked. Level 2
+  (`level_shop_more.gd`) adds its race stars.
+- PC listing of every picture made during play (scratchpad script): level 1 with 1 player, none; level 2 with 2 and
+  4 players, none except at the win and the restart (stage changes, where a hitch is allowed).
+
+**Checks:** check_shop, check_shop_teach, check_shop_more, check_shop_players, check_shop_rule, check_shop_random:
+all pass.
+
+**Still open:**
+- Level 2 with 4 players: in the pilot-off table run, about 7 s of slow frames (15 to 30 ms of game code, no new
+  pictures), about 10 s into the level, with nobody serving and the probe dragging cards. The PC doesn't show it:
+  the same case, with and without drags, stays at about 0.45 ms of game code a frame with no new pictures. Next step
+  would be a table run with level 2's parts timed. Not done: table runs only when asked.
+- Not yet measured on the table.
+
 ## 29 Dec 2026: robot lines vary, and name this round's things
 
 **Asked:** "now i thought there is variations on each level and their goals so it doesnt feel repeatitive, then why

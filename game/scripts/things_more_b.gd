@@ -308,22 +308,28 @@ static func _stingray(ci: CanvasItem, at: Vector2, r: float, col: Color) -> void
 
 # ---------------------------------------------------------------- farm animals
 
-## Front view: a long face, horns curving back, ears sticking out sideways and a beard.
+## Cute side view, facing right (redrawn 29 Dec 2026, so it reads as a goat from a distance): a body on four thin
+## legs, a short tail up, a head held high with big horns curving back, an ear out sideways and a pointed beard.
 static func _goat(ci: CanvasItem, at: Vector2, r: float, col: Color) -> void:
-	var horn := Color("8a7660")
-	for s in [-1.0, 1.0]:
-		ci.draw_polyline(PackedVector2Array([at + Vector2(0.12 * s, -0.46) * r, at + Vector2(0.2 * s, -0.7) * r,
-			at + Vector2(0.36 * s, -0.84) * r, at + Vector2(0.52 * s, -0.78) * r]), horn, _w(r, 0.1, 3.0))   # horns
-		ci.draw_circle(at + Vector2(0.52 * s, -0.78) * r, 0.05 * r, horn)
-		Items._ellipse(ci, at + Vector2(0.52 * s, -0.26) * r, 0.24 * r, 0.09 * r, col.darkened(0.12), 0.35 * s)   # ears
-	Things._soft_poly(ci, PackedVector2Array([at + Vector2(-0.12, 0.4) * r, at + Vector2(0.12, 0.4) * r,
-		at + Vector2(0, 0.88) * r]), 0.04 * r, col.darkened(0.3))                            # beard
-	Items._ellipse(ci, at + Vector2(0, -0.1) * r, 0.36 * r, 0.52 * r, col)                 # long face
-	Items._ellipse(ci, at + Vector2(0, 0.28) * r, 0.25 * r, 0.19 * r, col.lightened(0.3))  # muzzle
-	ci.draw_circle(at + Vector2(-0.09, 0.26) * r, 0.04 * r, INK.lerp(col, 0.3))
-	ci.draw_circle(at + Vector2(0.09, 0.26) * r, 0.04 * r, INK.lerp(col, 0.3))
-	Things._eyes(ci, at + Vector2(0, -0.14) * r, 0.18 * r, 0.06 * r)
-	Things._shine(ci, at + Vector2(0, -0.12) * r, r * 0.5)
+	var horn := Color("8a7458")
+	var hoof := col.darkened(0.4)
+	Things._soft_poly(ci, PackedVector2Array([at + Vector2(-0.5, -0.02) * r, at + Vector2(-0.66, -0.26) * r,
+		at + Vector2(-0.44, -0.12) * r]), 0.03 * r, col.darkened(0.1))                      # short tail up
+	for x in [-0.4, -0.24, 0.16, 0.32]:                                                    # thin legs
+		ci.draw_line(at + Vector2(x, 0.3) * r, at + Vector2(x, 0.74) * r, col.darkened(0.06), 0.1 * r)
+		Items._ellipse(ci, at + Vector2(x, 0.78) * r, 0.06 * r, 0.05 * r, hoof)
+	Items._ellipse(ci, at + Vector2(-0.06, 0.14) * r, 0.52 * r, 0.28 * r, col)           # body
+	ci.draw_line(at + Vector2(0.3, 0.08) * r, at + Vector2(0.48, -0.28) * r, col, 0.24 * r)   # neck
+	ci.draw_polyline(PackedVector2Array([at + Vector2(0.46, -0.5) * r, at + Vector2(0.36, -0.74) * r,
+		at + Vector2(0.18, -0.82) * r, at + Vector2(0.06, -0.72) * r]), horn, _w(r, 0.11, 3.0))   # big horns back
+	ci.draw_circle(at + Vector2(0.06, -0.72) * r, _w(r, 0.055, 1.5), horn)
+	Items._ellipse(ci, at + Vector2(0.56, -0.36) * r, 0.24 * r, 0.19 * r, col, 0.35)     # head
+	Items._ellipse(ci, at + Vector2(0.36, -0.36) * r, 0.17 * r, 0.06 * r, col.darkened(0.12), -0.2)   # ear out
+	Items._ellipse(ci, at + Vector2(0.74, -0.24) * r, 0.1 * r, 0.09 * r, col.lightened(0.3))   # muzzle
+	Things._soft_poly(ci, PackedVector2Array([at + Vector2(0.62, -0.18) * r, at + Vector2(0.76, -0.16) * r,
+		at + Vector2(0.66, 0.08) * r]), 0.03 * r, col.darkened(0.3))                         # pointed beard
+	Things._side_face(ci, at + Vector2(0.58, -0.42) * r, 0.07 * r, at + Vector2(0.68, -0.27) * r, 0.045 * r)
+	Things._shine(ci, at + Vector2(-0.1, 0.06) * r, r * 0.5)
 
 
 ## Side view: white, a long S neck, an orange beak and orange feet (the hen is round with a red comb).
@@ -350,23 +356,31 @@ static func _goose(ci: CanvasItem, at: Vector2, r: float, col: Color) -> void:
 	Things._shine(ci, at + Vector2(-0.1, 0.28) * r, r * 0.5)
 
 
-## Front view: grey, very long upright ears with dark tips, a pale muzzle and a tuft of mane.
+## Cute side view, facing right (redrawn 29 Dec 2026): grey, a body on four legs with a pale belly, a tail with a
+## dark tuft, a dark mane along the neck, very long upright ears and a pale muzzle.
 static func _donkey(ci: CanvasItem, at: Vector2, r: float, col: Color) -> void:
-	var dark := col.darkened(0.35)
-	for s in [-1.0, 1.0]:
-		Items._ellipse(ci, at + Vector2(0.26 * s, -0.56) * r, 0.12 * r, 0.32 * r, col, 0.3 * s)        # long ears
-		Items._ellipse(ci, at + Vector2(0.25 * s, -0.54) * r, 0.06 * r, 0.22 * r, PINK.darkened(0.1), 0.3 * s)
-		Items._ellipse(ci, at + Vector2(0.34 * s, -0.8) * r, 0.06 * r, 0.06 * r, dark)                # dark tips
-	Items._ellipse(ci, at + Vector2(0, -0.06) * r, 0.38 * r, 0.5 * r, col)                 # head
-	for x in [-0.08, 0.0, 0.08]:
-		ci.draw_circle(at + Vector2(x, -0.5) * r, 0.1 * r, dark)                             # mane tuft
-	Items._ellipse(ci, at + Vector2(0, 0.3) * r, 0.32 * r, 0.24 * r, Color("ece4d8"))      # pale muzzle
-	ci.draw_circle(at + Vector2(-0.11, 0.28) * r, 0.045 * r, dark)
-	ci.draw_circle(at + Vector2(0.11, 0.28) * r, 0.045 * r, dark)
-	for s in [-1.0, 1.0]:
-		ci.draw_circle(at + Vector2(0.19 * s, -0.12) * r, 0.1 * r, Color("ece4d8"))         # pale eye rings
-	Things._eyes(ci, at + Vector2(0, -0.12) * r, 0.19 * r, 0.06 * r)
-	Things._shine(ci, at + Vector2(0, -0.08) * r, r * 0.5)
+	var dark := col.darkened(0.4)
+	var pale := Color("ece4d8")
+	ci.draw_line(at + Vector2(-0.6, 0.0) * r, at + Vector2(-0.72, 0.3) * r, col.darkened(0.1), maxf(2.0, 0.05 * r))   # tail
+	Items._ellipse(ci, at + Vector2(-0.73, 0.36) * r, 0.05 * r, 0.09 * r, dark)
+	for x in [-0.42, -0.24, 0.14, 0.3]:                                                    # legs
+		ci.draw_line(at + Vector2(x, 0.3) * r, at + Vector2(x, 0.72) * r, col.darkened(0.05), 0.13 * r)
+		Items._ellipse(ci, at + Vector2(x, 0.76) * r, 0.07 * r, 0.05 * r, dark)
+	Items._ellipse(ci, at + Vector2(-0.08, 0.12) * r, 0.56 * r, 0.3 * r, col)            # body
+	Items._ellipse(ci, at + Vector2(-0.08, 0.3) * r, 0.36 * r, 0.1 * r, pale)            # pale belly
+	ci.draw_line(at + Vector2(0.26, 0.06) * r, at + Vector2(0.44, -0.26) * r, col, 0.26 * r)   # neck
+	for i in 4:
+		ci.draw_circle(at + Vector2(0.2 + i * 0.07, -0.02 - i * 0.12) * r, 0.07 * r, dark)   # mane along the neck
+	for k in [0.0, 1.0]:                                                                    # very long ears
+		var base := at + Vector2(0.46 + k * 0.08, -0.46) * r
+		Items._ellipse(ci, base + Vector2(-0.06, -0.24) * r, 0.07 * r, 0.24 * r, col.darkened(0.06 * (1.0 - k)), -0.25)
+		Items._ellipse(ci, base + Vector2(-0.06, -0.22) * r, 0.03 * r, 0.15 * r, PINK, -0.25)
+		ci.draw_circle(base + Vector2(-0.12, -0.44) * r, 0.045 * r, dark)
+	Items._ellipse(ci, at + Vector2(0.58, -0.3) * r, 0.27 * r, 0.2 * r, col, 0.4)        # head
+	Items._ellipse(ci, at + Vector2(0.76, -0.16) * r, 0.13 * r, 0.12 * r, pale)          # pale muzzle
+	ci.draw_circle(at + Vector2(0.82, -0.18) * r, 0.025 * r, dark)
+	Things._side_face(ci, at + Vector2(0.6, -0.36) * r, 0.07 * r, at + Vector2(0.72, -0.08) * r, 0.045 * r)
+	Things._shine(ci, at + Vector2(-0.1, 0.05) * r, r * 0.5)
 
 
 ## Front view: a round brown body in front of a big fan of coloured tail feathers.

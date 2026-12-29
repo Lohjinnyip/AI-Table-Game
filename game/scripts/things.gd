@@ -902,52 +902,70 @@ static func _whale(ci: CanvasItem, at: Vector2, r: float, col: Color) -> void:
 
 # ---------------------------------------------------------------- farm animals
 
+## Cute side view, facing right (redrawn 29 Dec 2026: the user couldn't tell the front-view heads apart from a
+## distance): a long white body on four legs with big dark patches, a pink udder, a tail with a tuft, and a head with
+## little horns and a pink muzzle.
 static func _cow(ci: CanvasItem, at: Vector2, r: float, col: Color) -> void:
-	var patch := Color("6b5a50")
-	var muzzle := Color("f2b7a8")
-	for s in [-1.0, 1.0]:
-		Items._ellipse(ci, at + Vector2(0.3 * s, -0.66) * r, 0.07 * r, 0.14 * r, Color("efd9a6"), 0.4 * s)   # horns
-		Items._ellipse(ci, at + Vector2(0.6 * s, -0.36) * r, 0.22 * r, 0.1 * r, col.darkened(0.08), 0.3 * s)   # ears
-	Items._ellipse(ci, at + Vector2(0, -0.12) * r, 0.48 * r, 0.56 * r, col)             # head
-	Items._ellipse(ci, at + Vector2(-0.24, -0.4) * r, 0.17 * r, 0.14 * r, patch, 0.4)  # patches
-	Items._ellipse(ci, at + Vector2(0.3, -0.06) * r, 0.11 * r, 0.15 * r, patch, -0.3)
-	Items._ellipse(ci, at + Vector2(0, 0.34) * r, 0.4 * r, 0.27 * r, muzzle)            # muzzle
-	ci.draw_circle(at + Vector2(-0.13, 0.32) * r, 0.05 * r, muzzle.darkened(0.3))
-	ci.draw_circle(at + Vector2(0.13, 0.32) * r, 0.05 * r, muzzle.darkened(0.3))
-	_eyes(ci, at + Vector2(0, -0.14) * r, 0.2 * r, 0.06 * r)
-	_shine(ci, at + Vector2(0, -0.15) * r, r * 0.55)
+	var patch := Color("5e4c44")
+	var pink := Color("f2a7a0")
+	ci.draw_polyline(PackedVector2Array([at + Vector2(-0.66, -0.02) * r, at + Vector2(-0.8, 0.2) * r,
+		at + Vector2(-0.8, 0.36) * r]), col.darkened(0.1), maxf(2.0, 0.06 * r))           # tail
+	ci.draw_circle(at + Vector2(-0.8, 0.4) * r, 0.07 * r, patch)                          # its tuft
+	for x in [-0.5, -0.3, 0.2, 0.4]:                                                       # legs and hooves
+		ci.draw_line(at + Vector2(x, 0.3) * r, at + Vector2(x, 0.68) * r, col.darkened(0.04), 0.15 * r)
+		Items._ellipse(ci, at + Vector2(x, 0.72) * r, 0.08 * r, 0.06 * r, patch)
+	Items._ellipse(ci, at + Vector2(0.1, 0.4) * r, 0.11 * r, 0.08 * r, pink)             # udder
+	Items._ellipse(ci, at + Vector2(-0.08, 0.1) * r, 0.62 * r, 0.32 * r, col)            # body
+	Items._ellipse(ci, at + Vector2(-0.32, 0.02) * r, 0.2 * r, 0.15 * r, patch, 0.3)     # big patches
+	Items._ellipse(ci, at + Vector2(0.18, 0.16) * r, 0.16 * r, 0.13 * r, patch, -0.4)
+	ci.draw_circle(at + Vector2(-0.5, 0.24) * r, 0.07 * r, patch)
+	ci.draw_circle(at + Vector2(0.56, -0.5) * r, 0.065 * r, Color("efd9a6"))             # horn
+	Items._ellipse(ci, at + Vector2(0.4, -0.34) * r, 0.14 * r, 0.07 * r, patch, -0.5)    # ear
+	Items._ellipse(ci, at + Vector2(0.62, -0.24) * r, 0.26 * r, 0.25 * r, col)           # head
+	Items._ellipse(ci, at + Vector2(0.54, -0.4) * r, 0.1 * r, 0.07 * r, patch, 0.3)      # a patch on the head
+	Items._ellipse(ci, at + Vector2(0.8, -0.13) * r, 0.15 * r, 0.13 * r, pink)           # muzzle
+	ci.draw_circle(at + Vector2(0.86, -0.15) * r, 0.03 * r, pink.darkened(0.3))
+	_side_face(ci, at + Vector2(0.64, -0.3) * r, 0.075 * r, at + Vector2(0.72, -0.03) * r, 0.055 * r)
+	_shine(ci, at + Vector2(-0.1, 0.0) * r, r * 0.5)
 
 
+## Cute front view, big (the user: "the sheep good but its too small"): a big fluffy wool cloud on short legs, a
+## light face (not dark, so the eyes don't glow), ears out sideways and a woolly fringe.
 static func _sheep(ci: CanvasItem, at: Vector2, r: float, col: Color) -> void:
-	var face := Color("6b5a50")
+	var face := Color("f0d6c2")
+	var leg := Color("8a7262")
 	for x in [-0.28, 0.28]:
-		ci.draw_line(at + Vector2(x, 0.5) * r, at + Vector2(x, 0.88) * r, face, maxf(3.0, 0.1 * r))   # legs
-	for i in 12:                                                                           # wool: puffs round a middle
-		var a := i * TAU / 12.0
-		ci.draw_circle(at + Vector2(0, 0.12) * r + Vector2(cos(a) * 0.56, sin(a) * 0.46) * r, 0.22 * r, col.darkened(0.06))
-	ci.draw_circle(at + Vector2(0, 0.12) * r, 0.52 * r, col)
+		ci.draw_line(at + Vector2(x, 0.55) * r, at + Vector2(x, 0.92) * r, leg, maxf(3.0, 0.13 * r))   # legs
+	for i in 14:                                                                           # wool: puffs round a middle
+		var a := i * TAU / 14.0
+		ci.draw_circle(at + Vector2(0, 0.08) * r + Vector2(cos(a) * 0.66, sin(a) * 0.54) * r, 0.27 * r, col.darkened(0.06))
+	Items._ellipse(ci, at + Vector2(0, 0.08) * r, 0.7 * r, 0.6 * r, col)
 	for s in [-1.0, 1.0]:
-		Items._ellipse(ci, at + Vector2(0.32 * s, -0.2) * r, 0.14 * r, 0.07 * r, face, 0.3 * s)   # ears
-	Items._ellipse(ci, at + Vector2(0, -0.06) * r, 0.22 * r, 0.3 * r, face)            # face
-	for i in 3:
-		ci.draw_circle(at + Vector2(-0.12 + i * 0.12, -0.36) * r, 0.1 * r, col)          # a woolly fringe
-	_eyes(ci, at + Vector2(0, -0.1) * r, 0.1 * r, 0.045 * r, CREAM)
-	_shine(ci, at + Vector2(0.15, 0.2) * r, r * 0.6)
+		Items._ellipse(ci, at + Vector2(0.44 * s, -0.12) * r, 0.19 * r, 0.1 * r, face.darkened(0.1), 0.3 * s)   # ears
+	Items._ellipse(ci, at + Vector2(0, -0.06) * r, 0.36 * r, 0.38 * r, face)            # face
+	for i in 5:
+		ci.draw_circle(at + Vector2(-0.24 + i * 0.12, -0.42) * r, 0.13 * r, col)         # a woolly fringe
+	_cute_face(ci, at + Vector2(0, -0.1) * r, 0.16 * r, 0.09 * r, at + Vector2(0, 0.16) * r, 0.07 * r)
+	_shine(ci, at + Vector2(0.15, 0.2) * r, r * 0.7)
 
 
+## Cute side view, facing right: a big round pink body on four short legs, a curly tail, a folded ear and a big flat
+## snout at the front (the pig's shape from a distance).
 static func _pig(ci: CanvasItem, at: Vector2, r: float, col: Color) -> void:
-	var snout := col.darkened(0.12)
-	for s in [-1.0, 1.0]:
-		_soft_poly(ci, PackedVector2Array([at + Vector2(0.2 * s, -0.44) * r, at + Vector2(0.52 * s, -0.78) * r,
-			at + Vector2(0.56 * s, -0.32) * r]), 0.06 * r, snout)                          # ears
-	ci.draw_circle(at + Vector2(0, 0.02) * r, 0.62 * r, col)                              # head
-	Items._ellipse(ci, at + Vector2(0, 0.18) * r, 0.25 * r, 0.18 * r, snout)              # snout
-	ci.draw_circle(at + Vector2(-0.08, 0.18) * r, 0.045 * r, snout.darkened(0.35))
-	ci.draw_circle(at + Vector2(0.08, 0.18) * r, 0.045 * r, snout.darkened(0.35))
-	_eyes(ci, at + Vector2(0, -0.18) * r, 0.22 * r, 0.06 * r)
-	ci.draw_circle(at + Vector2(-0.38, 0.12) * r, 0.08 * r, Color("e27d8c", 0.45))
-	ci.draw_circle(at + Vector2(0.38, 0.12) * r, 0.08 * r, Color("e27d8c", 0.45))
-	_shine(ci, at, r * 0.75)
+	var dark := col.darkened(0.16)
+	ci.draw_arc(at + Vector2(-0.74, -0.04) * r, 0.11 * r, -PI * 0.2, PI * 1.4, 12, dark, maxf(2.0, 0.06 * r))   # curly tail
+	for x in [-0.42, -0.2, 0.18, 0.38]:                                                    # short legs
+		ci.draw_line(at + Vector2(x, 0.34) * r, at + Vector2(x, 0.68) * r, col.darkened(0.06), 0.16 * r)
+		Items._ellipse(ci, at + Vector2(x, 0.72) * r, 0.08 * r, 0.05 * r, dark.darkened(0.15))
+	Items._ellipse(ci, at + Vector2(-0.06, 0.08) * r, 0.66 * r, 0.42 * r, col)           # body
+	ci.draw_circle(at + Vector2(0.5, -0.08) * r, 0.33 * r, col)                           # head
+	_soft_poly(ci, PackedVector2Array([at + Vector2(0.32, -0.34) * r, at + Vector2(0.5, -0.36) * r,
+		at + Vector2(0.48, -0.1) * r]), 0.04 * r, dark)                                   # folded ear
+	Items._ellipse(ci, at + Vector2(0.84, 0.0) * r, 0.1 * r, 0.15 * r, dark)             # snout
+	ci.draw_circle(at + Vector2(0.86, -0.05) * r, 0.03 * r, dark.darkened(0.4))
+	ci.draw_circle(at + Vector2(0.86, 0.05) * r, 0.03 * r, dark.darkened(0.4))
+	_side_face(ci, at + Vector2(0.6, -0.16) * r, 0.075 * r, at + Vector2(0.66, 0.13) * r, 0.055 * r)
+	_shine(ci, at + Vector2(-0.1, -0.05) * r, r * 0.6)
 
 
 static func _hen(ci: CanvasItem, at: Vector2, r: float, col: Color) -> void:
@@ -1651,6 +1669,26 @@ static func _popsicle(ci: CanvasItem, at: Vector2, r: float, col: Color) -> void
 static func _eyes(ci: CanvasItem, mid: Vector2, apart: float, size: float, col := INK) -> void:
 	ci.draw_circle(mid + Vector2(-apart, 0), size, col)
 	ci.draw_circle(mid + Vector2(apart, 0), size, col)
+
+
+## A friendly face (the user, 29 Dec 2026: the farm animals' dot eyes looked like a "death stare"): round eyes
+## with a white sparkle, pink cheeks below them and a small smile at `smile` (width `w`). For animals the kids hold.
+static func _cute_face(ci: CanvasItem, mid: Vector2, apart: float, size: float, smile: Vector2, w: float) -> void:
+	for s in [-1.0, 1.0]:
+		var e := mid + Vector2(apart * s, 0)
+		ci.draw_circle(e, size, INK)
+		ci.draw_circle(e + Vector2(-0.35, -0.35) * size, size * 0.45, Color(1, 1, 1, 0.95))   # sparkle
+		ci.draw_circle(mid + Vector2((apart + size * 1.2) * s, size * 2.2), size * 1.25, Color("f29a9a", 0.55))   # cheek
+	ci.draw_arc(smile + Vector2(0, -w * 0.55), w, 0.55, PI - 0.55, 10, INK, maxf(1.5, w * 0.45))
+
+
+## The same friendly face for an animal seen from the side: one round eye with a sparkle, a pink cheek below it
+## and a small smile at `smile`.
+static func _side_face(ci: CanvasItem, eye: Vector2, size: float, smile: Vector2, w: float) -> void:
+	ci.draw_circle(eye, size, INK)
+	ci.draw_circle(eye + Vector2(-0.35, -0.35) * size, size * 0.45, Color(1, 1, 1, 0.95))
+	ci.draw_circle(eye + Vector2(size * 0.4, size * 2.4), size * 1.2, Color("f29a9a", 0.55))
+	ci.draw_arc(smile + Vector2(0, -w * 0.55), w, 0.55, PI - 0.55, 10, INK, maxf(1.5, w * 0.45))
 
 
 static func _shine(ci: CanvasItem, at: Vector2, r: float) -> void:
