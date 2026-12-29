@@ -15,6 +15,8 @@ const LIGHT := Vector3(-0.5, -0.62, 0.6)   # towards the light (top left, in fro
 const SHADER := preload("res://shaders/pixel_art.gdshader")
 
 static var _material: ShaderMaterial        # shared by every pixel art layer (see layer)
+static var _material2: ShaderMaterial       # the same for pixel stamps (2 x 2 texels per art pixel; see layer)
+static var _material3: ShaderMaterial       # the same for Baked pictures (2 x 2 texels per art pixel, always one)
 
 var size: Vector2i                    # pixels
 var origin: Vector2                   # where game (0, 0) is, in pixels (the picture's middle)
@@ -130,23 +132,34 @@ func texture() -> ImageTexture:
 	return ImageTexture.create_from_image(img)
 
 
-## Makes `ci` a pixel art layer: sharp square pixels on the screen's art-pixel grid (pixel_art.gdshader).
-static func layer(ci: CanvasItem) -> void:
-	ci.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
-	ci.material = material()
+## Makes `ci` a pixel art layer: sharp square pixels on the screen's art-pixel grid (pixel_art.gdshader). `texels`:
+## texture texels per art pixel (1 for PixelArt pictures, 2 for pixel stamps, 3 for Baked pictures: 2, always one).
+## Stamps and Baked pictures are filtered linearly: the shader finds their edges from how much each texel is covered.
+static func layer(ci: CanvasItem, texels := 1) -> void:
+	ci.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST if texels == 1 else CanvasItem.TEXTURE_FILTER_LINEAR
+	ci.material = material(texels)
 
 
-## The shared pixel art material.
-static func material() -> ShaderMaterial:
+## The shared pixel art material (for textures with `texels` texels per art pixel; 3: Baked pictures).
+static func material(texels := 1) -> ShaderMaterial:
 	if _material == null:
 		_material = ShaderMaterial.new()
 		_material.shader = SHADER
-	return _material
+		_material2 = ShaderMaterial.new()
+		_material2.shader = SHADER
+		_material2.set_shader_parameter("texels", 2)
+		_material3 = ShaderMaterial.new()
+		_material3.shader = SHADER
+		_material3.set_shader_parameter("texels", 2)
+		_material3.set_shader_parameter("marked", false)
+	return _material3 if texels == 3 else (_material2 if texels == 2 else _material)
 
 
 ## Sets how many screen pixels one art pixel is (pixel_screen.gd, when the window changes size).
 static func set_block(px: float) -> void:
 	material().set_shader_parameter("block", maxf(px, 1.0))
+	_material2.set_shader_parameter("block", maxf(px, 1.0))
+	_material3.set_shader_parameter("block", maxf(px, 1.0))
 
 
 ## Draws `tex` (made by a PixelArt) centred on `at` in `ci`'s current transform, one pixel per art pixel.

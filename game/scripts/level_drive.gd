@@ -293,6 +293,7 @@ func _lap_done() -> void:
 			_release(cart)
 	cart.state = "belt"
 	robot.set_mood("happy", 1.0)
+	Team.star()   # team play: a star in the jar shared with other tables (scripts/team.gd)
 
 
 func _start_robot() -> void:
@@ -323,6 +324,7 @@ func _robot_done() -> void:
 			on += 1
 	results.append(float(on) / maxf(bot_log.size(), 1.0))
 	robot.set_mood("dance", 1.6)
+	Team.star()   # team play: a star in the jar shared with other tables (scripts/team.gd)
 
 
 func _finish() -> void:

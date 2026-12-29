@@ -35,20 +35,37 @@ straight to a level. To open world 2 without the menu, run `main.tscn`.
 - `scripts/pixel_screen.gd`, `shaders/pixel_pick.gdshader`, `shaders/pixel.gdshader`: the pixel look (28 Dec 2026).
   Everything is drawn at full size into a view that uses the game's own 1080 coordinates, then shown on the whole
   screen in square art pixels, 640 across (2 x 2 screen pixels on the table). A small 640 view (`art`) first picks
-  each art pixel's colour (one drawn pixel, never a blend, so nothing is blurry) and marks fine detail (letters,
-  small eyes, thin lines); the screen shows fine detail at full size, so text stays easy to read and small things
-  don't break up, hardens soft edges into pixel steps, and brightens colours a little. Touches and keys are passed
-  into the view (`game.gd`). With it on, the crayon look is off. On a PC, P switches it off and on.
+  each art pixel's colour (one drawn pixel, never a blend, so nothing is blurry) and marks fine detail (thin dark
+  strokes: letters, dark lines); the screen shows fine detail at full size, so text stays easy to read and thin
+  lines don't break up, hardens soft edges into pixel steps, and brightens colours a little. Touches and keys are passed
+  into the view (`game.gd`). With it on, the crayon look is off. On a PC, P switches it off and on. In a window
+  that isn't a whole number of screen pixels per art pixel (most PC windows), pixel borders blend over one screen
+  pixel so every pixel looks the same size.
 - `scripts/pixel_art.gd`, `shaders/pixel_art.gdshader`: real pixel art, built pixel by pixel at the table's art size
   from simple shapes (ellipses, boxes, polygons, arcs, lines; hard edges, soft coloured outlines, round shading lit
   from the top left, a shine), kept as textures. A layer made with `PixelArt.layer` draws them on the same art-pixel
   grid as the screen; turned, the picture is enlarged with Scale2x twice first (the RotSprite idea), so its outline
   stays clean. The pebble bot uses it in the pixel look (`Robot._draw_pixel_body`, its own layer under the glowing
-  face).
+  face). The same material with `texels = 2` is put on any canvas item that draws a pixel stamp (`Stamp.draw_xf`,
+  `draw_parts`), so moving and turning pieces jump whole art pixels instead of rippling; on such an item it only
+  touches stamp textures (sizes 2 more than a multiple of 4: pixel pages are 1026 square), and plain shapes and
+  letters draw as normal. Stamps and pixel Baked pictures (`PixelArt.material(3)`) are drawn another way: the
+  shape's edge is found under each art pixel from how much each texel is covered (linear filtering), and the
+  outline and flat shadows are added on the screen's grid, so turning lines stay clean steps at any angle. No local
+  arrays in these shaders (they spill to slow memory on the table's Mali GPU).
+- `shaders/pixel_stamp.gdshader` (used by `scripts/stamp.gd`): with the pixel look on, every stamp (pieces, cards,
+  critters, vehicles...) is made as pixel art: painted at 2 x 2 texels per art pixel, then each 2 x 2 turned into
+  one art pixel that keeps small dark details, each colour patch shaded round, lit from the top left; alpha is how
+  much of each texel the shape covers, and the outline (a light rim on pale things like cards) is drawn on the
+  screen by `pixel_art.gdshader`. Big stamps (turning belts, shelves, mats) too. Not converted:
+  the How to play pill (words) and soft glows (`Stamp.PIXEL_PLAIN`). A `Baked` with `pixel_art = true` (the menu's
+  turning bubbles) is converted the same way (kept at 2 x 2 texels per art pixel) and shown on the art-pixel grid; the menu's titles are a second Baked
+  left sharp, so they stay easy to read.
 - `scripts/mascot_pixels.gd`: the 14 game mascots as pixel art in the pebble bot's style (same shapes and colours
   as `mascots.gd`), built already shrunk by each design's FIT while the level opens; arms turn on their own while
   they swing, blinking bulbs are small pictures of their own.
 - `scripts/home_button.gd`: the two hold-to-go-home house buttons shown during a world.
+- `scripts/team.gd`: team play between tables on the same network: a shared star jar (off switch: `Team.ENABLED`).
 - `scripts/settings_button.gd`: the two gear buttons on the menu's rim. A tap opens a panel to pick the language
   (English, Bahasa Melayu, 中文); `Menu.lang` keeps it. Chinese letters come from the system's font, added once as a
   fallback in `Menu.add_chinese_font()` (no font file in the project).
@@ -200,6 +217,7 @@ godot --headless --path . --script res://tests/check_suggest.gd
 godot --headless --path . --script res://tests/check_free.gd
 godot --headless --path . --script res://tests/check_turn.gd
 godot --headless --path . --script res://tests/check_toys.gd
+godot --headless --path . --script res://tests/check_team_play.gd
 ```
 
 Each prints `ok` / `FAIL` per check and exits with code 1 if any fail.

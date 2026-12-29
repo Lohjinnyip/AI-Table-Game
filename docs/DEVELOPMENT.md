@@ -2,6 +2,151 @@
 
 Newest first. Each entry: what was asked, what changed, what is still open.
 
+## 29 Dec 2026: turning lines made clean; pixel shaders made lighter for the table
+
+**Asked:** "these look good but for the rest still look wavey, maybe is the line issue like not a straight line and
+instead of multiple straight lines combine into one big line that causes the pixel to look wavey and jittery".
+
+**Why:** pieces, the Fruit shop shelf and the menu's bubble ring are pixel pictures that turn. The outline was made
+inside the picture, then the turned picture was read once per art pixel, so a one-pixel outline came out one or two
+pixels thick in turn: notched, uneven runs ("multiple straight lines") that changed every frame. (Found by filming
+all 15 worlds and the menu and marking which pixels change between frames.)
+
+**Changed:**
+- `shaders/pixel_stamp.gdshader`: no outline in the picture any more; each texel's alpha is how much of it the shape
+  covers (a line one art pixel thin counts as whole).
+- `shaders/pixel_art.gdshader`: stamps and pixel Baked pictures find the shape's edge under each art pixel from that
+  coverage (linear filtering), take the colour of the texel there, and add the outline and flat shadows on the
+  screen's own grid, so edges are clean steps at any angle. Not turned, they look as before. About 6 texture reads
+  a pixel instead of Scale2x's 25 plus a local array. PixelArt pictures (robots) keep Scale2x, now without an array.
+- `shaders/pixel_pick.gdshader`: the same result without local arrays.
+- `scripts/pixel_art.gd`: stamp layers are filtered linearly; `material(3)` for Baked pictures.
+- `scripts/baked.gd`: a pixel Baked keeps 2 x 2 texels per art pixel and uses `material(3)`.
+
+**Table:** another session measured the pixel look nearly frozen on the table (GPU at 99%, about 1 frame in 8 s at
+the menu) and put the crayon build (commit 90d8146) back on the table for now. Local arrays in pixel_art (Scale2x on
+the menu's big turning ring, every piece) and pixel_pick are the likely cause on a Mali GPU; both are gone. Not yet
+measured on the table.
+
+**Checks:** check_menu, check_shop and check_play pass. Clips at 1280 and 1061 looked at; a still robot and the menu's
+still parts are unchanged.
+
+**Still open:** the frame rate on the table; the user to look at the clips.
+
+## 28 Dec 2026: pieces cleaned up; even pixels in any PC window
+
+**Asked:** "hmm its too like pixelated and too blurly like mosica blur all of the sudden and it still look like wave
+for the pixels", then "but the mascot and the enviorment look nice but the assets not really".
+
+**Why:** the pixel look is 2 x 2 screen pixels per art pixel on the table (1280), but a PC window isn't (1061 high:
+1.66 per art pixel; the two-table test windows, 760: 1.19). Plain nearest pixels then came out 1 or 2 screen pixels
+wide: a ragged mosaic that rippled as things moved. Pieces also looked rough next to the mascots: a faint grey rim and
+halo round cards, blotchy painted shading.
+
+**Changed:**
+- `shaders/pixel.gdshader`: when screen pixels per art pixel isn't a whole number, each art pixel stays solid and only
+  the one screen pixel on its border blends with the next (so every pixel looks the same size). The table (exactly 2)
+  is unchanged.
+- `shaders/pixel_stamp.gdshader`: pale pieces (cards, plates, paper) get a clear warm outline (was a faint grey rim);
+  faint halos and soft edges are dropped and soft shadows are one flat step; colours (not the very light ones) are
+  rounded to a few clean shades, so painted gradients become even bands.
+- `shaders/pixel_pick.gdshader`: each art pixel is read from the first screen pixel inside it (rounded up). Rounded
+  down, a PC window sometimes read the art pixel before, which broke moving outlines into dashes. Same on the table.
+
+**Asked next:** "how about when the assets are moving, check it also": a card picked up and dragged slowly (uneven
+sub-pixel steps, turning a little) at 1061 and 1280: it moves in whole art pixels with a solid outline.
+
+**Checks:** check_shop passes. Before/after crops of pieces in 5 games, and clips at 1061 and 1280 looked at.
+
+**Still open:** the user to look; not tried on the table.
+
+## 28 Dec 2026: moving pixel art made steady (no more "wave")
+
+**Asked:** "how about assets is moving, does it look like blur? now currently they look like a constant wave when the
+assets is moving expeciall in the menu screen. some assets doesnt look pixelated", then "the assets inside the 15
+worlds as well, it look wavey for their pixels".
+
+**Why it waved:** moving pictures were drawn smoothly at full size and only cut into art pixels by the screen, at a
+new spot each frame, so their insides shimmered; and anything marked "fine detail" (light lines, eyes) flipped
+between sharp and pixel as it moved. The menu's bubbles were one smooth turning picture, not pixel art at all.
+
+**Changed:**
+- `stamp.gd`: a canvas item that draws a pixel stamp gets the art-pixel grid material (`PixelArt.layer(ci, 2)`), so
+  pieces, cards, critters and vehicles move and turn in whole art pixels (sampled with Scale2x twice, like the
+  robots). Big stamps (belts, shelves, mats) are now pixel art too. Pixel stamp textures are 2 more than a multiple of
+  4 each way (pixel pages 1026 square) so the material can tell them from the plain shapes and letters drawn on the
+  same item, which draw as normal (the first try hid the robot's smile).
+- `shaders/pixel_art.gdshader`: new `texels` (2 for stamps) and the stamp-only rule above.
+- `shaders/pixel_pick.gdshader`: fine detail is now only thin dark strokes (letters, dark lines); light lines and
+  eyes are pixelated with everything else, so they don't flicker between looks while moving.
+- `baked.gd`: `pixel_art` mode (converted like a stamp, shown on the art-pixel grid). `menu.gd`: the turning bubbles
+  use it; the titles were split off into their own sharp Baked so they stay easy to read.
+
+**Checks:** check_menu, check_shop, check_play, check_feel, check_language, check_questions, check_helpers pass. Frame
+pairs and 40-frame clips of the menu and Fruit shop looked at: only moving edges change, insides stay still.
+
+**Still open:** not tried on the table (speed of the extra sampling on stamps: check when the user asks).
+
+## 28 Dec 2026: team play between tables: a shared star jar
+
+**Asked:** "if i have two table, does the game like support competition or anything that can play together with 2
+devices", then "team goal, tables will be in a school". Picked: same game, a shared count; a star jar; turned on by
+itself; save point first (commit 3f9450f).
+
+**Changed:**
+- New `scripts/team.gd` (`Team`): tables on the same network that play the same game fill one star jar together.
+  - Every `BeltLevel.goal_reached()` puts one star in, in that table's colour (at most one per 0.5 s). 20 stars fill
+    the jar: every table in the team glows one slow, soft glow and plays "tada", then a new jar starts.
+  - No host or server: each table sends a 40-byte UDP broadcast once a second (`aitt1|table id|game|jar|stars`, port
+    47231, to 255.255.255.255 and each network's x.y.z.255). Each table adds the stars up itself; a table on a later
+    jar wins, so all agree within a second. A table that joins late catches up without a celebration.
+  - Alone in a game: the jar is hidden, nothing is drawn, and goals make no stars. Two jars sit at the rim spots the
+    house buttons leave free, facing out, with a dot on the lid for each table in the team.
+  - Per frame (speed runs on the table see it): a look at the network 10 times a second, a packet once a second; no
+    lists, strings or redraws while hidden. **Off switch:** `Team.ENABLED := false` at the top of `team.gd` (to rule it
+    out in a speed run). Off in headless runs unless `TEAM_TEST` is set.
+- `scripts/game.gd` (with the README chat's OK): puts the Team on the screen, tells it the open game
+  (`Team.set_game(scene)`, `""` at the menu), and keeps it above the world and under the house buttons.
+- `scripts/belt_level.gd` `goal_reached()`: `Team.star()`. Every game calls it, except two levels of world 2 that now
+  call `Team.star()` themselves (with the Godot chat's OK): `level_weather.gd` (a move taught, each weather made in
+  play, a kid's fix included) and `level_drive.gd` (a kid's lap done, the robot's copy done).
+- `export_presets.cfg`: `permissions/internet=true` (Android needs it for any network use, even local Wi-Fi).
+- New `tests/check_team_play.gd`: three tables in one run over 127.0.0.1 (ports 47241–47243; nothing goes out on the
+  real network): alone or in another game no jar; finding each other; stars from both in both jars; colours; the
+  20th star fills both; the next jar; a late joiner; junk packets; leaving hides the jar.
+
+**Checks:** check_team_play (24 ok), check_menu, check_play, check_weather_players and check_drive_players pass. Screenshots of the jars in games 2, 11 and 13
+(1 and 4 players, and a full jar) looked at.
+
+**First try with the table (29 Dec):** "open the two windows again with the jar nearly full ... do the two player
+debugging, with the table and this pc".
+- Found and fixed: Godot's default socket is dual IPv4/IPv6, and Android can't broadcast from it (the table heard
+  the PC but sent nothing). `team.gd` now binds IPv4 only (`"0.0.0.0"`) and warns once if a send fails.
+  `export_presets.cfg`: `permissions/change_wifi_multicast_state=true` (Godot takes Android's multicast lock with it,
+  which some devices need to receive broadcasts).
+- Two copies on one computer can't share a port in Godot: a taken port now makes Team listen on the next of 5
+  (47231–47235), and every table sends to all 5 (and to 127.0.0.1). `TEAM_START_STARS=n` (PC only) starts each jar
+  with n stars, to try a nearly full jar.
+- check_team_play could overshoot (stars added faster than the other table heard them): it now adds one star at a
+  time once both agree.
+- Not finished: the release build installed for the test had the new pixel look in it, and the table drew about one
+  frame every 8 s at the menu (GPU at 99%, SurfaceFlinger latency: 42 frames in 314 s). The user saw "lagging and
+  crashed" (the process didn't die). Passed to the Godot chat (pixel shaders); the user chose to wait for that fix,
+  then install again and test team play between the table and the PC.
+- Meanwhile (the user: "install another version which is the crayon version apk before it changed to pixel art on
+  the table so that there is something to test on and i can show"): commit 90d8146 (28 Dec 13:47, the last one before
+  the pixel look) was built from a copy outside the project and installed:
+  `builds/ai-table-game-crayon-28dec.apk`. It has no small toys and no team play (both came later). On the table:
+  57.0 fps at the menu, 0 slow frames. **The table runs this older version until the next install.**
+
+**Still open:**
+- Not tried on two real tables. School Wi-Fi that keeps devices apart ("client isolation") blocks the packets: then a
+  small router of the tables' own is needed.
+- Game 1 makes a star per sandwich layer, so its jar fills faster than games with one goal per round: tune if it feels
+  too quick.
+- In the fruit shop the shelf fills the rim, so cards pass under the jars.
+- No table speed check yet with team play on (`tools/speed_check.ps1`, when the user asks).
+
 ## 28 Dec 2026: game 15, Toy room, measured on the table (with water), and a "pour" play for the speed check
 
 **Asked:** "run the table speed check for the sand tray", "also test pouring water into a long groove", "find what's
@@ -36,9 +181,45 @@ causing the two slow frames".
   runs "CHECK").
 
 **Still open:**
-- A third pour run didn't build: `scripts/pixel_art.gd` (the pixel-art work, not game 15) didn't compile at about
-  16:40 (`_shape()` given 5 arguments, 6 expected). Run it again once that is fixed.
+- A third pour run: first it didn't build (`scripts/pixel_art.gd`, the pixel-art work, since fixed). Then the
+  build was fine, but the table couldn't be reached over wireless debugging. Run it again when the table is
+  reachable: `tools/speed_check.ps1 -Worlds free -Players 1,4 -Play pour -Seconds 22`.
 - Listening on the table's speakers.
+
+## 28 Dec 2026: the pieces in pixel art
+
+**Asked:** "go ahead with the pieces in pixel art".
+
+**How:** about 175 pieces (13 sets of 12 and 19 fruit) and the cards, critters and vehicles round them are all
+drawn through Stamp, so instead of redrawing each by hand, Stamp now makes them as pixel art in the robots' style.
+
+**Changed:**
+- New `shaders/pixel_stamp.gdshader`, Stamp's second pass for pixel stamps. Each 2 x 2 texels becomes one art pixel:
+  - colour: the one most like the rest of the 2 x 2, or a much darker one if there is one, so small eyes, legs and
+    thin dark lines keep an art pixel;
+  - outline: one art pixel round each shape in a darker, warmer tone; round very light things (cards, paper, white
+    pieces) only a soft rim; none on lines one art pixel thin (they turned into dotted dark lines);
+  - shading: each colour patch lit from the top left as if round (light, base, shadow tones), looking along the
+    light past small dots inside the patch (a pineapple's); very light patches aren't shaded (the card's white was
+    cut into grey shadows by the fruit on it);
+  - see-through parts (soft shadows) stay flat, in 4 steps.
+- `scripts/stamp.gd`:
+  - with the pixel look on, a stamp is made as pixel art unless its key starts with one of `PIXEL_PLAIN` (the How to
+    play pill's words, the hand's ring and dot, the player lights) or it is big (over BIG: a turning shelf or mat is
+    scenery; its outlines would shimmer as it turns);
+  - pixel stamps are painted at 2 x 2 texels per art pixel on every screen (`_want_scale`), sized in whole art
+    pixels, and go on their own page (`_pix_page`) in even places, so the 2 x 2 blocks line up;
+  - `clear()` also drops the pixel page.
+- `scripts/pixel_screen.gd`: pressing P (PC) also clears the stamps, as each look makes them differently.
+- Shots (scratchpad): `pixel/v7/ba_*.png` (before and after per scene), `pixel/v7/zoom_shop.png`.
+
+**Checks:** check_menu, check_shop, check_make_toys, check_questions and check_helpers pass. (Headless runs never
+finish a stamp, so the look itself was checked in the windowed shots.)
+
+**Still open:**
+- The user to look at the pieces.
+- Not tried on the table (the user will ask). To watch: making a pixel stamp reads about 140 texels per texel once
+  (cards made during play), besides the earlier speed notes.
 
 ## 28 Dec 2026: the 14 robots in pixel art; text and small eyes kept clear
 

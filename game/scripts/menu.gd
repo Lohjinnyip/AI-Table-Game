@@ -94,6 +94,8 @@ var spin := 0.0                  # how far the rings have turned (radians)
 var spin_speed := SPIN_SPEED
 var _bg: Baked                   # what never changes (see the drawing section)
 var _rings: Baked                # the bubbles and titles, turned as one piece
+var _titles: Baked               # with the pixel look: the titles on their own (the bubbles in _rings are pixel art,
+                                 # the words must stay easy to read)
 var _fx: Node2D                  # live bubbles and ripples, above the rings
 var _live: Array[int] = []       # bubbles drawn live (squishing or wobbling), so left out of _rings
 var _leaving := {}               # bubble -> frames it is still drawn live after it stopped (see _process)
@@ -115,7 +117,17 @@ func _ready() -> void:
 	_bg.show_behind_parent = true   # under the clouds and birds (the menu's own drawing)
 	add_child(_bg)
 	_rings = Baked.new(_paint_rings, Rect2(0, 0, 1080, 1080), CENTRE)
+	_rings.pixel_art = true
+	# Only the band the bubbles are in (inner ones start at 128, outer ones end at 480, plus a little for shadows
+	# and wobble): every pixel shown costs GPU time on the table, see-through ones too.
+	_rings.ring = Vector2(INNER_R - INNER_TILE - 16.0, OUTER_R + OUTER_TILE + 12.0)
+	_rings.ring_centre = CENTRE
 	add_child(_rings)
+	if PixelScreen.on:
+		_titles = Baked.new(_paint_titles, Rect2(0, 0, 1080, 1080), CENTRE)
+		_titles.ring = Vector2(TITLE_R - TITLE_SIZE - 14.0, OUTER_TITLE_R + OUTER_TITLE_SIZE + 10.0)   # the titles' band
+		_titles.ring_centre = CENTRE
+		add_child(_titles)
 	_fx = Node2D.new()
 	_fx.draw.connect(func(): _draw_fx(_fx))
 	add_child(_fx)
@@ -125,7 +137,7 @@ func _ready() -> void:
 	add_child(robot)
 	add_chinese_font()
 	settings = SettingsButton.new()
-	settings.language_changed.connect(func(_l): _rings.rebake())
+	settings.language_changed.connect(func(_l): _rebake_rings())
 	add_child(settings)   # last child: it gets touches before the menu
 
 
@@ -278,12 +290,14 @@ func _process(delta: float) -> void:
 			if not live.has(i):
 				_leaving[i] = 2   # its baked copy shows from the next frame: draw it live till then, so it never blinks
 		_live = live
-		_rings.rebake()
+		_rebake_rings()
 	for i in _leaving.keys():
 		_leaving[i] -= 1
 		if _leaving[i] < 0:
 			_leaving.erase(i)
 	_rings.rotation = spin
+	if _titles != null:
+		_titles.rotation = spin
 	queue_redraw()
 	_fx.queue_redraw()
 
@@ -342,11 +356,25 @@ func _paint_background(ci: CanvasItem) -> void:
 		ci.draw_circle(CENTRE + Vector2.from_angle(j * TAU / 14.0) * 94.0, 20.0 + 3.0 * sin(j * 2.1), Color("fffaf2"))
 
 
-## Every bubble and title that isn't moving on its own, unturned (baked into _rings, which turns them all).
+## Every bubble and title that isn't moving on its own, unturned (baked into _rings, which turns them all). With the
+## pixel look, the titles are in _titles instead.
 func _paint_rings(ci: CanvasItem) -> void:
 	for i in WORLDS.size():
 		if not _live.has(i):
-			_draw_tile(ci, i, 0.0)
+			_draw_tile(ci, i, 0.0, 1 if _titles != null else 0)
+
+
+## The titles of every bubble that isn't moving on its own, unturned (the pixel look: baked into _titles).
+func _paint_titles(ci: CanvasItem) -> void:
+	for i in WORLDS.size():
+		if not _live.has(i):
+			_draw_tile(ci, i, 0.0, 2)
+
+
+func _rebake_rings() -> void:
+	_rings.rebake()
+	if _titles != null:
+		_titles.rebake()
 
 
 ## Drawn every frame above the rings: bubbles squishing or wobbling, and tap ripples.
@@ -361,8 +389,16 @@ func _draw_fx(ci: CanvasItem) -> void:
 
 
 ## Bubble `i` (and its title) as it is when the rings have turned by `turn`.
-func _draw_tile(ci: CanvasItem, i: int, turn: float) -> void:
+func _draw_tile(ci: CanvasItem, i: int, turn: float, part := 0) -> void:
 	var p := ring_pos(i, turn)
+	if part != 2:
+		_draw_bubble(ci, i, p)
+	if part != 1:
+		_draw_title(ci, i, p)
+
+
+## Bubble `i` at `p` (part of _draw_tile).
+func _draw_bubble(ci: CanvasItem, i: int, p: Vector2) -> void:
 	var rot := (p - CENTRE).angle() - PI / 2.0   # upright for the player at the nearest edge
 	rot += sin(_wobble[i] * 30.0) * 0.12 * _wobble[i]
 	var f := 0.0
@@ -394,6 +430,11 @@ func _draw_tile(ci: CanvasItem, i: int, turn: float) -> void:
 		ci.draw_string(font, Vector2(-r, size * 0.35), str(i + 1), HORIZONTAL_ALIGNMENT_CENTER, r * 2.0, size,
 			Color("bfb1a2"))
 	ci.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+
+
+## Bubble `i`'s title, round the ring by `p` (part of _draw_tile).
+func _draw_title(ci: CanvasItem, i: int, p: Vector2) -> void:
+	var font := ThemeDB.fallback_font
 	if TEXT[lang].has(WORLDS[i]["id"]):
 		var title: String = TEXT[lang][WORLDS[i]["id"]]
 		var inner := i < INNER_COUNT

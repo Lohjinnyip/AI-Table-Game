@@ -306,6 +306,7 @@ func _move_done(points: PackedVector2Array, w: String) -> void:
 			if memory.count(w) >= MAX_EACH:
 				w = teaching
 			memory.add(points, w)
+			Team.star()   # team play: a star in the jar shared with other tables (scripts/team.gd)
 			fading.append({"points": points, "to": example_pos(memory.examples.size() - 1), "at": time})
 			robot.set_mood("happy", 0.5)
 			_next_teach()
@@ -359,6 +360,7 @@ func _make(w: String) -> void:
 		return
 	spells += 1
 	made[w] += 1
+	Team.star()   # team play: a star in the jar shared with other tables (scripts/team.gd)
 	if not part_in.is_empty():
 		part_in[Players.seat_of(match_from)] = true   # the kid on that side made one
 	var all_made := true

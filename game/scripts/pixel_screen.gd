@@ -44,6 +44,7 @@ func _ready() -> void:
 	pick.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	var pm := ShaderMaterial.new()
 	pm.shader = PICK
+	pm.set_shader_parameter("stage_smooth", stage.get_texture())
 	pick.material = pm
 	art.add_child(pick)
 	view = TextureRect.new()
@@ -55,6 +56,7 @@ func _ready() -> void:
 	var mat := ShaderMaterial.new()
 	mat.shader = SHADER
 	mat.set_shader_parameter("art", art.get_texture())
+	mat.set_shader_parameter("art_smooth", art.get_texture())
 	view.material = mat
 	add_child(view)
 	crayon = CrayonLayer.new()   # the old soft crayon look, only with the pixel look off

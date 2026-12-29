@@ -250,6 +250,7 @@ func _guide_taught() -> bool:
 ## A level calls this whenever the players reach a goal (a step of what the level asks for): the hand waits again.
 func goal_reached() -> void:
 	goal_at = time
+	Team.star()   # team play: a star in the jar shared with other tables (scripts/team.gd)
 
 
 # ---------------------------------------------------------------- shared helpers

@@ -5,15 +5,22 @@ render_mode blend_disabled;
 // this second pass turns each 2 x 2 into one art pixel in the robots' style (pixel_art.gd):
 //   - the colour most like the rest of the 2 x 2, or a much darker one if there is one (so small eyes, legs and
 //     thin dark lines keep at least one art pixel instead of disappearing);
-//   - a soft outline one art pixel wide round the shape, in a darker, warmer tone of the colour inside it (not on
-//     lines only one art pixel thin: those would turn into a dotted dark line);
 //   - each patch of one colour shaded as if round, lit from the top left: light, base and shadow tones. Small dots
 //     inside a patch (a pineapple's) don't cut it up; very light patches (cards, paper) aren't shaded, as other
 //     things drawn on them would cut them into odd shadows;
-//   - see-through parts (soft shadows, glows) stay flat, their see-through-ness in 4 steps.
+//   - colours rounded to a few clean shades, so painted gradients become even bands (blotchy before);
+// (The user, 28 Dec 2026: "the mascot and the enviorment look nice but the assets not really".)
+// No outline here: each texel's alpha is how much of it the shape covers (a line one art pixel thin counts as
+// whole), and the screen draws the outline, flat shadows and the shape's edge on its own art-pixel grid
+// (pixel_art.gdshader). An outline made here, then turned with the picture, came out in uneven, jagged runs that
+// crawled as things turned (the user, 29 Dec 2026: "not a straight line and instead of multiple straight lines
+// combine into one big line that causes the pixel to look wavey and jittery").
 // The texture painted (TEXTURE) has its colours multiplied by alpha; this pass divides it back out (as the plain
 // copy pass does). Stamps sit on their page in even places with gaps between them (stamp.gd), so 2 x 2 blocks line
 // up and a shape's neighbours are never another stamp.
+
+uniform bool per_texel = true;   // stamps: alpha per texel (2 x 2 per art pixel); Baked pictures: one texel per art
+                                 // pixel, alpha how much of it the shape covers
 
 const float SAME = 0.12;    // how close two colours must be to count as one patch
 const int REACH = 14;       // art pixels looked along for the edge of a patch (for the shading)
@@ -71,6 +78,20 @@ vec3 hsv2rgb(vec3 c) {
 	return c.z * mix(K.xxx, clamp(p - K.xxx, 0.0, 1.0), c.y);
 }
 
+// A few clean shades instead of a painted gradient (which came out as blotchy patches): hue, strength and
+// brightness each rounded to a small set of steps, as a pixel artist's palette.
+// Very light colours (cream cards, paper) are kept as they are: rounded, cream turned stark white.
+vec3 shade_steps(vec3 c) {
+	if (lum(c) >= PALE) {
+		return c;
+	}
+	vec3 h = rgb2hsv(c);
+	h.x = floor(h.x * 48.0 + 0.5) / 48.0;
+	h.y = floor(h.y * 12.0 + 0.5) / 12.0;
+	h.z = floor(h.z * 14.0 + 0.5) / 14.0;
+	return hsv2rgb(h);
+}
+
 // The tones of PixelArt.tones(): darkened or lightened like Color.darkened / lightened, with the same hue shifts.
 vec3 tone(vec3 c, float dark, float light, float hue, float sat_mul, float sat_add) {
 	vec3 rgb = c * (1.0 - dark);
@@ -87,20 +108,19 @@ void fragment() {
 	ivec2 cell = ivec2(floor(UV * vec2(size))) >> 1;
 	#define AT(q) pick(texelFetch(TEXTURE, clamp((q) * 2, ivec2(0), hi), 0), texelFetch(TEXTURE, clamp((q) * 2 + ivec2(1, 0), ivec2(0), hi), 0), texelFetch(TEXTURE, clamp((q) * 2 + ivec2(0, 1), ivec2(0), hi), 0), texelFetch(TEXTURE, clamp((q) * 2 + ivec2(1, 1), ivec2(0), hi), 0))
 	vec4 me = AT(cell);
-	if (me.a < 0.06) {
-		COLOR = vec4(0.0);
-	} else if (me.a < SOLID) {
-		COLOR = vec4(me.rgb, floor(me.a * 4.0 + 0.5) / 4.0);   // soft shadows and glows: flat, in 4 steps
+	vec4 own = un(texelFetch(TEXTURE, clamp(ivec2(floor(UV * vec2(size))), ivec2(0), hi), 0));   // this texel
+	if (me.a < SOLID) {
+		// Not part of the shape: the texel keeps its own colour and how much of it the shape covers.
+		COLOR = per_texel ? vec4(shade_steps(own.a > 0.0 ? own.rgb : me.rgb), own.a) : vec4(shade_steps(me.rgb), me.a);
 	} else {
+		me.rgb = shade_steps(me.rgb);
 		bool l = AT(cell + ivec2(-1, 0)).a < SOLID;
 		bool r = AT(cell + ivec2(1, 0)).a < SOLID;
 		bool u = AT(cell + ivec2(0, -1)).a < SOLID;
 		bool d = AT(cell + ivec2(0, 1)).a < SOLID;
 		bool thin = (l && r) || (u && d);
 		vec3 col = me.rgb;
-		if ((l || r || u || d) && !thin) {
-			col = tone(me.rgb, 0.5, 0.0, -0.03, 1.15, 0.08);   // the outline
-		} else if (!thin && lum(me.rgb) < PALE) {
+		if (!thin && lum(me.rgb) < PALE) {
 			// How far the patch reaches towards the light (top left) and away from it: where this art pixel sits
 			// across it, as on a dome.
 			int up = 0;
@@ -139,6 +159,8 @@ void fragment() {
 				}
 			}
 		}
-		COLOR = vec4(col, 1.0);
+		// Alpha: how much of this texel the shape covers, so the screen finds the shape's edge to within half an art
+		// pixel at any angle; a line one art pixel thin is kept whole, or it would break up when turned.
+		COLOR = vec4(col, thin ? 1.0 : (per_texel ? own.a : me.a));
 	}
 }

@@ -65,6 +65,7 @@ class Page:
 	var x := GAP
 	var y := GAP
 	var row := 0              # height of the current row
+	var size := PAGE          # its texture's size: PAGE, or PAGE + 2 for pixel stamps (see _new_page)
 	var live := 0             # entries on this page
 
 	## The top-left of a free spot `px` big, or (-1, -1) when the page is full. Spots are never reused (a page is
@@ -118,7 +119,7 @@ static func draw(ci: CanvasItem, key: String, half: Vector2, paint: Callable, at
 static func draw_xf(ci: CanvasItem, key: String, half: Vector2, paint: Callable, xf: Transform2D,
 		modulate := Color.WHITE) -> void:
 	var e: Entry = _cache.get(key)
-	var screen := _want_scale(ci, key)
+	var screen := _want_scale(ci, key) if e == null or e.pix else _screen_scale(ci)
 	var frame := Engine.get_frames_drawn()
 	if e == null or not is_equal_approx(e.scale, screen):
 		if frame != _made_frame:
@@ -139,6 +140,11 @@ static func draw_xf(ci: CanvasItem, key: String, half: Vector2, paint: Callable,
 	_drew_at[who] = frame
 	ci.draw_set_transform_matrix(xf)
 	if e.ready():
+		if e.pix and ci.material == null:
+			# Shown on the art-pixel grid (PixelArt.layer), so a moving or turning piece keeps clean whole art
+			# pixels instead of rippling as the screen cuts it up anew each frame. (Plain shapes this canvas item
+			# draws, and its letters, come out as before: see pixel_art.gdshader.)
+			PixelArt.layer(ci, 2)
 		ci.draw_texture_rect_region(e.tex, Rect2(-e.half, e.half * 2.0), e.src, modulate)
 	else:
 		if modulate.a > 0.999:   # direct drawing can't be faded: a faded stamp waits for its texture instead
@@ -228,6 +234,8 @@ static func draw_parts(ci: CanvasItem, key: String, half: Vector2, paint: Callab
 			cols.append(modulate)
 		mesh = [idx, pts, cols, uvs]
 		_meshes[mesh_key] = mesh
+	if e.pix and ci.material == null:
+		PixelArt.layer(ci, 2)   # on the art-pixel grid, as in draw_xf
 	ci.draw_set_transform(at, rot, Vector2.ONE)
 	RenderingServer.canvas_item_add_triangle_array(ci.get_canvas_item(), mesh[0], mesh[1], mesh[2], mesh[3],
 		PackedInt32Array(), PackedFloat32Array(), e.tex.get_rid())
@@ -479,8 +487,9 @@ void fragment() {
 	e.pix = _pixel(key)
 	e.made_at = Engine.get_frames_drawn()
 	var px := Vector2i((e.half * 2.0 * scale).ceil())
-	if e.pix:   # whole art pixels
+	if e.pix:   # whole art pixels, and 2 more than a multiple of 4 each way (how pixel_art.gdshader tells a stamp)
 		px = (px + Vector2i.ONE) / 2 * 2
+		px += Vector2i(2 if px.x % 4 == 0 else 0, 2 if px.y % 4 == 0 else 0)
 		e.half = Vector2(px) / scale / 2.0
 	e.src = Rect2(Vector2.ZERO, Vector2(px))
 	var old: Entry = _cache.get(key)
@@ -537,7 +546,7 @@ static func _make_on_page(e: Entry, px: Vector2i, paint: Callable, scale: float)
 		at = cur.place(px)
 	if at.x < 0:   # a new page (the full one stays while stamps on it are still used)
 		var full := cur
-		cur = _new_page(scale)
+		cur = _new_page(scale, e.pix)
 		if e.pix:
 			_pix_page = cur
 		else:
@@ -550,7 +559,7 @@ static func _make_on_page(e: Entry, px: Vector2i, paint: Callable, scale: float)
 	e.page = pg
 	e.tex = pg.tex
 	e.src = Rect2(Vector2(at), Vector2(px))
-	e.uv = Rect2(Vector2(at) / PAGE, Vector2(px) / PAGE)
+	e.uv = Rect2(Vector2(at) / pg.size, Vector2(px) / pg.size)
 	# The first pass: the spot cleared, then the picture, clipped to the spot so it can't spill onto its neighbours.
 	var spot := Control.new()
 	spot.position = Vector2(at)
@@ -582,7 +591,9 @@ static func _make_on_page(e: Entry, px: Vector2i, paint: Callable, scale: float)
 	pg.redraw()
 
 
-static func _new_page(scale: float) -> Page:
+## A pixel page is PAGE + 2 texels square (stamps still fill only PAGE of it): 2 more than a multiple of 4, which
+## is how pixel_art.gdshader tells stamp textures from the letters and plain shapes drawn beside them.
+static func _new_page(scale: float, pix := false) -> Page:
 	if _clear_mat == null:
 		var sh := Shader.new()
 		sh.code = "shader_type canvas_item;\nrender_mode blend_disabled;\nvoid fragment() { COLOR = vec4(0.0); }\n"
@@ -591,10 +602,11 @@ static func _new_page(scale: float) -> Page:
 		_unpremul_mat = ShaderMaterial.new()
 		_unpremul_mat.shader = _unpremul
 	var pg := Page.new()
+	pg.size = PAGE + 2 if pix else PAGE
 	pg.copy = SubViewport.new()
 	pg.paint = SubViewport.new()
 	for vp: SubViewport in [pg.copy, pg.paint]:
-		vp.size = Vector2i(PAGE, PAGE)
+		vp.size = Vector2i(pg.size, pg.size)
 		vp.transparent_bg = true
 		vp.disable_3d = true
 		vp.render_target_clear_mode = SubViewport.CLEAR_MODE_ONCE   # cleared once; after that each spot is painted once

@@ -10,6 +10,7 @@ var menu: Menu
 var world: Node
 var picker: PlayerPicker
 var home: HomeButton
+var team: Team            # team play: a star jar shared with other tables in the same game (scripts/team.gd)
 var screen: PixelScreen   # everything is drawn in its stage (the pixel look; with it off, the crayon look)
 var _idle := 0.0
 
@@ -17,6 +18,8 @@ var _idle := 0.0
 func _ready() -> void:
 	screen = PixelScreen.new()
 	add_child(screen)
+	team = Team.new()
+	screen.put(team)
 	home = HomeButton.new()
 	home.pressed.connect(func(): show_menu.call_deferred())
 	screen.put(home)
@@ -25,6 +28,7 @@ func _ready() -> void:
 
 func show_menu() -> void:
 	Players.reset()   # one player at the bottom until the next pick
+	Team.set_game("")
 	_close_picker()
 	if world != null:
 		screen.stage.remove_child(world)
@@ -70,6 +74,8 @@ func _open(scene: String, n: int, tap_angle: float) -> void:
 		menu = null
 	world = load(scene).instantiate()
 	screen.put(world)
+	Team.set_game(scene)
+	screen.stage.move_child(team, -1)   # the jar above the world, the house buttons above both
 	home.visible = true
 	screen.stage.move_child(home, -1)
 	_idle = 0.0
