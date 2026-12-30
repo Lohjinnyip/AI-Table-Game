@@ -38,7 +38,61 @@ question of what is apple". So:
 
 ---
 
+## The intro (once a visit)
+
+Before the first question of a visit, the robot says what it is: "I'm an AI. I learn from examples." (MS: "Saya AI.
+Saya belajar daripada contoh."; ZH: "我是AI，我从例子中学习。"). Its thought picture plays out for about 5 seconds:
+three fruit glide into a little robot face, its eyes light up, and a green tick comes out (examples in, answer out).
+The user picked this on 29 Dec 2026: kids must learn what AI is, how to use it and how to teach it.
+
 ## 1. Two cooks (rules vs learning)
+
+**Play space (since 30 Dec 2026, `play_rules.gd`):** the world opens as a busy kitchen that never closes. Three kinds
+of wish come in turn, then mixed, each with its own lines (below).
+
+Wish: a sandwich style to learn. Key `play_rules`.
+
+| | Question (a new wish) | Answer (the wish comes true) |
+|---|---|---|
+| EN | Can you show me this kind? | Now I know. I copied your style. |
+|  | How do you make this one? | Your examples taught me this style. |
+|  | Can I learn this style? | Now I know. New things fit too. |
+| MS | Boleh tunjuk saya jenis ini? | Sekarang saya tahu. Saya tiru gaya kamu. |
+|  | Macam mana kamu buat yang ini? | Contoh kamu ajar saya gaya ini. |
+|  | Boleh saya belajar gaya ini? | Sekarang saya tahu. Benda baru pun sesuai. |
+| ZH | 可以给我看这种吗？ | 现在我知道了，我学了你的做法。 |
+|  | 这个怎么做？ | 你的例子教会了我这种做法。 |
+|  | 我能学会这种做法吗？ | 现在我知道了，新的东西也能用。 |
+
+Wish: the rule cook finishing a sandwich from its card. Key `play_rules.card`.
+
+| | Question (a new wish) | Answer (the wish comes true) |
+|---|---|---|
+| EN | Can the rule cook finish one? | Now I know. People write the rules. |
+|  | Why did the rule cook stop? | Now I know. It only knows its card. |
+|  | What is on its card? | Now I know. You fixed its card. |
+| MS | Boleh tukang masak peraturan siapkan satu? | Sekarang saya tahu. Orang tulis peraturan. |
+|  | Kenapa tukang masak peraturan berhenti? | Sekarang saya tahu. Ia cuma tahu kadnya. |
+|  | Apa ada pada kadnya? | Sekarang saya tahu. Kamu betulkan kadnya. |
+| ZH | 规则厨师能做完一个吗？ | 现在我知道了，规则是人写的。 |
+|  | 规则厨师为什么停下了？ | 现在我知道了，它只知道卡片上的。 |
+|  | 它的卡片上写了什么？ | 现在我知道了，你改好了它的卡片。 |
+
+Wish: a happy customer at the cafe. Key `play_rules.cafe`.
+
+| | Question (a new wish) | Answer (the wish comes true) |
+|---|---|---|
+| EN | A customer! What do they want? | Now I know. We check before serving. |
+|  | Can we make their order? | Now I know. I look closely at orders. |
+|  | Who can make this order? | Now I know. Rules and learning both help. |
+| MS | Ada pelanggan! Mereka nak apa? | Sekarang saya tahu. Kita semak dulu. |
+|  | Boleh kita buat pesanan mereka? | Sekarang saya tahu. Saya tengok pesanan betul-betul. |
+|  | Siapa boleh buat pesanan ini? | Sekarang saya tahu. Peraturan dan belajar membantu. |
+| ZH | 有客人！他们要什么？ | 现在我知道了，上菜前要检查。 |
+|  | 我们能做他们点的吗？ | 现在我知道了，我要看清楚点了什么。 |
+|  | 谁能做这个？ | 现在我知道了，规则和学习都有用。 |
+
+The levels below are kept as they were.
 
 Names: `{new}`: the first filling a delivery brought (said at the win; every possible one is made as the round opens).
 
@@ -53,11 +107,32 @@ Names: `{new}`: the first filling a delivery brought (said at the win; every pos
 | 3 | Who fixes the rule cook's card? | Now I know. People write the rules. | The fixed card beside a sandwich |
 |  | The rule cook is stuck. Why? | Now I know. Its card had no {new}. |  |
 |  | Who can help the rule cook? | You wrote {new} on its card. |  |
-| Top | Can both cooks keep up? | Rules help, and examples teach. | The sandwiches it learned |
-|  | So many deliveries. Can we cook? | I learned the kinds, so {new} fits. |  |
-|  | What will come today? | {new} came. I knew what to do. |  |
+| Top (the job) | A customer! What should I make? | Clear asks help me make it right. | The sandwiches it served |
+|  | The cafe is open. What do they want? | You asked, I made, you checked. |  |
+|  | Can you tell me the order? | Now I know. People check AI's work. |  |
+
+During the job (once a visit): a slot left empty, "Some was missing, so I guessed."; its one mix-up handed back,
+"Oh, they look alike. I'll fix it."
 
 ## 2. Fruit shop (training data)
+
+**Play space (since 30 Dec 2026, `level_shop_play.gd`):** the world opens as one shop that never ends. Each wish
+(the robot's thought cloud) is a new fruit to learn, so these lines come once per fruit. `{fruit}`: apple, banana,
+grapes, pear or orange (`f_apple`, `banana`, `f_grapes`, `f_pear`, `f_orange` in NAMES). Key `shop_play`.
+
+| | Question (a new fruit) | Answer (the wish comes true) |
+|---|---|---|
+| EN | Can you show me {fruit+s}? | Now I know {fruit+s} from your examples. |
+|  | Which ones are {fruit+s}? | I see. These are all {fruit+s}. |
+|  | I want to learn {fruit+s}. | I learned {fruit+s} from what you gave. |
+| MS | Boleh tunjuk saya {fruit}? | Sekarang saya kenal {fruit} daripada contoh kamu. |
+|  | Yang mana satu {fruit}? | Oh, semua ini {fruit}. |
+|  | Saya nak belajar kenal {fruit}. | Saya belajar {fruit} daripada pemberian kamu. |
+| ZH | 可以给我看看{fruit}吗？ | 看了你的例子，现在我认识{fruit}了。 |
+|  | 哪些是{fruit}？ | 我明白了，这些都是{fruit}。 |
+|  | 我想认识{fruit}。 | 你给我的，教我认识了{fruit}。 |
+
+The five levels below are kept (key 0 on a PC, and their checks).
 
 Names: `{rule}`: the rule the kids chose (level 3). `{weather}`: the first weather they teach (level 5).
 
@@ -84,6 +159,25 @@ Names: `{rule}`: the rule the kids chose (level 3). `{weather}`: the first weath
 
 ## 3. Bug hunt (patterns and clues)
 
+**Play space (since 30 Dec 2026, `play_clues.gd`):** the world opens as a garden with clue switches. Each wish is a
+bug to find ("find me all like this one"), and a clue that fools the robot at first. `{bug}`: the wish's bug.
+`{clue}`: the clue that fools it (`c_colour`, `c_size`, `c_spots`, `c_stripes`, `c_wings`, `c_legs`, `c_shell`, added
+by the play space). Key `play_clues`.
+
+| | Question (a new wish) | Answer (the wish comes true) |
+|---|---|---|
+| EN | Which clue finds the {bug}? | Now I know the {bug}'s clue. |
+|  | Can {clue} find the {bug}? | Now I know. The {clue} fooled me. |
+|  | How do I spot the {bug}? | Now I look at better clues. |
+| MS | Petunjuk mana cari {bug}? | Sekarang saya tahu petunjuk {bug}. |
+|  | Boleh {clue} cari {bug}? | Sekarang saya tahu, {clue} tipu saya. |
+|  | Macam mana nak cam {bug}? | Sekarang saya tengok petunjuk lebih baik. |
+| ZH | 哪个线索能找出{bug}？ | 现在我知道{bug}的线索了。 |
+|  | {clue}能找出{bug}吗？ | 现在我知道了，{clue}骗了我。 |
+|  | 我怎么认出{bug}？ | 现在我会看更好的线索。 |
+
+The levels below are kept as they were.
+
 Names: `{bug}`: the bug to find this round. `{colour}`: the colour that fools the robot (round 2).
 
 | Level | Question (start) | Answer (win) | Thought picture |
@@ -102,6 +196,25 @@ Names: `{bug}`: the bug to find this round. `{colour}`: the colour that fools th
 |  | Can we find the {bug}'s clues? | Good clues help me find the {bug}. |  |
 
 ## 4. Robot gardener (missing examples)
+
+**Play space (since 30 Dec 2026, `play_missing.gd`):** the world opens as a garden that never closes. Each wish is a
+look of the robot's vegetable it has never seen (a colour, a size or a shape), drooping in the beds. `{veg}`: the
+wish's vegetable. `{look}`: the new look, a colour or `pm_tiny`, `pm_big`, `pm_long`, `pm_round` (added by the play
+space). Key `play_missing`.
+
+| | Question (a new wish) | Answer (the wish comes true) |
+|---|---|---|
+| EN | Why is that {veg} so dry? | Now I know {look} {veg+s} too. |
+|  | Have I seen every {veg}? | I only know what I've seen. |
+|  | Which {veg+s} did I miss? | {look} ones are {veg+s} too. |
+| MS | Kenapa {veg} itu kering? | Sekarang saya kenal {veg} {look} juga. |
+|  | Sudahkah saya nampak semua {veg}? | Saya cuma tahu apa yang saya nampak. |
+|  | {veg} mana yang saya terlepas? | Yang {look} pun {veg} juga. |
+| ZH | 那个{veg}为什么干了？ | 现在我也认识{look}的{veg}了。 |
+|  | 每种{veg}我都见过吗？ | 我只认识我见过的东西。 |
+|  | 我漏掉了哪些{veg}？ | {look}的也是{veg}。 |
+
+The levels below are kept as they were.
 
 Names: `{veg}`: the robot's vegetable. `{colour}`: the first colour of it the robot never saw.
 
@@ -122,6 +235,24 @@ Names: `{veg}`: the robot's vegetable. `{colour}`: the first colour of it the ro
 
 ## 5. Dress the doll (testing and fixing)
 
+**Play space (since 30 Dec 2026, `play_testing.gd`):** the world opens as a dressing room. Each wish is a trip under
+the weather the robot is least ready for, and five test dolls must come out right. `{day}`: that weather (`day_sun`,
+`day_rain`, `day_snow`). Key `play_testing`.
+
+| | Question (a new wish) | Answer (the wish comes true) |
+|---|---|---|
+| EN | Am I ready for {day}? | Now I know clothes for {day}. |
+|  | Will my dolls be cosy there? | Now I know. Tests show my mistakes. |
+|  | Can you test what I learned? | Now I know. Better examples fix me. |
+| MS | Saya sedia untuk {day}? | Sekarang saya tahu baju untuk {day}. |
+|  | Anak patung saya selesa di sana? | Sekarang saya tahu. Ujian tunjuk silap saya. |
+|  | Boleh kamu uji apa saya belajar? | Sekarang saya tahu. Contoh baik betulkan saya. |
+| ZH | 我准备好过{day}了吗？ | 现在我知道{day}穿什么了。 |
+|  | 我的娃娃在那里会舒服吗？ | 现在我知道了，测试能找出我的错。 |
+|  | 你能测试我学到的吗？ | 现在我知道了，更好的例子能改正我。 |
+
+The levels below are kept as they were.
+
 Names: `{day}`: the weather it was never shown (round 1). `{piece}`, `{piece2}`: the pieces it was never shown (rounds 2, 3).
 
 | Level | Question (start) | Answer (win) | Thought picture |
@@ -140,6 +271,23 @@ Names: `{day}`: the weather it was never shown (round 1). `{piece}`, `{piece2}`:
 |  | What if the weather changes? | I tested and learned every weather. |  |
 
 ## 6. Train ride (prediction)
+
+**Play space (since 30 Dec 2026, `play_next.gd`):** the toy train goes round from the first second. Each wish is a
+pattern of shapes for the train, a little harder each time. No names. Key `play_next`.
+
+| | Question (a new wish) | Answer (the wish comes true) |
+|---|---|---|
+| EN | Can you start a pattern for me? | Now I know. I guess from patterns. |
+|  | Shall I finish your pattern train? | Now I know how to finish it. |
+|  | What comes next on the train? | Now I know what comes next. |
+| MS | Boleh kamu mulakan corak untuk saya? | Sekarang saya tahu. Saya teka dari corak. |
+|  | Boleh saya habiskan kereta api corak kamu? | Sekarang saya tahu cara habiskannya. |
+|  | Apa seterusnya di kereta api? | Sekarang saya tahu apa seterusnya. |
+| ZH | 你能帮我开始一个规律吗？ | 现在我知道了，我从规律去猜。 |
+|  | 我来接完你的规律火车好吗？ | 现在我知道怎么接完了。 |
+|  | 火车上接下来是什么？ | 现在我知道接下来是什么了。 |
+
+The levels below are kept as they were.
 
 Names: `{s1}`, `{s2}`: the two shapes of the first pattern (level 1).
 
@@ -160,6 +308,23 @@ Names: `{s1}`, `{s2}`: the two shapes of the first pattern (level 1).
 
 ## 7. Robot puppy (learning by trying)
 
+**Play space (since 30 Dec 2026, `play_trying.gd`):** the world opens as a playroom rug. Each wish is a tricky spot
+for the treat, and the pup must reach it by a short way. No names. Key `play_trying`.
+
+| | Question (a new wish) | Answer (the wish comes true) |
+|---|---|---|
+| EN | Can the puppy reach that treat? | Now I know. Treats teach the way. |
+|  | Where should the treat go? | It tried, got treats, got quicker. |
+|  | Can the puppy learn the way there? | Now I know. Each try teaches more. |
+| MS | Boleh anak anjing sampai ke ganjaran itu? | Sekarang saya tahu. Ganjaran ajar jalannya. |
+|  | Ganjaran itu patut pergi ke mana? | Ia cuba, dapat ganjaran, jadi cepat. |
+|  | Boleh anak anjing belajar jalan ke sana? | Sekarang saya tahu. Setiap cubaan ajar lagi. |
+| ZH | 小狗能拿到那里的奖励吗？ | 现在我知道了，奖励教它认路。 |
+|  | 奖励要放在哪里呢？ | 它试一试，得到奖励，越来越快。 |
+|  | 小狗能学会去那里的路吗？ | 现在我知道了，每次尝试都学到更多。 |
+
+The levels below are kept as they were.
+
 | Level | Question (start) | Answer (win) | Thought picture |
 |---|---|---|---|
 | 1 | How does the puppy find the treat? | Trying again and again helps it learn. | The way it learned, as arrows to the treat |
@@ -176,6 +341,23 @@ Names: `{s1}`, `{s2}`: the two shapes of the first pattern (level 1).
 |  | So many puddles. Which way? | Trying and treats taught it the way. |  |
 
 ## 8. Rock pool (yes or no questions)
+
+**Play space (since 30 Dec 2026, `play_questions.gd`):** the rock pool flows from the first second. Each wish is a set
+of sea animals, each wanting its own pool. `{a}`: the wish's first animal. Key `play_questions`.
+
+| | Question (a new wish) | Answer (the wish comes true) |
+|---|---|---|
+| EN | Which question splits them? | Now I know. Yes or no sorts them. |
+|  | Where does the {a} live? | Now I know which question splits them. |
+|  | Can you show me who lives where? | Now I know. Your examples showed me. |
+| MS | Soalan mana yang asingkan mereka? | Sekarang saya tahu. Ya atau tidak asingkan mereka. |
+|  | {a} tinggal di mana? | Sekarang saya tahu soalan yang asingkan mereka. |
+|  | Boleh kamu tunjuk siapa tinggal di mana? | Sekarang saya tahu. Contoh kamu tunjuk saya. |
+| ZH | 哪个问题能分开它们？ | 现在我知道了，是或否能分开它们。 |
+|  | {a}住在哪里？ | 现在我知道哪个问题能分开它们了。 |
+|  | 你能告诉我谁住在哪里吗？ | 现在我知道了，是你的例子教我的。 |
+
+The levels below are kept as they were.
 
 Names: `{a}`, `{b}`, `{c}`: the sea animals in the pools (levels 1, 2).
 
@@ -196,6 +378,24 @@ Names: `{a}`, `{b}`, `{c}`: the sea animals in the pools (levels 1, 2).
 
 ## 9. Busy road (tiny helpers vote)
 
+**Play space (since 30 Dec 2026, `play_helpers.gd`):** the road is busy from the first second. Each wish is one
+vehicle (later two or three) for the helpers to send home. `{vehicle}`: the wish's first vehicle (`veh_<kind>`).
+`{home}`: where it goes (`home_road`, `home_sky`, `home_sea`). Both are added by the play space. Key `play_helpers`.
+
+| | Question (a new wish) | Answer (the wish comes true) |
+|---|---|---|
+| EN | Where do {vehicle+s} go? | Now I know: {vehicle+s} go {home}. |
+|  | Which helper knows {vehicle+s}? | Now I know. Tiny helpers vote together. |
+|  | Can my helpers spot {vehicle+s}? | When I was wrong, my wires changed. |
+| MS | {vehicle} pergi ke mana? | Sekarang saya tahu: {vehicle} pergi ke {home}. |
+|  | Pembantu mana kenal {vehicle}? | Sekarang saya tahu. Pembantu kecil mengundi bersama. |
+|  | Boleh pembantu saya kenal {vehicle}? | Bila saya salah, wayar saya berubah. |
+| ZH | {vehicle}去哪里？ | 现在我知道了：{vehicle}去{home}。 |
+|  | 哪个小帮手认识{vehicle}？ | 现在我知道了，小帮手一起投票。 |
+|  | 我的小帮手能认出{vehicle}吗？ | 我错了，我的线就变一变。 |
+
+The levels below are kept as they were.
+
 | Level | Question (start) | Answer (win) | Thought picture |
 |---|---|---|---|
 | 1 | How does my helper spot flyers? | Each wire is a little vote. | The helper with its wires: thick, thin or none |
@@ -212,6 +412,53 @@ Names: `{a}`, `{b}`, `{c}`: the sea animals in the pools (levels 1, 2).
 |  | Who goes on the road? | Many helpers, one good answer. |  |
 
 ## 10. Pet show (AI can be wrong)
+
+**Play space (since 30 Dec 2026, `play_mistakes.gd`):** the pet parade walks round the show ring from the first
+second. Three kinds of wish, a new one each time, each with its own lines (below). No names.
+
+Wish: a pet with its tag, to check. Key `play_mistakes_check`.
+
+| | Question (a new wish) | Answer (the wish comes true) |
+|---|---|---|
+| EN | Did I tag the pets right? | Now I know. Checks catch my mistakes. |
+|  | Can you check my tags? | AI can be wrong. You checked. |
+|  | Are my pet tags right? | Now I know. People check my work. |
+| MS | Betulkah tanda haiwan saya? | Sekarang saya tahu. Semakan jumpa silap saya. |
+|  | Boleh kamu periksa tanda saya? | AI boleh silap. Kamu sudah periksa. |
+|  | Tanda haiwan saya betul? | Sekarang saya tahu. Manusia periksa kerja saya. |
+| ZH | 我给宠物标对了吗？ | 现在我知道了，检查能找到我的错。 |
+|  | 你能检查我的名牌吗？ | AI 会出错，你帮我检查了。 |
+|  | 我的宠物名牌对吗？ | 现在我知道了，人来检查我的工作。 |
+
+Wish: a pet with a "?" tag, one it doesn't know. Key `play_mistakes_ask`.
+
+| | Question (a new wish) | Answer (the wish comes true) |
+|---|---|---|
+| EN | I don't know these pets. Do you? | Now I know. I can ask when unsure. |
+|  | Who are these new pets? | It's OK to say "I don't know". |
+|  | What is this pet? | Now I know them. You told me. |
+| MS | Saya tak kenal haiwan ini. Kamu kenal? | Sekarang saya tahu. Saya boleh tanya. |
+|  | Siapa haiwan baru ini? | Tak apa cakap "Saya tak tahu". |
+|  | Haiwan apa ini? | Sekarang saya kenal. Kamu beritahu saya. |
+| ZH | 这些宠物我不认识，你认识吗？ | 现在我知道了，不确定就可以问。 |
+|  | 这些新宠物是谁？ | 说“我不知道”也没关系。 |
+|  | 这是什么宠物？ | 现在我认识了，是你告诉我的。 |
+
+Wish: a photo with a wrong label. Key `play_mistakes_photo`.
+
+| | Question (a new wish) | Answer (the wish comes true) |
+|---|---|---|
+| EN | Are my photos named right? | Now I know. Good examples matter. |
+|  | Is one of my photos wrong? | Wrong examples made wrong tags. |
+|  | Did I learn these right? | Now I know. You fixed my examples. |
+| MS | Betulkah nama gambar saya? | Sekarang saya tahu. Contoh yang betul penting. |
+|  | Ada gambar saya yang salah? | Contoh salah buat tanda salah. |
+|  | Betulkah saya belajar ini? | Sekarang saya tahu. Kamu betulkan contoh saya. |
+| ZH | 我的照片名字对吗？ | 现在我知道了，好例子很重要。 |
+|  | 我有照片标错了吗？ | 错的例子，带来错的名牌。 |
+|  | 这些我学对了吗？ | 现在我知道了，你改好了我的例子。 |
+
+The levels below are kept as they were.
 
 Names: `{pet}`: the pet in the photo with the wrong name; `{tag}`: the name it had (level 2).
 
@@ -232,6 +479,24 @@ Names: `{pet}`: the pet in the photo with the wrong name; `{tag}`: the name it h
 
 ## 11. Flower meadow (finding groups)
 
+**Play space (since 30 Dec 2026, `play_groups.gd`):** the world opens as a meadow. Each wish is 2 or 3 loops showing
+how the robot wants the plants grouped this time. `{way}`: that way (`groups_way_colour`, `groups_way_shape`,
+`groups_way_size`, `groups_way_type`, added by the play space). Key `play_groups`.
+
+| | Question (a new wish) | Answer (the wish comes true) |
+|---|---|---|
+| EN | Which plants go together? | Now I know. I found groups myself. |
+|  | By {way}? Which plants go together? | Now I know. I grouped by {way}. |
+|  | How many groups? Which way? | Now I know. Many ways to group. |
+| MS | Pokok mana pergi bersama? | Sekarang saya tahu. Saya jumpa kumpulan sendiri. |
+|  | Ikut {way}? Pokok mana sekumpulan? | Sekarang saya tahu. Saya kumpul ikut {way}. |
+|  | Berapa kumpulan? Ikut cara mana? | Sekarang saya tahu. Banyak cara untuk kumpul. |
+| ZH | 哪些植物是一组？ | 现在我知道了，我自己找到了分组。 |
+|  | 按{way}？哪些植物是一组？ | 现在我知道了，我按{way}分了组。 |
+|  | 分几组？按什么分？ | 现在我知道了，分组有很多方法。 |
+
+The levels below are kept as they were.
+
 Names: `{plant}`: one of the plants (level 1). `{c1}`, `{c2}`: the two colours (level 3).
 
 | Level | Question (start) | Answer (win) | Thought picture |
@@ -250,6 +515,41 @@ Names: `{plant}`: one of the plants (level 1). `{c1}`, `{c2}`: the two colours (
 |  | Shape groups or colour groups? | Same plants, two kinds of groups. |  |
 
 ## 12. Art table (recognising drawings)
+
+**Play space (since 30 Dec 2026, `play_draw.gd`):** the world opens as an art table. Each wish is a doodle the robot
+wants to see; from the fourth wish it asks for two at once (its own lines, below). `{d1}`, `{d2}`: the doodle with "a"
+or "an" in English (`pd_a_<doodle>`, added by the play space; Malay and Chinese say just its name). `{n1}`, `{n2}`:
+the doodle's name.
+
+Wish: one doodle. Key `play_draw`.
+
+| | Question (a new wish) | Answer (the wish comes true) |
+|---|---|---|
+| EN | Can you show me {d1}? | Now I know {n1+s}. |
+|  | What does {d1} look like? | Your drawings taught me {n1+s}. |
+|  | Will you draw {d1} for me? | I only know what I've seen. |
+| MS | Boleh kamu tunjukkan saya {n1}? | Sekarang saya kenal {n1}. |
+|  | {n1} rupanya macam mana? | Lukisan kamu ajar saya {n1}. |
+|  | Boleh kamu lukis {n1} untuk saya? | Saya cuma kenal apa yang saya lihat. |
+| ZH | 你能给我看{n1}吗？ | 现在我认识{n1}了。 |
+|  | {n1}长什么样？ | 你的画教会我认{n1}。 |
+|  | 你能为我画{n1}吗？ | 我只认识我见过的东西。 |
+
+Wish: two doodles. Key `play_draw2`.
+
+| | Question (a new wish) | Answer (the wish comes true) |
+|---|---|---|
+| EN | Can I see {d1} and {d2}? | Now I know {n1+s} and {n2+s}. |
+|  | What do {n1+s} and {n2+s} look like? | Your drawings taught me both. |
+|  | Will you draw {d1} and {d2}? | I only know what I've seen. |
+| MS | Boleh saya lihat {n1} dan {n2}? | Sekarang saya kenal {n1} dan {n2}. |
+|  | {n1} dan {n2} rupa macam mana? | Lukisan kamu ajar saya kedua-duanya. |
+|  | Boleh kamu lukis {n1} dan {n2}? | Saya cuma kenal apa yang saya lihat. |
+| ZH | 能给我看{n1}和{n2}吗？ | 现在我认识{n1}和{n2}了。 |
+|  | {n1}和{n2}长什么样？ | 你的画教会我认这两样。 |
+|  | 你能画{n1}和{n2}吗？ | 我只认识我见过的东西。 |
+
+The levels below are kept as they were.
 
 Names: `{d1}`, `{d2}`: the new doodles (level 3, top).
 
@@ -270,6 +570,24 @@ Names: `{d1}`, `{d2}`: the new doodles (level 3, top).
 
 ## 13. Make a critter (making something new)
 
+**Play space (since 30 Dec 2026, `play_make.gd`):** the world opens as a hatchery. Each wish is a critter that isn't
+on the shelf; a dot fills for each part of it the robot has seen. When it tries a wish too soon and gets it wrong, it
+says an oops line (the last column). No names. Key `play_make`.
+
+| | Question (a new wish) | Answer (the wish comes true) | Oops (it tried and missed) |
+|---|---|---|---|
+| EN | Can we make this new one? | Now I know. It came from yours. | Hmm. I haven't seen that yet. |
+|  | Can I make a new critter? | I made it from what I saw. | I can only use what I've seen. |
+|  | What can I make from yours? | I only mix what I've seen. | Hmm. Can you show me that one? |
+| MS | Boleh kita buat yang baru ini? | Sekarang saya tahu. Ia datang daripada makhluk kamu. | Hmm. Saya belum nampak itu. |
+|  | Boleh saya buat makhluk baru? | Saya buat daripada apa yang saya nampak. | Saya cuma boleh guna apa yang saya nampak. |
+|  | Apa saya boleh buat daripada makhluk kamu? | Saya cuma campur apa yang saya nampak. | Hmm. Boleh kamu tunjuk yang itu? |
+| ZH | 我们能做出这只新的吗？ | 现在我知道了，它来自你的小怪物。 | 嗯，我还没见过那个。 |
+|  | 我能做一只新的小怪物吗？ | 我用我见过的做出来了。 | 我只能用我见过的。 |
+|  | 用你的小怪物我能做什么？ | 我只会把见过的混在一起。 | 嗯，你能给我看看那个吗？ |
+
+The levels below are kept as they were.
+
 Names: `{paint}`: the first wish's colour (level 2). `{hat}`: the first wish's hat, if it has one (level 3).
 
 | Level | Question (start) | Answer (win) | Thought picture |
@@ -289,6 +607,24 @@ Names: `{paint}`: the first wish's colour (level 2). `{hat}`: the first wish's h
 
 ## 14. Picnic (suggestions)
 
+**Play space (since 30 Dec 2026, `play_suggest.gd`):** the picnic is laid out from the start. Each wish is a kind of
+food the robot wants to suggest (cold, bread, hot or sweet); each "yes, please" fills a dot. No names. Key
+`play_suggest`.
+
+| | Question (a new wish) | Answer (the wish comes true) |
+|---|---|---|
+| EN | What food do you like? | Now I know what you like. |
+|  | Can I suggest something you like? | Your yes and no taught me. |
+|  | What shall I suggest next? | Friends like you helped me suggest. |
+| MS | Kamu suka makanan apa? | Sekarang saya tahu apa kamu suka. |
+|  | Boleh saya cadang benda yang kamu suka? | Ya dan tidak kamu ajar saya. |
+|  | Apa saya patut cadang lepas ini? | Kawan macam kamu bantu saya cadang. |
+| ZH | 你喜欢什么食物？ | 现在我知道你喜欢什么了。 |
+|  | 我能推荐你喜欢的东西吗？ | 你的要和不要教会了我。 |
+|  | 下一个我推荐什么好呢？ | 和你像的朋友帮我推荐。 |
+
+The levels below are kept as they were.
+
 | Level | Question (start) | Answer (win) | Thought picture |
 |---|---|---|---|
 | 1 | What food do you like? | Now I know what food you like. | A kid's food, then the alike food it suggested |
@@ -306,6 +642,8 @@ Names: `{paint}`: the first wish's colour (level 2). `{hat}`: the first wish's h
 
 ## 15. Toy room (train your own robot)
 
+Toy room was already a play space (`game_free.gd`) before the others; its lines are the ones below.
+
 No levels and never won: the question as it opens, the answer once the kids have taught it 3 things.
 
 | Level | Question (start) | Answer (win) | Thought picture |
@@ -321,6 +659,8 @@ Written 29 Dec 2026 from the English above (Malay says "kamu", never "anda"). Th
 kept: petunjuk / 线索 (clue), ganjaran / 奖励 (reward), makhluk / 小怪物 (critter), contoh / 例子 (example). Each
 level's three wordings are in the same order as in English.
 
+The play spaces' lines have their Malay and Chinese in their own tables, in each world's section above.
+
 ### 1. Two cooks
 
 | Level | Malay question | Malay answer | Chinese question | Chinese answer |
@@ -334,9 +674,10 @@ level's three wordings are in the same order as in English.
 | 3 | Siapa betulkan kad tukang masak itu? | Sekarang saya tahu. Orang yang tulis peraturan. | 谁来改规则厨师的卡片？ | 现在我知道了，规则是人写的。 |
 |  | Tukang masak peraturan tersekat. Kenapa? | Sekarang saya tahu. Kadnya tiada {new}. | 规则厨师卡住了，为什么？ | 现在我知道了，它的卡片上没有{new}。 |
 |  | Siapa boleh tolong tukang masak peraturan? | Kamu tulis {new} pada kadnya. | 谁能帮规则厨师？ | 你把{new}写在它的卡片上了。 |
-| Top | Boleh kedua-dua tukang masak ikut? | Peraturan membantu, contoh mengajar. | 两个厨师都跟得上吗？ | 规则帮忙，例子教我。 |
-|  | Banyak barang baru. Boleh kita masak? | Saya belajar jenisnya, jadi {new} sesuai. | 送来好多新东西，我们能做吗？ | 我学会了种类，所以{new}也行。 |
-|  | Apa yang datang hari ini? | {new} datang. Saya tahu nak buat apa. | 今天会送来什么？ | {new}来了，我知道怎么做。 |
+| Top (the job) | Ada pelanggan! Saya patut buat apa? | Minta dengan jelas bantu saya buat betul. | 有客人！我该做什么？ | 说清楚，我就能做对。 |
+|  | Kafe sudah buka. Mereka nak apa? | Kamu minta, saya buat, kamu semak. | 咖啡馆开门了，他们要什么？ | 你来点，我来做，你来检查。 |
+|  | Boleh beritahu saya pesanannya? | Sekarang saya tahu. Orang semak apa AI buat. | 可以告诉我点了什么吗？ | 现在我知道了，人会检查AI做的东西。 |
+| (job) | Guessed: Ada yang tiada, jadi saya teka. | Mix-up: Oh, nampak sama. Saya betulkan. | 有的没说，我就猜了。 | 哦，它们很像。我来改。 |
 
 ### 2. Fruit shop
 
@@ -708,9 +1049,51 @@ in brackets. Colours are named by hue, as a child would (`TalkLines.colour_id`).
 | hat_flower | flower hat | topi bunga | 花帽 |
 | hat_bow | bow | reben | 蝴蝶结 |
 | grey | grey | kelabu | 灰色 |
+
+### Names the play spaces add
+
+Each play space adds its own names in its script (`TalkLines.add_names`). English plurals, where not just an "s", in
+brackets.
+
+| Id | English | Malay | Chinese |
+|---|---|---|---|
+| c_colour | colour | warna | 颜色 |
+| c_size | size | saiz | 大小 |
+| c_spots | spots | bintik | 斑点 |
+| c_stripes | stripes | jalur | 条纹 |
+| c_wings | wings | sayap | 翅膀 |
+| c_legs | legs | kaki | 腿 |
+| c_shell | shell | cengkerang | 壳 |
+| pm_tiny | tiny | kecil | 小小 |
+| pm_big | big | besar | 大大 |
+| pm_long | long | panjang | 长长 |
+| pm_round | round | bulat | 圆圆 |
+| veh_bus | bus (buses) | bas | 巴士 |
+| veh_bike | bike | basikal | 自行车 |
+| veh_tractor | tractor | traktor | 拖拉机 |
+| veh_train | train | kereta api | 火车 |
+| veh_plane | plane | kapal terbang | 飞机 |
+| veh_boat | boat | perahu | 船 |
+| veh_scooter | scooter | skuter | 滑板车 |
+| veh_firetruck | fire engine | kereta bomba | 消防车 |
+| veh_van | van | van | 面包车 |
+| veh_helicopter | helicopter | helikopter | 直升机 |
+| veh_hotair | hot-air balloon | belon udara panas | 热气球 |
+| veh_submarine | submarine | kapal selam | 潜水艇 |
+| home_road | on the road | jalan raya | 马路上 |
+| home_sky | in the sky | langit | 天上 |
+| home_sea | to sea | laut | 海里 |
+| groups_way_colour | colour | warna | 颜色 |
+| groups_way_shape | shape | bentuk | 形状 |
+| groups_way_size | size | saiz | 大小 |
+| groups_way_type | flower or leaf | bunga atau daun | 花或叶 |
+
+`pd_a_<doodle>` (world 12): the doodle's name with "a" or "an" in English (a house, an umbrella); Malay and Chinese
+use the plain name from the table above.
+
 ---
 
 ## Open questions for review
 
-- Do the questions and answers read right? Every line is at most 7 words.
+- Do the questions and answers read right? Every line is at most 8 words (a few play-space answers are 8, or 9 with a long name filled in).
 - Should the robot's name appear ("Pebble"), or just "I"?

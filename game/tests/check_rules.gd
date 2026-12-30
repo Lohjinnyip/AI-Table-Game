@@ -146,6 +146,64 @@ func next_round_from(r: int) -> void:
 	await next_round()
 
 
+## Plays one run of the job. `vague`: the first customer is asked for one filling only (the robot guesses the other,
+## and a wrong guess comes back). Then the tutorial hand's moves (_job_move) serve everyone: put the fillings on the
+## ticket, ring, hand the sandwich over, or give it back when it's not what was asked. Returns whether all were served.
+func play_job(vague: bool, say := true) -> bool:
+	await wait_until(func(): return level.cust_here(), 300)
+	if vague:
+		var want: Array = level.orders[0]
+		await bring(want[0], level.slot_pos(0))
+		check(level.ticket == [want[0], ""], "job: a filling dropped on the ticket asks for it (%s)" % want[0])
+		await bring("bread", level.slot_pos(1))
+		check(level.ticket[1] == "", "job: bread doesn't go on the ticket (the robot adds it by itself)")
+		await tap(0, BeltLevel.CENTRE)
+		await wait_until(func(): return level.phase != Rules.Phase.COOK, 1500)
+		check(level.dish_ready and level.guessed and level.robot_plate.size() == 4 and level.robot_plate[1] == want[0],
+			"job: one slot asked, one left empty: the robot makes it with a guess for the empty one (%s)" % str(level.robot_plate))
+		var right: bool = level.dish_right()
+		await carry(2, level.plate_pos(false), level.cust_pos())
+		await frames(20)
+		if right:
+			check(level.cust_state in ["happy", "leave"], "job: its guess was what they wanted: a happy customer")
+		else:
+			check(level.cust_state in ["unsure", "wait"] and not level.dish_ready and level.robot_plate.is_empty(),
+				"job: handed something else, the customer looks puzzled and the sandwich goes back to the robot")
+	var mixes := 0
+	var backs := 0
+	var guard := 0
+	while level.served < Rules.JOB_CUSTOMERS and level.phase != Rules.Phase.DONE and guard < 60:
+		guard += 1
+		if not level.cust_here() or level.phase == Rules.Phase.COOK:
+			await frames(5)
+			continue
+		var m: Dictionary = level._job_move()
+		if m.is_empty():
+			await frames(5)
+			continue
+		if m.has("at"):
+			await tap(0, m["at"])
+			await wait_until(func(): return level.phase != Rules.Phase.COOK, 1500)
+			if level.mixed:
+				mixes += 1
+				if say:
+					check(not level.dish_right(), "job: the robot mixed up two of a kind (%s for %s)" % [str(level.robot_plate), str(level.orders[level.served])])
+		else:
+			var to: Vector2 = m["to"]
+			if to.distance_to(level.robot.position) < 5.0:
+				backs += 1
+			await carry(2, m["from"], to)
+			await frames(10)
+	await wait_until(func(): return level.phase == Rules.Phase.DONE, 600)
+	var ok: bool = level.phase == Rules.Phase.DONE and level.served == Rules.JOB_CUSTOMERS and level.robot.celebrate
+	if say:
+		check(ok and level.job_made.size() == Rules.JOB_CUSTOMERS, "job: every customer served, the robot dances")
+		check(mixes == 1 and backs >= 1, "job: one mix-up a run (%d), caught and given back (%d)" % [mixes, backs])
+	elif mixes > 1:
+		ok = false
+	return ok
+
+
 func show_sandwich(layers: Array) -> void:
 	for k in layers:
 		var n: int = level.show_plate.size()
@@ -264,13 +322,25 @@ func _initialize() -> void:
 	check(level.round_i == 2 and level.card == ["", "", "", ""] and level.need_shown() == 2, "round 3 (hard): an empty card again")
 	await play_round(2, [2, 1])
 
-	# After the hard round, the top stage (stage 4: three deliveries, each taking both fillings), again and again;
-	# a table left alone starts easy (a new kid may have walked up).
+	# After the hard round, the top stage: the job (customers; the kids ask on the robot's ticket and check what it
+	# makes), again and again; a table left alone starts easy (a new kid may have walked up).
 	await next_round()
-	check(level.round_i == 3 and level.card == ["", "", "", ""], "after round 3, the top stage (stage 4)")
-	await play_round(3, [2, 2, 2])
+	check(level.round_i == 3 and level.job and level.learner.shown.size() == 2 and level.orders.size() == Rules.JOB_CUSTOMERS,
+		"after round 3, the job (stage 4): the robot keeps the 2 sandwiches it was taught, %d customers" % Rules.JOB_CUSTOMERS)
+	await play_job(true)
 	await next_round()
-	check(level.round_i == 3, "after the top stage, the top stage again")
+	check(level.round_i == 3 and level.job and level.served == 0, "after the job, the job again with new customers")
+	await play_job(false)
+	# Many runs, played by the tutorial hand's moves only: never stuck, every order makeable, one mix-up per run.
+	var stuck := 0
+	var orders_seen := {}
+	for run in 12:
+		await next_round()
+		for o in level.orders:
+			orders_seen[str(o)] = true
+		if not await play_job(false, false):
+			stuck += 1
+	check(stuck == 0 and orders_seen.size() > 15, "12 more runs: never stuck (%d), orders vary (%d different)" % [stuck, orders_seen.size()])
 	level.restart()
 	check(level.round_i == 0 and level.card == ["bread", "", "", "bread"], "a table left alone (restart) starts easy again")
 	print("rules-or-learning checks: %s" % ("all passed" if failed == 0 else "%d failed" % failed))

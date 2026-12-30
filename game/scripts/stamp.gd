@@ -8,7 +8,7 @@ extends RefCounted
 ## (Scenery that never moves at all goes in BeltLevel's baked scenery instead.)
 ##
 ## Stamp.draw(ci, key, half, paint, at, rot): `paint` is a Callable(ci) that draws the picture centred on (0, 0) in game
-## pixels, inside the box from -half to +half, and must not call draw_set_transform. `key` names the picture: the same
+## pixels, inside the box from -half to +half, and must not call draw_set_transform (use paint_transform). `key` names the picture: the same
 ## key always means the same picture (put everything that changes how it looks into the key). The texture is made at
 ## the screen's real resolution, so it stays as sharp as drawing live. Until it is ready (its first frame or two) the
 ## picture is drawn directly, so it never blinks; whatever drew it that way is redrawn once it is ready, so things
@@ -40,6 +40,7 @@ static var _unfinished: Array = []   # entries whose painting nodes are still th
 static var _keep := {}   # keys not freed for being unused (see keep) -> the instance id they are kept for (0: always)
 static var _warm: Array = []   # pictures to make on a quiet frame (see warm): [key, half, paint, canvas item id]
 static var _warm_keys := {}
+static var _paint_xf := Transform2D.IDENTITY   # where a picture being drawn directly sits (see paint_transform)
 const WARM_QUIET := 3     # frames with no new stamp before warm() makes one (and between two of them)
 static var _clear_mat: ShaderMaterial
 static var _unpremul_mat: ShaderMaterial
@@ -115,6 +116,26 @@ static func draw(ci: CanvasItem, key: String, half: Vector2, paint: Callable, at
 	draw_xf(ci, key, half, paint, Transform2D(rot, size, 0.0, at), modulate)
 
 
+## For a `paint` Callable that draws part of its picture scaled or turned: `xf` on top of where the picture sits
+## (a plain draw_set_transform would lose that while the picture is still drawn directly). IDENTITY goes back.
+static func paint_transform(ci: CanvasItem, xf: Transform2D) -> void:
+	ci.draw_set_transform_matrix(_paint_xf * xf)
+
+
+## Like paint_transform, but what follows (paint_transform calls too) stays inside `xf` until pop_paint_transform
+## is given what this returns (WishCloud: a whole cloud drawn bigger, its picture and all).
+static func push_paint_transform(ci: CanvasItem, xf: Transform2D) -> Transform2D:
+	var old := _paint_xf
+	_paint_xf = old * xf
+	ci.draw_set_transform_matrix(_paint_xf)
+	return old
+
+
+static func pop_paint_transform(ci: CanvasItem, old: Transform2D) -> void:
+	_paint_xf = old
+	ci.draw_set_transform_matrix(old)
+
+
 ## Like draw(), placed by a whole transform (for a picture inside something turned and squashed).
 static func draw_xf(ci: CanvasItem, key: String, half: Vector2, paint: Callable, xf: Transform2D,
 		modulate := Color.WHITE) -> void:
@@ -128,7 +149,9 @@ static func draw_xf(ci: CanvasItem, key: String, half: Vector2, paint: Callable,
 		if _made_count >= MAKE_PER_FRAME + (_more if _more_frame == frame else 0):   # made later: draw it directly for now, and redraw next frame
 			ci.draw_set_transform_matrix(xf)
 			if modulate.a > 0.999:
+				_paint_xf = xf
 				paint.call(ci)
+				_paint_xf = Transform2D.IDENTITY
 			ci.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 			_later(ci)
 			return
@@ -148,7 +171,9 @@ static func draw_xf(ci: CanvasItem, key: String, half: Vector2, paint: Callable,
 		ci.draw_texture_rect_region(e.tex, Rect2(-e.half, e.half * 2.0), e.src, modulate)
 	else:
 		if modulate.a > 0.999:   # direct drawing can't be faded: a faded stamp waits for its texture instead
+			_paint_xf = xf
 			paint.call(ci)
+			_paint_xf = Transform2D.IDENTITY
 		var id := ci.get_instance_id()
 		if not e.waiting.has(id):
 			e.waiting.append(id)

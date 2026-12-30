@@ -16,10 +16,18 @@ extends BeltLevel
 ##        in the kids' style with what there is (cucumber where the lettuce went: it learned "something green").
 ## Fix:   drag the new ingredient onto the rule cook's card and ring again. When both cooks finish a sandwich, the
 ##        round is done; the next round has another pantry and another look. No timers, no fail screens.
-## Rounds: easy, medium, hard, then the top stage (stage 4: three deliveries, each taking both fillings away), again
-##        and again with a new pantry each time, until the house button or 10 minutes with no touches (the user,
-##        24 Dec 2026). A table left alone starts easy again. Every round's pantry and deliveries are picked at random
-##        (LEVELS, PANTRY_ROLES).
+## Rounds: easy, medium, hard, then the top stage, again and again with a new pantry each time, until the house
+##        button or 10 minutes with no touches (the user, 24 Dec 2026). A table left alone starts easy again. Every
+##        round's pantry and deliveries are picked at random (LEVELS, PANTRY_ROLES).
+## The job (the top stage; the user, 29 Dec 2026: kids learn what AI is, how to use it and how to teach it; picked
+##        "the robot goes to work" in place of each world's top stage, with asking by picture cards): the cafe opens.
+##        The rule cook has the day off; the robot cook, with the sandwiches the kids taught it, serves JOB_CUSTOMERS
+##        customers. A customer's bubble shows the two fillings they want. Kids ask the robot by putting fillings on
+##        its order ticket and ring the bell; it makes what the ticket asks, and guesses (its learned style) a slot
+##        left empty. Then the kids check it: hand it to the customer (what they wanted: a happy customer; not: a
+##        puzzled one, and it comes back), or give it back to the robot. Once a run the robot mixes up two of a kind
+##        (asked cheese, used egg), so checking matters. Nothing is lost: a wrong one comes back to fix, and the ticket
+##        and bell always work, so the kids can't get stuck. Each run deals a new pantry, customers and orders.
 
 const LAYERS := 4
 const SHOWN_MAX := 3                       # the robot keeps the newest three sandwiches it was shown
@@ -54,8 +62,18 @@ const LEVELS := [
 	{"given_bread": true, "need": 1, "swaps": [1]},
 	{"given_bread": false, "need": 2, "swaps": [2]},
 	{"given_bread": false, "need": 2, "swaps": [2, 1]},
-	{"given_bread": false, "need": 2, "swaps": [2, 2, 2]},   # the top stage (stage 4), played again and again
+	{"given_bread": false, "need": 2, "swaps": []},   # the top stage (stage 4): the job, played again and again
 ]
+## The job (see above).
+const JOB_CUSTOMERS := 3
+const CUSTOMER_COLS := [Color("f6b48f"), Color("b39ddb"), Color("8cc084"), Color("f2a649"), Color("9cc9e8"),
+	Color("e58fa6")]
+const WALK_SECONDS := 0.7          # a customer gliding in or out
+const HAPPY_SECONDS := 1.6         # a served customer beams this long, then goes
+const UNSURE_SECONDS := 1.2        # a customer handed something else looks puzzled this long
+const ORDER_AT := Vector2(-220, -215)   # the customer's wish bubble (where the recipe card is in rounds 1 to 3)
+const TICKET_DX := 36.0            # the order ticket's two slots, either side of the robot's teaching plate place
+const SLOT_R := 27.0
 const LEVEL_DOTS_R := 132.0                 # which round this is: dots above and below the bell
 
 const RULE_AT := Vector2(-220, 0)           # the rule cook, left of the middle
@@ -127,6 +145,16 @@ class IngredientCard extends Card:
 	func _paint_face(ci: CanvasItem, step: int) -> void:
 		super(ci, step)
 		Ingredients.draw(ci, item["ingredient"], Vector2(0, 4), 38.0)
+
+
+## The job's finished sandwich, picked up from the robot's plate and handed to a customer (or back to the robot).
+## Its item names its layers, so its picture's key does too.
+class SandwichCard extends Card:
+	func _paint_face(ci: CanvasItem, step: int) -> void:
+		super(ci, step)
+		var layers: Array = item["sandwich"]
+		for j in layers.size():
+			Ingredients.draw(ci, layers[j], Vector2(0, 16 - j * 10.0), 26.0)
 
 
 ## The robot cook's learning: for each layer, the average of what it was shown there (role and colour). A new
@@ -275,6 +303,22 @@ var seat_uses := {}                 # seat -> ingredients used from that kid's s
 var many := false                  # 3 or 4 kids (see MANY_SCALE)
 var ks := 1.0                       # the shared kitchen's size: MANY_SCALE with 3 or 4 kids
 var bin_r := BIN_R                  # the shelves' distance from the middle
+# The job (the top stage, see above).
+var job := false
+var orders: Array = []              # each customer's two fillings, this run
+var cust_cols: Array = []           # each customer's colour
+var served := 0                     # customers served this run
+var cust_state := ""                # "walk" (in), "wait", "unsure", "happy", "leave"
+var cust_t := 0.0
+var ticket: Array = ["", ""]        # what the kids asked for
+var mix_at := -1                    # the robot mixes up two of a kind on the first clear ask from this customer on
+var mixed := false                  # the sandwich on its plate has that mix-up in it
+var guessed := false                # ... or was made with a slot left empty (the robot guessed)
+var dish_ready := false             # the robot's sandwich is on its plate, to check
+var dish_out: Card = null           # that sandwich in a kid's fingers (or on its way somewhere)
+var job_made: Array = []            # the sandwiches served this run (the robot's thought bubble at the end)
+var ticket_wobble := [0.0, 0.0]
+var order_wobble := 0.0
 
 
 func _ready() -> void:
@@ -311,7 +355,9 @@ func restart() -> void:
 	loose.clear()
 	resting.clear()
 	seat_uses.clear()
-	learner.shown.clear()
+	job = round_i >= LEVELS.size() - 1
+	if not job:
+		learner.shown.clear()   # (the job keeps what the kids taught the robot)
 	many = Players.count >= 3
 	ks = MANY_SCALE if many else 1.0
 	bin_r = MANY_BIN_R if many else BIN_R
@@ -338,13 +384,338 @@ func restart() -> void:
 	idle_time = 0.0
 	robot.celebrate = false
 	robot.set_mood("idle", 0.0)
-	talk_pictures(_talk_key(), {}, _talk_later())
+	if job:
+		_start_job()
+	talk_pictures(_talk_key(), {}, _talk_later(), JOB_PARTS if job else [])
 	talk_goal(_talk_key())
+
+
+# ---------------------------------------------------------------- the job (the top stage)
+
+## The job's lines said during play: a slot left empty (the robot guessed), and the mix-up handed back.
+const JOB_PARTS := ["guess", "fix"]
+
+
+## A new run of the job: new customers and orders from this pantry, and which one the robot mixes up for. Every
+## picture the job shows before the bell is made now (customers, wish bubbles, ticket slots).
+func _start_job() -> void:
+	if learner.shown.is_empty():   # (only when the job starts on its own, as in a check: a plain sandwich)
+		learner.shown.append(["bread", _first_of("green"), _first_of("protein"), "bread"])
+	mix_at = randi_range(1, JOB_CUSTOMERS - 1)
+	orders = _deal_orders(mix_at)
+	cust_cols = CUSTOMER_COLS.duplicate()
+	cust_cols.shuffle()
+	served = 0
+	job_made.clear()
+	_next_customer()
+	var pics := [["rules ticket", Vector2(84, 46), _paint_ticket]]
+	for kind in [""] + _fillings():
+		pics.append(["rules slot %s" % kind, Vector2(SLOT_R + 4.0, SLOT_R + 4.0), _paint_slot.bind(kind)])
+	for i in JOB_CUSTOMERS:
+		pics.append(["rules order %s" % [orders[i]], Vector2(88, 62), _paint_order.bind(orders[i].duplicate())])
+		for mood in ["wait", "happy", "unsure"]:
+			var col: Color = cust_cols[i]
+			pics.append(["rules customer %s %s" % [col.to_html(), mood], Vector2(66, 92),
+				_paint_customer.bind(col, mood)])
+	early_pics(pics)
+
+
+## This pantry's fillings (no bread), once each, in shelf order.
+func _fillings() -> Array:
+	var out := []
+	for k in pantry:
+		if INGREDIENTS[k]["role"] != "bread" and not k in out:
+			out.append(k)
+	return out
+
+
+func _first_of(role: String) -> String:
+	for k in pantry:
+		if INGREDIENTS[k]["role"] == role:
+			return k
+	return "bread"
+
+
+## JOB_CUSTOMERS orders, two different fillings each, no two alike, mostly of two different kinds. The customer the
+## robot mixes up for wants something it can mix up: a filling with a lookalike on the shelf (two of its kind).
+func _deal_orders(mix: int) -> Array:
+	var fill := _fillings()
+	var out := []
+	var tries := 0
+	while out.size() < JOB_CUSTOMERS and tries < 200:
+		tries += 1
+		var pair: Array = [fill.pick_random(), fill.pick_random()]
+		if pair[0] == pair[1] or out.any(func(o): return o.has(pair[0]) and o.has(pair[1])):
+			continue
+		if out.size() == mix and _lookalike(pair[0]) == "" and _lookalike(pair[1]) == "":
+			continue
+		if INGREDIENTS[pair[0]]["role"] == INGREDIENTS[pair[1]]["role"] and randf() < 0.7:
+			continue
+		out.append(pair)
+	while out.size() < JOB_CUSTOMERS:   # (never needed with this pantry: still, never fewer customers)
+		out.append([fill[out.size() % fill.size()], fill[(out.size() + 1) % fill.size()]])
+	return out
+
+
+## Two of `kind`'s kind on the shelf: the other one (what the robot may take it for), or "".
+func _lookalike(kind: String) -> String:
+	for k in _fillings():
+		if k != kind and INGREDIENTS[k]["role"] == INGREDIENTS[kind]["role"]:
+			return k
+	return ""
+
+
+func _next_customer() -> void:
+	cust_state = "walk"
+	cust_t = 0.0
+	ticket = ["", ""]
+	dish_ready = false
+	mixed = false
+	guessed = false
+	robot_plate.clear()
+	phase = Phase.SETUP
+	hint_time = 0.0
+	idle_time = 0.0
+
+
+func cust_pos() -> Vector2:
+	return kit(RULE_AT)
+
+
+func order_pos() -> Vector2:
+	return kit(ORDER_AT)
+
+
+## The ticket's slot `i`, side by side across the robot's teaching-plate place. The ticket and the customer stand
+## upright (a tilted ticket and a customer on its side, facing the empty left edge, read badly in the first pictures).
+func slot_pos(i: int) -> Vector2:
+	return show_pos() + Vector2((i - 0.5) * 2.0 * TICKET_DX * ks, 0)
+
+
+func slot_at(p: Vector2) -> int:
+	for i in 2:
+		if p.distance_to(slot_pos(i)) <= (SLOT_R + 12.0) * ks:
+			return i
+	return -1
+
+
+## The customer can take a sandwich now (in, and not beaming or leaving).
+func cust_here() -> bool:
+	return cust_state in ["wait", "unsure"]
+
+
+## The sandwich on the robot's plate is what the customer wants (its two fillings, either way up).
+func dish_right() -> bool:
+	if robot_plate.size() < LAYERS or served >= orders.size():
+		return false
+	var got := [robot_plate[1], robot_plate[2]]
+	var want: Array = orders[served].duplicate()
+	got.sort()
+	want.sort()
+	return got == want
+
+
+## The bell in the job: the robot makes what the ticket asks, guessing (its learned style) any slot left empty. A
+## sandwich still waiting on its plate goes back first. On the first clear ask from customer mix_at on, it mixes up
+## one filling with a lookalike (once a run).
+func _ring_job() -> void:
+	if not cust_here():
+		bell_ring = 0.3
+		Sfx.play("pop", 0.6)
+		return
+	robot_plate.clear()
+	dish_ready = false
+	Sfx.play("tada", 1.4)
+	goal_reached()
+	runs += 1
+	var style: Array = learner.make(pantry)
+	var plan := [style[0], ticket[0] if ticket[0] != "" else style[1], ticket[1] if ticket[1] != "" else style[2], style[3]]
+	guessed = ticket.has("")
+	mixed = false
+	if not guessed and mix_at >= 0 and served >= mix_at:
+		for i in [1, 2]:
+			var other := _lookalike(plan[i])
+			if other != "":
+				plan[i] = other
+				mixed = true
+				mix_at = -1
+				break
+	robot_plan = plan
+	phase = Phase.COOK
+	phase_time = 0.0
+	cook_step = 0
+	cook_time = 0.0
+	rule_stuck = -1
+	robot.set_mood("think", 0.8)
+	# The plate as it fills, and the finished sandwich as a card: made now, while the robot thinks.
+	var pics := []
+	for n in range(1, LAYERS + 1):
+		var layers := plan.slice(0, n)
+		pics.append(["rules plate false %s" % [layers], Vector2(PLATE_R + 2.0, PLATE_R + 7.0),
+			_paint_plate.bind(layers, false)])
+	early_pics(pics)
+	early_cards([_dish_card(plan)])
+
+
+func _dish_card(layers: Array) -> Card:
+	var c := SandwichCard.new()
+	c.item = {"kind": "", "ingredient": "", "sandwich": layers.duplicate(), "apple": false, "colour": Color("e8c48c"),
+		"size": 1.0}
+	return c
+
+
+## The robot has made the sandwich: the kids check it.
+func _end_job_cook() -> void:
+	phase = Phase.RESULTS
+	phase_time = 0.0
+	hint_time = 0.0
+	idle_time = 0.0
+	dish_ready = true
+	robot.set_mood("happy", 1.0)
+	if guessed:
+		talk_part(_talk_key(), "guess")
+
+
+## The sandwich let go: on the customer (handed out), on the robot (given back), or anywhere else (back on its plate).
+func _drop_dish(c: Card) -> void:
+	var p := c.target_pos
+	var at_customer := cust_here() and (p.distance_to(cust_pos()) <= 110.0 * ks or p.distance_to(order_pos()) <= 90.0 * ks
+		or p.distance_to(plate_pos(true)) <= (PLATE_R + 30.0) * ks)
+	if at_customer:
+		var right := dish_right()
+		_fly(c, cust_pos(), func():
+			c.queue_free()
+			dish_out = null
+			_handed(right))
+		return
+	if p.distance_to(robot.position) <= Robot.BODY_R * ks + 40.0:
+		_fly(c, robot.position, func():
+			c.queue_free()
+			dish_out = null
+			_given_back())
+		return
+	_fly(c, plate_pos(false), func():
+		c.queue_free()
+		dish_out = null)
+
+
+## Handed to the customer: what they wanted (they beam, then go; the next comes in) or not (they look puzzled, and
+## the robot takes it back to make again).
+func _handed(right: bool) -> void:
+	if right:
+		cust_state = "happy"
+		cust_t = 0.0
+		job_made.append(robot_plate.duplicate())
+		robot_plate.clear()
+		dish_ready = false
+		phase = Phase.SETUP
+		goal_reached()
+		Sfx.play("tada", 1.2)
+		robot.set_mood("happy", 1.2)
+		return
+	cust_state = "unsure"
+	cust_t = 0.0
+	order_wobble = 1.0
+	Sfx.play("back", 0.9)
+	_given_back()
+
+
+## The robot takes its sandwich back (the kids, or a puzzled customer, gave it back). A mix-up: it says so. A guess:
+## the empty slots wiggle (ask for it on the ticket).
+func _given_back() -> void:
+	robot_plate.clear()
+	dish_ready = false
+	phase = Phase.SETUP
+	robot.set_mood("think", 0.8)
+	if mixed:
+		talk_part(_talk_key(), "fix")
+	mixed = false
+	for i in 2:
+		if ticket[i] == "":
+			ticket_wobble[i] = 1.2
+
+
+func _job_step(delta: float) -> void:
+	cust_t += delta
+	order_wobble = maxf(0.0, order_wobble - delta)
+	for i in 2:
+		ticket_wobble[i] = maxf(0.0, ticket_wobble[i] - delta)
+	match cust_state:
+		"walk":
+			if cust_t >= WALK_SECONDS:
+				cust_state = "wait"
+		"unsure":
+			if cust_t >= UNSURE_SECONDS:
+				cust_state = "wait"
+		"happy":
+			if cust_t >= HAPPY_SECONDS:
+				cust_state = "leave"
+				cust_t = 0.0
+		"leave":
+			if cust_t >= WALK_SECONDS:
+				served += 1
+				if served >= JOB_CUSTOMERS:
+					_end_job()
+				else:
+					_next_customer()
+
+
+## Every customer served: the robot dances and says what it learned; then the job again with new customers.
+func _end_job() -> void:
+	cust_state = ""
+	phase = Phase.DONE
+	phase_time = 0.0
+	robot.set_mood("dance", 3.0)
+	robot.celebrate = true
+	talk_lesson(_talk_key(), _talk_thought)
+
+
+## The job's hints, after a quiet while: the ticket's empty slots, then the bell, then (a sandwich to check) the
+## customer's wish.
+func _job_hints() -> void:
+	if not cust_here():
+		return
+	if dish_ready:
+		order_wobble = 0.8
+	elif ticket.has(""):
+		for i in 2:
+			if ticket[i] == "":
+				ticket_wobble[i] = 0.8
+	else:
+		bell_wobble = 1.0
+
+
+## The tutorial hand in the job (its first run): put the customer's fillings on the ticket, ring, then hand the
+## sandwich over (or, not what they asked, give it back to the robot).
+func _job_move() -> Dictionary:
+	if not loose.is_empty() or dish_out != null or not cust_here() or served >= orders.size():
+		return {}
+	if dish_ready:
+		var from := plate_pos(false)
+		return {"from": from, "to": cust_pos() if dish_right() else robot.position,
+			"carry": _tut_dish.bind(robot_plate.duplicate(), facing(from))}
+	var want: Array = orders[served]
+	for k in want:
+		if k in ticket:
+			continue
+		var s := ticket.find("")
+		if s < 0:
+			s = 0 if not ticket[0] in want else 1
+		return _tut_carry(pantry.find(k), slot_pos(s))
+	return {"at": CENTRE}
+
+
+func _tut_dish(layers: Array, rot: float) -> Card:
+	var c := _dish_card(layers)
+	c.snap_rotation(rot)
+	return c
 
 
 ## The answer names the first filling a delivery brought ("I used cucumber."); it isn't picked until the bell, so
 ## every filling that could come (one not on this round's shelf) gets its picture now.
 func _talk_later() -> Array:
+	if job:
+		return []   # (the job's lines name nothing)
 	var out := []
 	for k in INGREDIENTS:
 		if INGREDIENTS[k]["role"] != "bread" and not k in pantry:
@@ -358,12 +729,14 @@ func _talk_key() -> String:
 
 
 ## The robot's thought bubble when a round is won: the sandwiches the kids showed it (its memory, already pictures).
+## In the job: the sandwiches it served.
 func _talk_thought(ci: CanvasItem, c: Vector2, r: float) -> void:
-	var n := learner.shown.size()
+	var list: Array = job_made if job else learner.shown
+	var n := list.size()
 	for i in n:
 		var p := c + Vector2((i - (n - 1) / 2.0) * r * 0.62, 0.0)
-		Stamp.draw(ci, "rules memory %s" % [learner.shown[i]], Vector2(36, 36),
-			_stamp_paint.bind(_paint_small_sandwich.bind(learner.shown[i].duplicate())), p, 0.0, Color.WHITE,
+		Stamp.draw(ci, "rules memory %s" % [list[i]], Vector2(36, 36),
+			_stamp_paint.bind(_paint_small_sandwich.bind(list[i].duplicate())), p, 0.0, Color.WHITE,
 			Vector2.ONE * (0.9 if n < 3 else 0.62))
 
 
@@ -489,6 +862,15 @@ func _touch_down(index: int, p: Vector2) -> void:
 		add_child(c)
 		loose.append(c)
 		bin_wobble[b] = 0.3
+	elif job and dish_ready and dish_out == null and p.distance_to(plate_pos(false)) <= (PLATE_R + 10.0) * ks:
+		# The job: the robot's sandwich is picked up off its plate, to check and hand out.
+		var c := _dish_card(robot_plate)
+		c.position = p
+		c.target_pos = p
+		c.snap_rotation(facing(p))
+		add_child(c)
+		loose.append(c)
+		dish_out = c
 	super(index, p)
 
 
@@ -510,6 +892,17 @@ func _tap(p: Vector2) -> bool:
 	if p.distance_to(CENTRE) <= BELL_R + 12.0:
 		ring()
 		return true
+	if job:
+		var t := slot_at(p)
+		if t >= 0 and ticket[t] != "" and phase != Phase.COOK:
+			ticket[t] = ""   # tap an asked filling to take it off the ticket
+			Sfx.play("back", 0.9)
+			return true
+		if p.distance_to(cust_pos()) <= 70.0 * ks or p.distance_to(order_pos()) <= 70.0 * ks:
+			order_wobble = 0.5   # the customer shows their wish again
+			Sfx.play("poke", 0.6)
+			return true
+		return false
 	var s := step_at(p)
 	if s >= 0 and card[s] != "" and phase != Phase.COOK:
 		card[s] = ""   # tap a written step to rub it out
@@ -526,13 +919,14 @@ func _has_progress() -> bool:
 	return taught > 0 or runs > 0 or card != card_start
 
 
-## The tutorial hand helps in the first round only, while the kids can act (not while the cooks cook).
+## The tutorial hand helps in the first round only, while the kids can act (not while the cooks cook); and in the
+## job's first run, after a quiet while (_guide_taught), since it plays differently.
 func _tutorial_on() -> bool:
-	return round_i == 0 and _hand_ready()
+	return (round_i == 0 or (job and _top_runs <= 1)) and _hand_ready()
 
 
 func _hand_ready() -> bool:
-	return phase in [Phase.SETUP, Phase.RESULTS] and _flying == 0
+	return phase in [Phase.SETUP, Phase.RESULTS] and _flying == 0 and (not job or cust_here())
 
 
 ## Which round is being played (BeltLevel: the guided round's words), or null on the repeating last one (the top
@@ -544,12 +938,14 @@ func _demo_level() -> Variant:
 ## The guided round (BeltLevel.GUIDE_QUIET) teaches writing the steps, showing the robot a sandwich and ringing the
 ## bell; after the first bell (a filling gone from the delivery) the kids work out the fix, with a hint after 10 s.
 func _guide_taught() -> bool:
-	return runs > 0
+	return runs > 0 or job
 
 
 ## What to do next: fix the step the rule cook stopped at, write an empty step (bread at the top and bottom), show
-## the robot a sandwich, or ring the bell.
+## the robot a sandwich, or ring the bell. (The job: _job_move.)
 func _tutorial_move() -> Dictionary:
+	if job:
+		return _job_move()
 	if not loose.is_empty():
 		return {}
 	for i in LAYERS:   # a step naming something the pantry no longer has (after the delivery)
@@ -611,7 +1007,30 @@ func _drop(c: Card, _b: int) -> void:
 	resting.erase(c)
 	idle_time = 0.0
 	var p := c.target_pos
+	if c == dish_out:
+		_drop_dish(c)
+		return
 	var kind: String = c.item["ingredient"]
+	if job:   # the job: a filling onto the order ticket (bread goes on by itself, so it goes back)
+		if p.distance_to(show_pos()) <= (TICKET_DX + SLOT_R + 30.0) * ks and phase != Phase.COOK:
+			if INGREDIENTS[kind]["role"] == "bread":
+				Sfx.play("back", 0.9)
+				_vanish(c)
+				return
+			var t := slot_at(p)
+			if t < 0:
+				t = ticket.find("") if ticket.has("") else (0 if p.distance_to(slot_pos(0)) < p.distance_to(slot_pos(1)) else 1)
+			ticket[t] = kind
+			ticket_wobble[t] = 0.3
+			goal_reached()
+			Sfx.play("pop", 1.1)
+			_vanish(c)
+			return
+		if bin_at(p) >= 0 or p.distance_to(CENTRE) > TABLE_R - 30.0:
+			_vanish(c)
+			return
+		_rest(c)
+		return
 	var s := step_at(p)
 	if s >= 0 and phase != Phase.COOK:
 		card[s] = kind
@@ -677,6 +1096,8 @@ func _step(delta: float) -> void:
 	for i in bin_wobble.size():
 		bin_wobble[i] = maxf(0.0, bin_wobble[i] - delta)
 	idle_time += delta
+	if job:
+		_job_step(delta)
 	match phase:
 		Phase.SETUP, Phase.RESULTS:
 			_hints(delta)
@@ -692,6 +1113,9 @@ func _hints(delta: float) -> void:
 	if idle_time < HINT_AFTER or hint_time < HINT_EVERY:
 		return
 	hint_time = 0.0
+	if job:
+		_job_hints()
+		return
 	for i in LAYERS:
 		if card[i] == "" or i == rule_stuck:
 			step_wobble[i] = 0.8   # a step to write
@@ -708,6 +1132,9 @@ func ring() -> void:
 	if phase != Phase.SETUP and phase != Phase.RESULTS:
 		return
 	bell_ring = 0.6
+	if job:
+		_ring_job()
+		return
 	if not all_set():
 		Sfx.play("pop", 0.6)
 		for i in LAYERS:
@@ -768,8 +1195,8 @@ func _cook(delta: float) -> void:
 	if cook_step >= LAYERS:
 		_end_cook()
 		return
-	# The rule cook: the step's ingredient, if the pantry has it.
-	if rule_stuck < 0:
+	# The rule cook: the step's ingredient, if the pantry has it. (The job: its day off.)
+	if rule_stuck < 0 and not job:
 		var k: String = card[cook_step]
 		var b := pantry.find(k)
 		if b < 0:
@@ -806,6 +1233,9 @@ func _send(kind: String, b: int, rule_side: bool) -> void:
 
 
 func _end_cook() -> void:
+	if job:
+		_end_job_cook()
+		return
 	if rule_stuck < 0:
 		phase = Phase.DONE
 		phase_time = 0.0
@@ -884,17 +1314,128 @@ func _draw() -> void:
 	make_early_pics()
 	for i in bin_angles.size():
 		_draw_bin(i)
-	_draw_card()
-	_draw_plate(show_pos(), show_plate, true)
-	_draw_plate(plate_pos(true), rule_plate, false)
-	_draw_plate(plate_pos(false), robot_plate, false)
-	_draw_rule_cook(LOOKS[look])
+	if job:
+		_draw_ticket()
+		_draw_plate(plate_pos(true), [], false)   # the customer's plate
+		_draw_plate(plate_pos(false), robot_plate if dish_out == null else [], false)
+		_draw_customer()
+	else:
+		_draw_card()
+		_draw_plate(show_pos(), show_plate, true)
+		_draw_plate(plate_pos(true), rule_plate, false)
+		_draw_plate(plate_pos(false), robot_plate, false)
+		_draw_rule_cook(LOOKS[look])
 	for i in learner.shown.size():
 		_draw_small_sandwich(memory_pos(i), learner.shown[i])
 	_draw_bell()
 	for r in ripples:
 		var k: float = r[1] / 0.6
 		cv.draw_arc(r[0], 20 + 50 * k, 0, TAU, 32, Color(1, 1, 1, 0.7 * (1.0 - k)), 4.0)
+
+
+## The job's order ticket, where the robot's teaching plate is in rounds 1 to 3: a paper slip with two slots, each
+## showing the filling asked for (or a dotted ring).
+func _draw_ticket() -> void:
+	var p := show_pos()
+	_kstamp("rules ticket", Vector2(84, 46), _paint_ticket, p, 0.0, ks)
+	for i in 2:
+		var w := sin(ticket_wobble[i] * 24.0) * 0.25 * minf(ticket_wobble[i], 1.0)
+		_kstamp("rules slot %s" % ticket[i], Vector2(SLOT_R + 4.0, SLOT_R + 4.0), _paint_slot.bind(ticket[i]),
+			slot_pos(i), w, ks)
+
+
+func _paint_ticket() -> void:
+	Things._soft_poly(cv, PackedVector2Array([Vector2(-80, -36), Vector2(80, -36), Vector2(80, 42), Vector2(-80, 42)]),
+		10.0, Color(0, 0, 0, 0.06))
+	Things._soft_poly(cv, PackedVector2Array([Vector2(-80, -40), Vector2(80, -40), Vector2(80, 38), Vector2(-80, 38)]),
+		10.0, Color("fffaf2"))
+	# A tiny robot face in the corner: this slip is what you ask the robot for.
+	cv.draw_circle(Vector2(-68, -28), 9.0, Color("9cc9e8"))
+	for sx in [-3.5, 3.5]:
+		cv.draw_circle(Vector2(-68 + sx, -29), 1.8, Color("4d3a2c"))
+	cv.draw_line(Vector2(0, -30), Vector2(0, 30), Color("e6d8c3"), 2.0)
+
+
+func _paint_slot(kind: String) -> void:
+	if kind == "":
+		for j in 12:
+			var a := j * TAU / 12.0
+			cv.draw_arc(Vector2.ZERO, SLOT_R - 3.0, a, a + TAU / 24.0, 4, Color("b8a58c"), 3.0)
+		return
+	cv.draw_circle(Vector2.ZERO, SLOT_R, Color("f3e6d0"))
+	Ingredients.draw(cv, kind, Vector2(0, 2), 21.0)
+
+
+## The customer, gliding in (or out) from the table edge behind them, and their wish bubble above.
+func _draw_customer() -> void:
+	if cust_state == "" or served >= orders.size():
+		return
+	var k := 1.0
+	if cust_state == "walk":
+		k = clampf(cust_t / WALK_SECONDS, 0.0, 1.0)
+	elif cust_state == "leave":
+		k = 1.0 - clampf(cust_t / WALK_SECONDS, 0.0, 1.0)
+	k = k * k * (3.0 - 2.0 * k)
+	var home := cust_pos()
+	var out_dir := (home - CENTRE).normalized() if home.distance_to(CENTRE) > 1.0 else Vector2.LEFT
+	var at := home + out_dir * 130.0 * ks * (1.0 - k)
+	var mood := "happy" if cust_state in ["happy", "leave"] else ("unsure" if cust_state == "unsure" else "wait")
+	var shake := sin(cust_t * 14.0) * 0.12 * (1.0 - clampf(cust_t / 0.6, 0.0, 1.0)) if mood == "unsure" else 0.0
+	var col: Color = cust_cols[served % cust_cols.size()]
+	Stamp.draw(cv, "rules customer %s %s" % [col.to_html(), mood], Vector2(66, 92),
+		_stamp_paint.bind(_paint_customer.bind(col, mood)), at, shake, Color(1, 1, 1, k), Vector2.ONE * ks)
+	if cust_state in ["wait", "unsure", "walk"]:
+		var w := sin(order_wobble * 20.0) * 0.12 * minf(order_wobble, 1.0)
+		Stamp.draw(cv, "rules order %s" % [orders[served]], Vector2(88, 62),
+			_stamp_paint.bind(_paint_order.bind(orders[served].duplicate())), order_pos(), w, Color(1, 1, 1, k),
+			Vector2.ONE * ks)
+
+
+## A customer: a soft round critter with little feet and a happy face (beaming with rosy cheeks and a heart when
+## served; a small "?" and a wavy mouth when handed something else).
+func _paint_customer(col: Color, mood: String) -> void:
+	var ink := Color("4d3a2c")
+	Items._ellipse(cv, Vector2(0, 58), 46.0, 12.0, Color(0, 0, 0, 0.08))
+	for sx in [-20.0, 20.0]:
+		Items._ellipse(cv, Vector2(sx, 52), 13.0, 8.0, col.darkened(0.15))
+	cv.draw_circle(Vector2(0, 8), 50.0, col)
+	cv.draw_circle(Vector2(-16, -10), 14.0, Color(1, 1, 1, 0.25))
+	for sx in [-17.0, 17.0]:
+		cv.draw_circle(Vector2(sx, 2), 6.0, ink)
+		cv.draw_circle(Vector2(sx + 2, 0), 2.0, Color.WHITE)
+	match mood:
+		"happy":
+			cv.draw_arc(Vector2(0, 14), 16.0, 0.2, PI - 0.2, 16, ink, 4.0)
+			for sx in [-30.0, 30.0]:
+				cv.draw_circle(Vector2(sx, 16), 7.0, Color("f29aa6", 0.8))
+			for sx in [-7.0, 7.0]:   # a heart above
+				cv.draw_circle(Vector2(sx, -66), 9.0, Color("e85a6a"))
+			cv.draw_colored_polygon(PackedVector2Array([Vector2(-15, -63), Vector2(15, -63), Vector2(0, -48)]),
+				Color("e85a6a"))
+		"unsure":
+			var pts := PackedVector2Array()
+			for j in 9:
+				pts.append(Vector2(-12 + j * 3.0, 22 + sin(j * 1.6) * 2.5))
+			cv.draw_polyline(pts, ink, 3.0)
+			cv.draw_circle(Vector2(0, -62), 15.0, Color("ff9f45"))
+			cv.draw_string(ThemeDB.fallback_font, Vector2(-10, -52), "?", HORIZONTAL_ALIGNMENT_CENTER, 20, 26,
+				Color.WHITE)
+		_:
+			cv.draw_arc(Vector2(0, 16), 10.0, 0.3, PI - 0.3, 12, ink, 3.5)
+
+
+## A customer's wish: a speech cloud with the two fillings they want, its tail pointing down to them.
+func _paint_order(want: Array) -> void:
+	Things._soft_poly(cv, PackedVector2Array([Vector2(-84, -44), Vector2(84, -44), Vector2(84, 40), Vector2(-84, 40)]),
+		22.0, Color(0, 0, 0, 0.06))
+	Things._soft_poly(cv, PackedVector2Array([Vector2(-84, -48), Vector2(84, -48), Vector2(84, 36), Vector2(-84, 36)]),
+		22.0, Color("fffdf7"))
+	cv.draw_colored_polygon(PackedVector2Array([Vector2(-14, 34), Vector2(14, 34), Vector2(0, 58)]), Color("fffdf7"))
+	for i in want.size():
+		var x := (i - 0.5) * 2.0 * 40.0
+		cv.draw_circle(Vector2(x, -6), 32.0, Color("f3e6d0"))
+		Ingredients.draw(cv, want[i], Vector2(x, -4), 24.0)
+	cv.draw_string(ThemeDB.fallback_font, Vector2(-8, 4), "+", HORIZONTAL_ALIGNMENT_CENTER, 16, 24, Color("9c8466"))
 
 
 ## A cook's worktop: the same place and size as before (250 x 580), a wooden edge round a cream top, and a few
@@ -1120,7 +1661,7 @@ func _draw_level_dots() -> void:
 ## by whether it is ready; its shadow is in the scenery.
 func _draw_bell() -> void:
 	var w := sin(bell_wobble * 20.0) * 0.2 * minf(bell_wobble, 1.0) + sin(bell_ring * 30.0) * 0.12 * minf(bell_ring, 1.0)
-	var ready := all_set() and (phase == Phase.SETUP or phase == Phase.RESULTS)
+	var ready := (cust_here() if job else all_set()) and (phase == Phase.SETUP or phase == Phase.RESULTS)
 	stamp("rules bell %s" % ready, Vector2(BELL_R, BELL_R), _paint_bell.bind(ready), CENTRE, w)
 
 

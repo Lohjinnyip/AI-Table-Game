@@ -72,13 +72,36 @@ func _open(scene: String, n: int, tap_angle: float) -> void:
 		screen.stage.remove_child(menu)
 		menu.queue_free()
 		menu = null
-	world = load(scene).instantiate()
+	world = _play_space(scene)
+	if world == null:
+		world = load(scene).instantiate()
 	screen.put(world)
 	Team.set_game(scene)
 	screen.stage.move_child(team, -1)   # the jar above the world, the house buttons above both
 	home.visible = true
 	screen.stage.move_child(home, -1)
 	_idle = 0.0
+
+
+## The play spaces (the user, 30 Dec 2026: every world "like sandbox but with tasks that is like up for the user to
+## figureout with a little guide"; docs/PLAY-SPACES.md): a world whose play space is made (scripts/play_<id>.gd, a
+## level made with .new()) opens it instead of its levels. World 2 (main.tscn) picks its own (world.gd play_space).
+## `play_spaces` off opens the levels, as before.
+static var play_spaces := true
+
+
+static func play_space_path(scene: String) -> String:
+	for w in Menu.WORLDS:
+		if w["scene"] == scene:
+			return "res://scripts/play_%s.gd" % w["id"]
+	return ""
+
+
+func _play_space(scene: String) -> Node:
+	var path := play_space_path(scene)
+	if not play_spaces or path == "" or not ResourceLoader.exists(path):
+		return null
+	return load(path).new()
 
 
 func _close_picker() -> void:

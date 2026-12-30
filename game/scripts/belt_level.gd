@@ -371,7 +371,8 @@ func _done() -> void:
 ## Pick level `key`'s wording and make the pictures of its two lines as the level opens (early_pics), so neither is
 ## made during play. `names`: this round's things for the lines' {slots} (TalkLines.text), known now. `later`: names
 ## the lesson may add once the kids have played (a rule they chose), one set per maybe; each one's lesson is made now.
-func talk_pictures(key: String, names := {}, later := []) -> void:
+## `parts`: more of the level's lines it may say during play (TalkLines parts other than goal and lesson), made now too.
+func talk_pictures(key: String, names := {}, later := [], parts := []) -> void:
 	var need := names.duplicate()
 	if not later.is_empty():
 		need.merge(later[0])
@@ -381,6 +382,10 @@ func talk_pictures(key: String, names := {}, later := []) -> void:
 	if not RobotTalk.on or (talked.has(key + " goal") and talked.has(key + " lesson")):
 		return   # (both said already: a top stage starting again needs no pictures, nor the hitch of making them)
 	var texts := [_talk_text(key, "goal"), _talk_text(key, "lesson")]
+	if not talked.has(INTRO):
+		texts.append(TalkLines.text(INTRO, "say", lang))
+	for part in parts:
+		texts.append(_talk_text(key, part))
 	for more in later:
 		texts.append(_talk_text(key, "lesson", more))
 	var pics := []
@@ -390,9 +395,69 @@ func talk_pictures(key: String, names := {}, later := []) -> void:
 	early_pics(pics)
 
 
-## The robot says what level `key` is for (once this visit).
+## The robot says what level `key` is for (once this visit). The first time in a visit, it first says what it is
+## (the intro: "I'm an AI. I learn from examples.", with a picture of examples going in and an answer coming out).
 func talk_goal(key: String) -> void:
+	if talk != null and not talked.has(INTRO):
+		talked[INTRO] = true
+		talk.say(TalkLines.text(INTRO, "say", lang), _intro_thought, INTRO_SECONDS)
 	_talk(key, "goal", Callable())
+
+
+## A line the level says during play (a TalkLines part of `key` other than goal and lesson; once this visit). Its
+## picture must be made as the level opens: list the part in talk_pictures' `parts`.
+func talk_part(key: String, part: String, thought := Callable()) -> void:
+	_talk(key, part, thought)
+
+
+## The intro (the user, 29 Dec 2026: kids learn what AI is, how to use it and how to teach it; picked "a short intro,
+## once"): said before the first question of a visit (talked is cleared when a table is left alone).
+const INTRO := "intro"
+const INTRO_SECONDS := 5.0
+
+
+## The intro's thought picture, playing out in a loop of INTRO_LOOP seconds: three examples (two apples and a
+## pear-green one) glide one after another into a little robot face, its eyes light up, and a tick comes out. Plain
+## shapes drawn each frame (no stamps), gliding smoothly (no steps or flicker).
+const INTRO_LOOP := 2.6
+static func _intro_thought(ci: CanvasItem, c: Vector2, r: float) -> void:
+	var t := fmod(Time.get_ticks_msec() / 1000.0, INTRO_LOOP) / INTRO_LOOP   # 0..1 through the loop
+	var ink := Color("4d3a2c")
+	var head := c + Vector2(r * 0.05, 0)
+	# The examples: start on the left, each glides in turn into the robot and is gone.
+	var cols := [Color("df5454"), Color("9ccb69"), Color("ec8a5a")]
+	for i in 3:
+		var start := c + Vector2(-r * 0.78, (i - 1) * r * 0.42)
+		var k := clampf((t - i * 0.15) / 0.3, 0.0, 1.0)
+		k = k * k * (3.0 - 2.0 * k)
+		if k >= 1.0:
+			continue
+		var p := start.lerp(head + Vector2(-r * 0.2, 0), k)
+		var s := r * 0.16 * (1.0 - 0.6 * k)
+		ci.draw_circle(p, s, cols[i])
+		ci.draw_line(p + Vector2(0, -s), p + Vector2(s * 0.3, -s * 1.5), Color("8c6a4a"), maxf(1.5, s * 0.22))
+	# The robot: a round blue head with an antenna; its eyes glow once it has seen the examples.
+	var learned := smoothstep(0.55, 0.7, t)
+	ci.draw_circle(head, r * 0.34, Color("9cc9e8"))
+	ci.draw_line(head + Vector2(0, -r * 0.34), head + Vector2(0, -r * 0.5), Color("7fb0d6"), 3.0)
+	ci.draw_circle(head + Vector2(0, -r * 0.52), r * 0.07, Color("f2b632").lerp(Color("f7d46b"), learned))
+	for sx in [-1.0, 1.0]:
+		ci.draw_circle(head + Vector2(sx * r * 0.12, -r * 0.04), r * 0.06, ink.lerp(Color("f2b632"), learned))
+	ci.draw_arc(head + Vector2(0, r * 0.08), r * 0.1, 0.3, PI - 0.3, 10, ink, 2.0)
+	# The answer: a green tick that grows out on the right.
+	var a := smoothstep(0.68, 0.82, t) * (1.0 - smoothstep(0.94, 1.0, t))
+	if a > 0.0:
+		var o := c + Vector2(r * 0.72, 0)
+		var col := Color("6fa866", a)
+		ci.draw_circle(o, r * 0.22, Color("dff0da", a))
+		ci.draw_polyline(PackedVector2Array([o + Vector2(-0.11, 0.0) * r, o + Vector2(-0.03, 0.09) * r,
+			o + Vector2(0.12, -0.1) * r]), col, 4.0)
+	# Little arrows between them, so the order reads: examples, then the robot, then the answer.
+	for x in [-0.44, 0.48]:
+		var q := c + Vector2(x * r, r * 0.55)
+		ci.draw_line(q + Vector2(-r * 0.1, 0), q + Vector2(r * 0.08, 0), Color("c79a6b"), 2.5)
+		ci.draw_colored_polygon(PackedVector2Array([q + Vector2(r * 0.12, 0), q + Vector2(r * 0.05, -r * 0.05),
+			q + Vector2(r * 0.05, r * 0.05)]), Color("c79a6b"))
 
 
 ## The robot says what AI idea level `key` showed (once this visit). `thought`: Callable(ci, centre, radius) drawing

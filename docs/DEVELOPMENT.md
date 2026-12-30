@@ -2,6 +2,116 @@
 
 Newest first. Each entry: what was asked, what changed, what is still open.
 
+## 30 Dec 2026: table install and speed check of the 15 play spaces
+
+**Asked:** "install it on the table and check the speed", once every world was a play space.
+
+- Installed `builds/ai-table-game-pixel-30dec-play.apk` beside the crayon app (com.aitablegame.pixel, "AI table game
+  pixel"). The crayon app wasn't touched.
+- Speed probe (a separate probe copy, removed after) on every play space with 1 and 4 players, 16 s each, plus Fruit
+  shop with 2 and 4 players for 40 s.
+- 14 of 15 are smooth: 56 to 57 fps, with 0 to 5 slow frames in 13 s of play and no new pictures made during play.
+  With 4 players, game code on the slow frames is 15 to 25 ms (3 to 11 ms with 1 player), close to the frame's budget.
+- **Playroom rug (play_trying), 1 player:** a 753 ms freeze about 12 s in, then 5 slow frames (27 to 46 ms). No
+  new stamps and little game code (3 ms), so the time is in drawing: probably the first wish coming true (rug grows,
+  the cloud's pictures made in `_apply_wish`). Reported to the session that made the play spaces.
+- Fruit shop: 2 players clean. 4 players: one run had 7 slow frames about 10 s in (as in the level 2 runs on 29 Dec),
+  and another had one slow frame in 40 s. It doesn't happen every time.
+- The probe's time limit counted "every world" as one world, so the first run stopped after 6 play spaces. That's
+  fixed in the scratch build script (not in the repo).
+
+- Rerun ("yes run the playroom rug test on the table"): playroom rug 1 player ran first after a fresh install again,
+  the same conditions as before, and had no slow frames at all. The freeze didn't come back, so it looks like a
+  one-off (maybe Android doing something in the background), not the rug's wish or a first-run cost.
+
+**Still open:** watch for the playroom rug freeze in later runs; the occasional 4-player Fruit shop cluster.
+
+## 30 Dec 2026: every world is a play space; a bigger wish cloud
+
+**Asked:** "ok now do the other 13 worlds with their own concept way", after Fruit shop became a play space (entry
+below). Then: "yes make the wish cloud bigger" (the wish picture was too small to read on the table).
+
+**Changed:** each world opens as `scripts/play_<id>.gd` (game.gd picks it up when the file exists), built to
+docs/PLAY-SPACES.md: open play from the first second, picture wishes in the robot's cloud with dots, a done wish brings
+a dance, the lesson line, a star, and the world grows (a new look, and a new toy the first two or three times). The
+hand shows the first step, then hints only after about 20 s. Each world has `tests/check_play_<id>.gd`, which plays
+several wishes in a row with 1 player and two or three each with 2, 3 and 4 players, and checks the layout.
+
+| # | World | Play | Wish | Grows |
+|---|---|---|---|---|
+| 1 | Two cooks | teach the robot sandwiches; fix the rule cook's card when a delivery swaps a filling | a sandwich style / rule cook finishing / a customer's order | toaster, cafe with customers |
+| 3 | Bug hunt | clue switches; the robot sorts bugs into its ring by the clues that are on | "find all like this bug" (one clue fools it) | magnifying glass, pond, bug hotel (each adds a switch) |
+| 4 | Robot gardener | pop veg from trees, show, plant, water; the robot waters only looks it has seen | a veg in its missing look (colour, size, shape) | sprinkler, flower patch, scarecrow, more beds |
+| 5 | Dress the doll | dress the doll; the robot dresses test dolls from what it saw | a trip picture | mirror, dress-up chest, new places |
+| 6 | Train ride | load the train; the robot guesses the next shape and finishes it | a 5-shape pattern | station, tunnel, longer train |
+| 7 | Robot puppy | move the treat and puddles; the pup learns the way by trying | a treat spot | blocks, tunnel, beach ball |
+| 8 | Rock pool | question stones at forks; animals in pools are the robot's examples | animals in their pools | more forks, clam, boat, lighthouse |
+| 9 | Busy road | vehicles go to road, sky or sea; fix wrong ones | a vehicle | lighthouse, airport, rush hour |
+| 10 | Pet show | tap to check the robot's tags; fix wrong photos; answer its "?" | check / ask / fix a photo | rosettes, brush, show jump |
+| 11 | Flower meadow | move plants, draw loops; the robot groups by itself | a way to group | butterflies, watering can, frog pond |
+| 12 | Art table | draw anything; the robot guesses and learns | a doodle | crayons, gallery, robot's easel |
+| 13 | Make a critter | mix critters; the robot makes new ones from what it saw | a critter to make | pots, hat stand, playground |
+| 14 | Picnic | food you like on your mat; yes or no to the robot's ideas | a kind of food | basket, lemonade, pets, ants, kite |
+
+Shared changes:
+- `wish_cloud.gd`: `SCALE` 1.45 (the whole cloud, picture and dots, drawn bigger), `AT` (0, -178) to stay clear of
+  the robot's head. Pictures still draw in the old units (`PICTURE_R` 23).
+- `stamp.gd`: `paint_transform`, `push_paint_transform` / `pop_paint_transform`, so a picture can scale part of
+  itself inside a stamp, also while the stamp is still drawn directly (a plain draw_set_transform lost its place then).
+- `tutorial_hand.gd`: checks a card is still there before `c is Card` (a freed card raised an error every frame).
+- Worlds that had their own cloud scale (Flower meadow, Train ride, Robot puppy) now use the shared size; Two cooks
+  shows it at 0.8 for 3 or 4 kids; keep-clear zones round the cloud widened.
+
+**Checks:** all 14 play-space checks pass with 1 to 4 players (check_shop_play, check_play_* for the other 13), and
+check_world passes. Window captures of every world with 1 and 4 players after the cloud change.
+
+**Open:**
+- The robot's speech and thought bubbles cover the wish cloud or nearby things for a few seconds in several worlds
+  (placement is in robot_talk.gd).
+- With 4 players the cloud grazes the top bed in Robot gardener and the side windows in Dress the doll.
+- Looks and new props in each world were picked by the builders for review (list in the reply of 30 Dec).
+- Make a critter uses the private `Stamp._keep`; `Mascots.FOR_SCRIPT` has no entry for `play_missing.gd` (set in the
+  script); `game_next.gd` and `game_groups.gd` never call `make_early_pics` in their own `_draw` (older code).
+- Not run on the table yet (speed check only when the user asks).
+
+## 30 Dec 2026: Fruit shop is a play space (like the sandbox, with wishes that grow the shop)
+
+**Asked:** a grown-up tester played again and still didn't understand the levels, but liked the sandbox. The user:
+"is it possible to make all 14 world like sandbox but with tasks that is like up for the user to figureout with a
+little guide ... pok pok its mostly all like sandbox but they can just play around without finishing the task".
+From their AIG booth test: kids didn't read at all and went to the booth with the best visuals. Picks: the robot's
+wishes as a picture in its thought bubble ("simple as a picture book"); a done wish makes the world grow ("new things
+happening in the world"), not a next level; Fruit shop first.
+
+- New `scripts/level_shop_play.gd` (built on level_shop.gd): one shop that never ends. Customers keep coming, each
+  with a picture of what they want; kids hand fruit over, and the robot learns from every fruit that changes hands.
+  - The wish: a thought cloud over the robot with the fruit it wants to learn, a "?" and three dots. It's a new fruit
+    each time (apple, banana, grapes, pear and orange, shuffled each visit; the "new fruit each round" pick). Each
+    fruit comes in 3 to 5 looks (colours and sizes of the same kind, `LOOKS`, no new kinds).
+  - Once kids have served it 2 of the fruit and 2 others, the robot serves customers who want that fruit by itself.
+    Each right serve fills a dot. A "no thanks" teaches it (as before: the memory that fooled it glows).
+  - Three dots: a dance, the lesson line, and the shop grows. It gets a new look (morning, market day, evening) and,
+    the first two times, a new toy: a juice blender (drop any fruit in, juice comes out; give it to a customer for
+    hearts or to the robot to drink) and a fruit tree (tap it and a fruit drops onto the shelf). Then the next fruit.
+  - As the shop grows, the shelf adds 1, then 2, fruit that look like the one to learn (a harder test).
+  - Nothing has to be done: customers, toys and learning go on anyway. It can't get stuck: customers keep coming,
+    the shelf always has what a waiting customer wants, and a robot that picks wrong learns from it and never offers
+    that customer the same kind again.
+  - The hint hand shows serving the first customer. After that it hints only after 20 s with nobody served.
+  - The robot's first go (it guesses wrong before it has learned anything) comes back with each new fruit.
+- `world.gd`: world 2 opens the play space (`play_space`). The five levels are kept: key 0 is the play space and keys
+  1–6 are the levels as before. check_world turns `play_space` off.
+- `talk_lines.gd`: new key `shop_play` (3 questions, 3 answers, EN/MS/ZH, with `{fruit}`), and the fruit names
+  `f_apple`, `f_grapes`, `f_pear` and `f_orange` (`orange` was already the colour). docs/ROBOT-TALK.md lists them.
+- New check `tests/check_shop_play.gd`: five wishes in a row (each a new fruit, the looks dealt, the toys arriving
+  clear of the customers and crates), the blender (juice to a customer, to the robot, left on the floor), the tree,
+  restart, and two wishes each with 2, 3 and 4 players. All pass. check_world, check_shop and check_shop_teach pass.
+- Pictures: everything new (the fruit's looks, the juices, the toys and the cloud's 4 dot states) is made as the shop
+  opens or grows, a stage change. The table speed check was not run.
+- Still open: the user and the tester to try it. If it works, do the other 13 worlds the same way (Toy room already
+  is one). Two cooks' job stage (29 Dec) would become one of its wishes. The robot's speech bubble can still cover the
+  wish cloud for a few seconds with 3 or 4 players.
+
 ## 29 Dec 2026: farm animals you can tell apart, and a Marble run doll that shows how it feels
 
 Asked: some pictures looked disturbing, not cute ("like the pig in the fruit shop"). I drew all 222 assets on

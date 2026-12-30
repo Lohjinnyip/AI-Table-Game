@@ -61,10 +61,11 @@ func _init() -> void:
 
 ## Say `text` (one language's words: TalkLines gives them). `thought`: a Callable(ci, centre, radius) that draws the
 ## robot's thought picture inside the thought bubble, or none. Lines queue up and are said one after another.
-func say(text: String, thought := Callable()) -> void:
+## `seconds`: stay at least this long (a thought picture that plays out, like the intro's).
+func say(text: String, thought := Callable(), seconds := 0.0) -> void:
 	if not on or text == "":
 		return
-	_queue.append({"text": text, "thought": thought, "seconds": read_time(text)})
+	_queue.append({"text": text, "thought": thought, "seconds": maxf(read_time(text), seconds)})
 
 
 ## Whether a line is showing or waiting (the level waits for the lesson before moving on: BeltLevel._done).

@@ -168,7 +168,7 @@ func _make_ghost() -> void:
 		g = (move["carry"] as Callable).call()
 	else:
 		var c = move.get("card")
-		if c is Card and is_instance_valid(c) and (c as Card).position.distance_to(move["from"]) < 40.0:
+		if is_instance_valid(c) and c is Card and (c as Card).position.distance_to(move["from"]) < 40.0:
 			g = (c as Card).duplicate()
 			for p in (c as Card).get_property_list():   # its own fields too (what it shows), which duplicate() leaves out
 				if p["usage"] & PROPERTY_USAGE_SCRIPT_VARIABLE:
@@ -294,7 +294,7 @@ func _work_out() -> void:
 	_tip = _point_at(_along)
 	# The real card under the hand squishes once per press.
 	var c = move.get("card")
-	if c is Card and is_instance_valid(c) and _press > 0.6 and _a > 0.3 and (_squished_at < 0.0 or _t - _squished_at > TAP_GAP):
+	if is_instance_valid(c) and c is Card and _press > 0.6 and _a > 0.3 and (_squished_at < 0.0 or _t - _squished_at > TAP_GAP):
 		(c as Card).squish(0.7)
 		_squished_at = _t
 	# The faded copy rides under the fingertip while the hand holds it.
@@ -319,7 +319,7 @@ func _work_out_real() -> void:
 	var show_a := 1.0
 	# Until the hand presses, it follows its card (on a turning belt, or still gliding into place).
 	var c = move.get("card")
-	if _touch == 0 and not _pretend and c is Card and is_instance_valid(c) and move.has("from") \
+	if _touch == 0 and not _pretend and is_instance_valid(c) and c is Card and move.has("from") \
 			and (c as Card).position.distance_to(_path[0]) > 2.0:
 		_path[0] = (c as Card).position
 		_length = (_path[1] as Vector2).distance_to(_path[0]) if _path.size() == 2 else _length

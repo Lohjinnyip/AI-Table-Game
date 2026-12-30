@@ -24,6 +24,7 @@ func level_name(world: Node) -> String:
 
 
 func _initialize() -> void:
+	load("res://scripts/world.gd").play_space = false   # (the five levels; tests/check_shop_play.gd checks the play space)
 	var world: Node = load("res://main.tscn").instantiate()
 	root.add_child(world)
 	await frames(5)

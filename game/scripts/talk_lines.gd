@@ -8,7 +8,31 @@ extends RefCounted
 ## apple". So a part may be a list of wordings, one picked as the level opens (BeltLevel.talk_pictures); the lesson
 ## uses the goal's wording number. {slots} in a line are filled with this round's things (NAMES).
 
+## Lines and names a world keeps in its own script (the play spaces, 30 Dec 2026: each world's file says its own
+## lines, so the worlds being built at once never edit this file together). Same shape as LINES and NAMES; a key or
+## id here never replaces one in LINES or NAMES. Register them with add() and add_names() before talk_pictures.
+static var more := {}
+static var more_names := {}
+
+
+static func add(key: String, entry: Dictionary) -> void:
+	more[key] = entry
+
+
+static func add_names(names: Dictionary) -> void:
+	more_names.merge(names)
+
+
+static func _entry(key: String) -> Dictionary:
+	return LINES[key] if LINES.has(key) else more.get(key, {})
+
+
 const LINES := {
+	# The intro, once a visit, before the first world's first question (the user, 29 Dec 2026: kids must learn what AI
+	# is, how to use it and how to teach it; picked "a short intro, once"). Its thought picture: examples go in, the
+	# robot learns, an answer comes out (BeltLevel._intro_thought).
+	"intro": {"say": {"en": "I'm an AI. I learn from examples.", "ms": "Saya AI. Saya belajar daripada contoh.",
+		"zh": "我是AI，我从例子中学习。"}},
 	"rules.1": {
 		"goal": [
 			{"en": "How do I make a sandwich?", "ms": "Macam mana nak buat sandwic?", "zh": "三明治怎么做？"},
@@ -36,15 +60,19 @@ const LINES := {
 			{"en": "Now I know. People write the rules.", "ms": "Sekarang saya tahu. Orang yang tulis peraturan.", "zh": "现在我知道了，规则是人写的。"},
 			{"en": "Now I know. Its card had no {new}.", "ms": "Sekarang saya tahu. Kadnya tiada {new}.", "zh": "现在我知道了，它的卡片上没有{new}。"},
 			{"en": "You wrote {new} on its card.", "ms": "Kamu tulis {new} pada kadnya.", "zh": "你把{new}写在它的卡片上了。"}]},
+	# The top stage is the job (the user, 29 Dec 2026: kids learn how to USE AI): the robot serves customers; kids ask
+	# on its ticket and check what it makes. "guess" and "fix" are said during play (once a visit).
 	"rules.top": {
 		"goal": [
-			{"en": "Can both cooks keep up?", "ms": "Boleh kedua-dua tukang masak ikut?", "zh": "两个厨师都跟得上吗？"},
-			{"en": "So many deliveries. Can we cook?", "ms": "Banyak barang baru. Boleh kita masak?", "zh": "送来好多新东西，我们能做吗？"},
-			{"en": "What will come today?", "ms": "Apa yang datang hari ini?", "zh": "今天会送来什么？"}],
+			{"en": "A customer! What should I make?", "ms": "Ada pelanggan! Saya patut buat apa?", "zh": "有客人！我该做什么？"},
+			{"en": "The cafe is open. What do they want?", "ms": "Kafe sudah buka. Mereka nak apa?", "zh": "咖啡馆开门了，他们要什么？"},
+			{"en": "Can you tell me the order?", "ms": "Boleh beritahu saya pesanannya?", "zh": "可以告诉我点了什么吗？"}],
 		"lesson": [
-			{"en": "Rules help, and examples teach.", "ms": "Peraturan membantu, contoh mengajar.", "zh": "规则帮忙，例子教我。"},
-			{"en": "I learned the kinds, so {new} fits.", "ms": "Saya belajar jenisnya, jadi {new} sesuai.", "zh": "我学会了种类，所以{new}也行。"},
-			{"en": "{new} came. I knew what to do.", "ms": "{new} datang. Saya tahu nak buat apa.", "zh": "{new}来了，我知道怎么做。"}]},
+			{"en": "Clear asks help me make it right.", "ms": "Minta dengan jelas bantu saya buat betul.", "zh": "说清楚，我就能做对。"},
+			{"en": "You asked, I made, you checked.", "ms": "Kamu minta, saya buat, kamu semak.", "zh": "你来点，我来做，你来检查。"},
+			{"en": "Now I know. People check AI's work.", "ms": "Sekarang saya tahu. Orang semak apa AI buat.", "zh": "现在我知道了，人会检查AI做的东西。"}],
+		"guess": {"en": "Some was missing, so I guessed.", "ms": "Ada yang tiada, jadi saya teka.", "zh": "有的没说，我就猜了。"},
+		"fix": {"en": "Oh, they look alike. I'll fix it.", "ms": "Oh, nampak sama. Saya betulkan.", "zh": "哦，它们很像。我来改。"}},
 
 	"training.1": {
 		"goal": [
@@ -55,6 +83,16 @@ const LINES := {
 			{"en": "Now I know apples from your examples.", "ms": "Sekarang saya kenal epal daripada contoh kamu.", "zh": "看了你的例子，现在我认识苹果了。"},
 			{"en": "I see. These are all apples.", "ms": "Oh, semua ini epal.", "zh": "我明白了，这些都是苹果。"},
 			{"en": "I learned apples from what you gave.", "ms": "Saya belajar epal daripada pemberian kamu.", "zh": "你给我的，教我认识了苹果。"}]},
+	# World 2 as a play space (level_shop_play.gd): the fruit the robot wants to learn changes each wish.
+	"shop_play": {
+		"goal": [
+			{"en": "Can you show me {fruit+s}?", "ms": "Boleh tunjuk saya {fruit}?", "zh": "可以给我看看{fruit}吗？"},
+			{"en": "Which ones are {fruit+s}?", "ms": "Yang mana satu {fruit}?", "zh": "哪些是{fruit}？"},
+			{"en": "I want to learn {fruit+s}.", "ms": "Saya nak belajar kenal {fruit}.", "zh": "我想认识{fruit}。"}],
+		"lesson": [
+			{"en": "Now I know {fruit+s} from your examples.", "ms": "Sekarang saya kenal {fruit} daripada contoh kamu.", "zh": "看了你的例子，现在我认识{fruit}了。"},
+			{"en": "I see. These are all {fruit+s}.", "ms": "Oh, semua ini {fruit}.", "zh": "我明白了，这些都是{fruit}。"},
+			{"en": "I learned {fruit+s} from what you gave.", "ms": "Saya belajar {fruit} daripada pemberian kamu.", "zh": "你给我的，教我认识了{fruit}。"}]},
 	"training.2": {
 		"goal": [
 			{"en": "Which robot will learn more?", "ms": "Robot mana akan belajar lebih?", "zh": "哪个机器人学得更多？"},
@@ -573,7 +611,7 @@ static func text(key: String, part: String, lang: String, pick := 0, names := {}
 
 ## How many wordings level `key` has (its goal's).
 static func wordings(key: String) -> int:
-	var w = LINES.get(key, {}).get("goal", {})
+	var w = _entry(key).get("goal", {})
 	return w.size() if w is Array else 1
 
 
@@ -597,7 +635,7 @@ static func fitting(key: String, names: Dictionary) -> Array:
 ## `more`: the English for more than one ({slot+s} in a line): "pl" if given, else an "s" on the end. Malay and
 ## Chinese say the same either way.
 static func name(id, lang: String, more := false) -> String:
-	var words: Dictionary = id if id is Dictionary else NAMES.get(str(id), {"en": str(id)})
+	var words: Dictionary = id if id is Dictionary else NAMES.get(str(id), more_names.get(str(id), {"en": str(id)}))
 	if more and lang == "en":
 		return words.get("pl", words.get("en", "") + "s")
 	return words.get(lang, words.get("en", ""))
@@ -625,7 +663,7 @@ static func colour_id(c: Color) -> String:
 
 
 static func _wording(key: String, part: String, pick: int) -> Dictionary:
-	var w = LINES.get(key, {}).get(part, {})
+	var w = _entry(key).get(part, {})
 	if w is Array:
 		return w[pick % w.size()] if not w.is_empty() else {}
 	return w
@@ -655,6 +693,10 @@ const NAMES := {
 	"jam": {"en": "jam", "ms": "jem", "zh": "果酱", "pl": "jam"},
 	"honey": {"en": "honey", "ms": "madu", "zh": "蜂蜜", "pl": "honey"},
 	"banana": {"en": "banana", "ms": "pisang", "zh": "香蕉"},
+	"f_apple": {"en": "apple", "ms": "epal", "zh": "苹果"},
+	"f_grapes": {"en": "grapes", "ms": "anggur", "zh": "葡萄", "pl": "grapes"},
+	"f_pear": {"en": "pear", "ms": "pir", "zh": "梨"},
+	"f_orange": {"en": "orange", "ms": "oren", "zh": "橙子"},
 	"strawberry": {"en": "strawberry", "ms": "strawberi", "zh": "草莓", "pl": "strawberries"},
 	"rule_red": {"en": "red fruit", "ms": "buah merah", "zh": "红色的水果"},
 	"rule_round": {"en": "round fruit", "ms": "buah bulat", "zh": "圆圆的水果"},
