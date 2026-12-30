@@ -349,6 +349,8 @@ static func _kept(key: String) -> bool:
 
 
 static var _later_ids: Array[int] = []
+static var _to_free: Array[String] = []   # stamps unused for a while, freed a few a frame (see _check_pending)
+const FREE_PER_FRAME := 4
 static var _meshes := {}   # meshes for draw_parts, by parts (and tint)
 
 
@@ -389,8 +391,17 @@ static func _check_pending() -> void:
 		for k in _cache.keys():
 			var old: Entry = _cache[k]
 			if frame - old.used_at > FORGET_AFTER and old.waiting.is_empty() and not _shown(old) and not _kept(k):
-				_free(old)
-				_cache.erase(k)
+				_to_free.append(k)
+	# A few a frame: freeing ~100 at once (and the pages they emptied) was a missed frame on the table (30 Dec 2026).
+	var freed := 0
+	while not _to_free.is_empty() and freed < FREE_PER_FRAME:
+		var k: String = _to_free.pop_back()
+		var old: Entry = _cache.get(k)
+		if old != null and frame - old.used_at > FORGET_AFTER and old.waiting.is_empty() and not _shown(old) \
+				and not _kept(k):
+			_free(old)
+			_cache.erase(k)
+			freed += 1
 
 
 ## Whether something still shows the stamp: a canvas item whose latest drawing drew it (a card that sits still keeps
@@ -407,6 +418,7 @@ static func clear() -> void:
 	for e: Entry in _cache.values():
 		_free(e)
 	_cache.clear()
+	_to_free.clear()
 	_pending.clear()
 	_drew_at.clear()
 	_warm.clear()

@@ -98,6 +98,14 @@ func pictures(texts: Array) -> Array:
 	for t in texts:
 		if t is String and t != "":
 			out.append([_key(t), _half(t), _paint.bind(t)])
+	# The thought cloud and every size of its puffs (see _draw_thought).
+	out.append([CLOUD_KEY, Vector2.ONE * (CLOUD_OUT + 1.0), _paint_cloud])
+	var sizes := {}
+	for n in range(2, 7):
+		for j in n:
+			sizes[_puff_r(j, n)] = true
+	for pr: float in sizes:
+		out.append([_puff_key(pr), Vector2.ONE * (pr + 1.0), _paint_puff.bind(pr)])
 	return out
 
 
@@ -258,21 +266,44 @@ func _draw_thought() -> void:
 	if not _cur.has("cloud"):   # worked out once per line
 		_cur["cloud"] = thought_at if thought_at != Vector2.INF else _cloud_spot(_half(_cur["text"]))
 	var c: Vector2 = _cur["cloud"]
-	for i in 9:   # the puffy edge, then the middle over it
-		ci.draw_circle(c + Vector2.from_angle(i * TAU / 9.0) * THOUGHT_R * 0.86, THOUGHT_R * 0.3 + 3.0, LINE)
-	for i in 9:
-		ci.draw_circle(c + Vector2.from_angle(i * TAU / 9.0) * THOUGHT_R * 0.86, THOUGHT_R * 0.3, FILL)
-	ci.draw_circle(c, THOUGHT_R * 0.92, FILL)
+	# The cloud and its puffs are pictures (Stamp), made as the level opens (pictures()): drawn as ~27 circles every
+	# frame they cost ~5 ms on the table, slow frames with 4 players (30 Dec 2026).
+	Stamp.draw(ci, CLOUD_KEY, Vector2.ONE * (CLOUD_OUT + 1.0), _paint_cloud, c)
 	var d := (speaker - c).normalized()
 	var gap := c.distance_to(speaker) - CLOUD_OUT - Robot.BODY_R
 	var n := clampi(int(gap / 30.0), 2, 6)   # the little puffs back to the robot, smaller as they go
 	for j in n:
 		var f := (j + 0.5) / n
 		var p := c + d * (CLOUD_OUT + 4.0 + f * maxf(gap - 8.0, 20.0))
-		var pr := lerpf(12.5, 5.0, f)
-		ci.draw_circle(p, pr, LINE)
-		ci.draw_circle(p, pr - 2.5, FILL)
+		var pr := _puff_r(j, n)
+		Stamp.draw(ci, _puff_key(pr), Vector2.ONE * (pr + 1.0), _paint_puff.bind(pr), p)
 	(_cur["thought"] as Callable).call(ci, c, THOUGHT_R * 0.8)
+
+
+const CLOUD_KEY := "robot talk cloud"
+
+
+## The thought cloud, centred on (0, 0): the puffy edge, then the middle over it.
+static func _paint_cloud(ci: CanvasItem) -> void:
+	for i in 9:
+		ci.draw_circle(Vector2.from_angle(i * TAU / 9.0) * THOUGHT_R * 0.86, THOUGHT_R * 0.3 + 3.0, LINE)
+	for i in 9:
+		ci.draw_circle(Vector2.from_angle(i * TAU / 9.0) * THOUGHT_R * 0.86, THOUGHT_R * 0.3, FILL)
+	ci.draw_circle(Vector2.ZERO, THOUGHT_R * 0.92, FILL)
+
+
+## Puff `j` of `n` back to the robot: its radius, smaller as they go.
+static func _puff_r(j: int, n: int) -> float:
+	return lerpf(12.5, 5.0, (j + 0.5) / n)
+
+
+static func _puff_key(pr: float) -> String:
+	return "robot talk puff %.2f" % pr
+
+
+static func _paint_puff(ci: CanvasItem, pr: float) -> void:
+	ci.draw_circle(Vector2.ZERO, pr, LINE)
+	ci.draw_circle(Vector2.ZERO, pr - 2.5, FILL)
 
 
 ## How far the thought cloud reaches from its middle (its puffy edge).

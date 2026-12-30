@@ -235,7 +235,7 @@ func _initialize() -> void:
 
 	# An idle table: a fresh rug.
 	level.restart()
-	await frames(10)
+	await frames(1)   # (straight away: the pup tries from the first second, so a few frames later it knows a step)
 	var empty := true
 	for v in level.q:
 		empty = empty and v == 0.0
