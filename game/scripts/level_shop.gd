@@ -1114,6 +1114,8 @@ func _draw() -> void:
 			pics.append(["shop customer %s %s" % [a, trim.to_html()], Vector2.ONE * 70.0, _paint_customer.bind(a, trim, 0)])
 			pics.append(["shop animal %s" % a, Vector2.ONE * 70.0, _paint_animal.bind(a)])
 		early_pics(pics)
+	if not is_same(stock, _early_stock) or _early_extra() != _early_was:
+		_early_fruit_cards()
 	make_early_pics()
 	for rp in ripples:
 		var k: float = rp[1] / 0.6
@@ -1139,6 +1141,74 @@ func _draw() -> void:
 		_draw_part_lights(part_in, PART_LIGHT_R)
 	if phase == Phase.DONE:
 		_draw_result_dots(results, phase_time)
+
+
+var _early_stock: Variant = null   # the stock whose fruit pictures were queued (see _early_fruit_cards)
+var _early_was := ""
+
+
+## Every fruit picture this round's stock can show during play, made as the round starts (see early_pics). Each was
+## made the first time it showed, a missed frame on the table (29 Dec 2026): a fruit card the kids didn't teach with
+## (dealt on the robot's shelf, 4 to 8 missed frames as its turn began), a fruit's picture in the robot's memory (as
+## it's taught) and a customer's wish bubble (as they walk in). With the robot's first go, also the cards it may pick,
+## with their "?" (another picture).
+func _early_fruit_cards() -> void:
+	_early_stock = stock
+	_early_was = _early_extra()
+	var kinds := {}
+	for v in stock.values():
+		if v is Array:
+			for k in v:
+				if k is String and Items.KINDS.has(k):
+					kinds[k] = true
+	if kinds.is_empty():
+		for k in Items.KINDS:
+			kinds[k] = true
+	var cards := []
+	var pics := []
+	for k in kinds:
+		var label := _early_label(k)
+		var c := Card.new()
+		c.item = Items.plain(k)   # (no random numbers: the game's deals stay the same)
+		c.item["apple"] = label
+		cards.append(c)
+		if first_go["step"] != "done" and not label:
+			var q := Card.new()
+			q.item = c.item.duplicate()
+			q.question = true
+			cards.append(q)
+		for hl in [false, true]:
+			var pic: Array = robots[0].memory_pic(c.item, label, hl)
+			var paint: Callable = pic[2]
+			pics.append([pic[0], pic[1], func(): paint.call(cv)])
+	# The wish bubbles: "apple" or a kind another customer asks for, at each customer's bubble spot; a "no thanks"
+	# (an apple customer handed something else) too.
+	var spots := {}
+	for b in spot_n:
+		spots[bubble_out(b)] = true
+	var wants: Array[String] = ["apple"]
+	wants.append_array(_other_kinds())
+	for bp: Vector2 in spots:
+		for want in wants:
+			for no in ([false, true] if want == "apple" else [false]):
+				pics.append(["shop bubble %s %s %d %d" % [_wish_key(want), no, roundi(bp.x), roundi(bp.y)],
+					Vector2.ONE * 62.0, _paint_bubble.bind(want, bp, no)])
+	# A served customer's hearts, and (2 to 4 players) a kid's part light coming on.
+	pics.append(["shop heart", Vector2(12, 12), _draw_heart.bind(Vector2.ZERO, 9.0, Color("e27d8c"))])
+	if seated:
+		for on in [false, true]:
+			pics.append(["part light %s" % on, Vector2.ONE * (Players.LIGHT_R * 1.9 + 2.0), _paint_part_light.bind(on)])
+	early_cards(cards)
+	early_pics(pics)
+
+
+## Whether a kind counts as "apple" this round (level 3: the kids' rule), and what else its pictures depend on.
+func _early_label(k: String) -> bool:
+	return Items.KINDS[k]["apple"]
+
+
+func _early_extra() -> String:
+	return ""
 
 
 ## Speed: a customer is a few stamps (one picture a frame each, see Stamp) instead of 30-60 shapes: the dots round

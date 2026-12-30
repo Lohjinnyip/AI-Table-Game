@@ -366,6 +366,17 @@ func _draw() -> void:
 		_draw_stars(r)
 
 
+## The race's stars (empty and won) too, made as the round starts (each was made at the race's first star, a missed
+## frame on the table; 29 Dec 2026).
+func _early_fruit_cards() -> void:
+	super()
+	var pics := []
+	for filled in [false, true]:
+		pics.append(["shop star %s" % filled, Vector2(17, 17), _star.bind(Vector2.ZERO, 15.0,
+			Color("f7d46b") if filled else Color("d9cbb8"), filled)])
+	early_pics(pics)
+
+
 ## The star places on robot `r`'s inner side; each star is one picture a frame (Stamp).
 func _draw_stars(r: int) -> void:
 	if star_total == 0:

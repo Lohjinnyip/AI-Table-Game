@@ -69,6 +69,15 @@ func _ready() -> void:
 	add_child(_pix)
 	if PixelScreen.on:
 		MascotPixels.prepare(design)   # built now, while the level opens, not during play
+		if _pixel_pebble():
+			# The pebble bot's too: its armless body and arm were built the first time it swung its arms (the dance
+			# as the robot's turn starts in the fruit shop), a ~105 ms hitch on the table (29 Dec 2026).
+			for kind in ["full", "armless", "bare", "arm"]:
+				_pebble_pixels(kind)
+			for col in [SUN, PEACH, SKY, Color("cdb98f")]:
+				_pebble_pixels("bulb " + col.to_html())
+			for col in [SUN, SKY]:
+				_pebble_pixels("belly " + col.to_html())
 
 
 func face_toward(pos: Vector2) -> void:
@@ -311,14 +320,10 @@ func _draw_memory() -> void:
 			Stamp.allow_more(2 * remembered)
 			for e in learner.examples:
 				for hl in [false, true]:
-					var look := Items.look(e["item"])
-					var full := 30.0 if hl else 24.0
-					var col := Color("f7d46b") if hl else _side_colour(e["label"])
-					var key := "robot memory %d %s %s" % [look.hash(), col.to_html(), hl]
-					if not Stamp.has(key):
-						Stamp.draw(self, key, Vector2.ONE * (full + 3.0), _paint_memory.bind(look, full, col,
-							5.0 if hl else 3.0), Vector2.ZERO, 0.0, Color(1, 1, 1, 0))
-					Stamp.keep(key, self)
+					var pic := memory_pic(e["item"], e["label"], hl)
+					if not Stamp.has(pic[0]):
+						Stamp.draw(self, pic[0], pic[1], pic[2], Vector2.ZERO, 0.0, Color(1, 1, 1, 0))
+					Stamp.keep(pic[0], self)
 	for label in [true, false]:
 		var n := learner.count(label)
 		for s in range(n, want_each):   # empty slots still to fill
@@ -343,11 +348,8 @@ func _draw_memory() -> void:
 		var hl := i == highlight or is_why
 		var r := 24.0 * (0.6 + 0.4 * pop) * (1.25 if hl else 1.0) * (1.0 + hop)
 		# One picture a frame (Stamp), made at its full size and scaled while it pops in or hops.
-		var full := 30.0 if hl else 24.0
-		var col := Color("f7d46b") if hl else _side_colour(e["label"])
-		var look := Items.look(e["item"])   # plain: one picture per kind, not one per example (see Items.look)
-		Stamp.draw(self, "robot memory %d %s %s" % [look.hash(), col.to_html(), hl], Vector2.ONE * (full + 3.0),
-			_paint_memory.bind(look, full, col, 5.0 if hl else 3.0), p, 0.0, Color.WHITE, Vector2.ONE * (r / full))
+		var pic := memory_pic(e["item"], e["label"], hl)
+		Stamp.draw(self, pic[0], pic[1], pic[2], p, 0.0, Color.WHITE, Vector2.ONE * (r / (30.0 if hl else 24.0)))
 		if is_why:
 			# Slow (about one glow every 2 s, never a flicker), fading out over its last half second.
 			var glow := (0.55 + 0.45 * (0.5 + 0.5 * sin(_t * 3.0))) * clampf(why_left / 0.5, 0.0, 1.0)
@@ -361,6 +363,17 @@ func _draw_memory() -> void:
 			# A twinkle moves across the picture the robot is polishing.
 			var k := clampf(1.0 - _act_left / 1.8, 0.0, 1.0)
 			_sparkle(p + Vector2(-r * 0.6 + k * r * 1.2, -r * 0.5), 9.0 + sin(_t * 14.0) * 3.0)
+
+
+## One remembered example's picture: [key, half size, paint(ci)], in its side's colour, or bigger and yellow while
+## highlighted. Its plain look (Items.look): one picture per kind, not one per example. A level can make these as it
+## opens (LevelShop._early_fruit_cards), so teaching a new kind doesn't make one during play.
+func memory_pic(item: Dictionary, label: bool, hl: bool) -> Array:
+	var look := Items.look(item)
+	var full := 30.0 if hl else 24.0
+	var col := Color("f7d46b") if hl else _side_colour(label)
+	return ["robot memory %d %s %s" % [look.hash(), col.to_html(), hl], Vector2.ONE * (full + 3.0),
+		_paint_memory.bind(look, full, col, 5.0 if hl else 3.0)]
 
 
 ## One memory picture, centred on (0, 0): a cream disc with a ring in its side's colour, and the thing it saw.

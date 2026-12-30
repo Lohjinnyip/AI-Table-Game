@@ -370,6 +370,16 @@ func _draw_wish(want: String, at: Vector2) -> void:
 		super(want, at)
 
 
+## The fruit pictures made as the round starts (LevelShop._early_fruit_cards) follow the rule, and are made again once
+## it is chosen.
+func _early_label(k: String) -> bool:
+	return is_yes(rule, k) if rule != "" else super(k)
+
+
+func _early_extra() -> String:
+	return rule
+
+
 ## The wish bubble's picture depends on the rule too (its stamp, see _draw_customer).
 func _wish_key(want: String) -> String:
 	return "%s %s" % [want, rule] if want == "apple" else want
