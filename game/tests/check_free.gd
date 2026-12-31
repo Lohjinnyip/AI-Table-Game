@@ -296,7 +296,14 @@ func _initialize() -> void:
 	check(not sp.is_empty(), "there is open sand to draw on")
 	var mid: Vector2 = (sp[0] as Vector2).lerp(sp[1], 0.5)
 	var across: Vector2 = ((sp[1] as Vector2) - sp[0]).normalized().orthogonal()
+	# The sand is shaded live while it changes and shown from a picture once it is still (table speed, 31 Dec 2026).
+	await wait_until(func(): return level._sand.material == null, Free.SAND_STILL + 120)
+	var still_pic: bool = level._sand.material == null and level._sand.texture == level._sand_vp.get_texture()
 	await stroke([sp[0], sp[1]])
+	var live_now: bool = level._sand.material != null and level._sand.texture == level._tex
+	await frames(Free.SAND_STILL + 5)
+	check(still_pic and live_now and level._sand.material == null,
+		"the sand shows its picture when still, is shaded live while a finger changes it, then its picture again")
 	check(level.height_at(mid) <= Free.GROOVE_H and level.height_at(mid + across * 20.0) > Free.BASE
 		and level.height_at(mid - across * 20.0) > Free.BASE,
 		"a finger on open sand draws a groove (%d) with a ridge each side (%d, %d)" % [level.height_at(mid),

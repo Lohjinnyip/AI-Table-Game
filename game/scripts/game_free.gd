@@ -29,8 +29,8 @@ extends "res://scripts/play_level.gd"
 ## stone from round the robot dropped on a thing teaches it; the robot guesses the rest (nearest neighbour).
 ##
 ## Speed (README "Drawing rule", "No stutter during play"): the sand is a small height map (SAND_N x SAND_N bytes),
-## changed only where a finger is, sent to the GPU at most once a frame and shaded by shaders/sand.gdshader (four
-## texture reads a pixel). Its disc replaces the inside of the baked scenery (Baked.ring), so the table's middle is
+## changed only where a finger is, sent to the GPU at most once a frame and shaded by shaders/sand.gdshader: live
+## while it changes, from a picture made once when it is still (see _make_sand_node). Its disc replaces the inside of the baked scenery (Baked.ring), so the table's middle is
 ## drawn once, not twice. Every picture (tools, castles, toys, glint, buried things) is made while the level opens.
 ## All motion is slow and calm (the user: no jittery motion).
 
@@ -359,8 +359,13 @@ var tray_off := 0.0                # how far every tray is turned from its seat 
 var hm := PackedByteArray()
 var _img: Image
 var _tex: ImageTexture
-var _sand: Polygon2D
+var _sand: Polygon2D               # shows the shaded sand (_sand_vp's picture)
 var _sand_mat: ShaderMaterial
+var _sand_vp: SubViewport          # the sand shaded (sand.gdshader) into a picture, made again only when it changes
+var _sand_shade: Polygon2D         # the disc in _sand_vp that the shader draws
+var _sand_still := 0               # frames since the sand or water last changed (-1: shown from its picture)
+var _sand_uv_live := PackedVector2Array()   # the disc's uv on the heights (shaded live) and on the picture
+var _sand_uv_pic := PackedVector2Array()
 var _sand_dirty := false
 ## The water: per cell how wet the sand is and how deep the water on it (two bytes, interleaved: the RG picture the
 ## shader reads), the pools, and which pool (id + 1) each cell's water belongs to.
@@ -606,34 +611,114 @@ func _reset_sand() -> void:
 	_sand_dirty = true
 	_water_dirty = true
 	_sand_mat.set_shader_parameter("sand", floor_col)
+	_shade_sand()
 
 
 ## The sand's disc: one textured polygon under everything the level draws, over the baked scenery, which now only
 ## keeps the ring outside the sand (boards, trays, rim).
+## Speed (31 Dec 2026: Free play ran at 53-55 fps on the table, the GPU at its limit): the shader (five texture reads
+## a pixel) used to shade the whole disc every frame. Now, while the sand or the water is changing, the disc is shaded
+## live as before; once nothing has changed for SAND_STILL frames, the shader shades it once into a picture (_sand_vp,
+## at SAND_BAKE of the screen's size: the heights are only 192 cells across, so it looks the same) and the disc shows
+## that picture (one read a pixel) until the sand changes again. Still frames are cheap; digging frames cost what they
+## did. (Making the picture in every changing frame was tried first: it cost a little more than shading live while
+## one finger kept digging.)
+const SAND_BAKE := 0.75
+const SAND_PAD := 4.0              # game pixels of sand shaded past the disc's edge, so its edge pixels have sand
+const SAND_STILL := 20             # frames with no change before the sand is shown from its picture (a third of a second)
+## The table's GPU driver stalls once, for a whole frame (16 ms), when a texture that sat still starts changing
+## every frame: the sand's at the first groove, the water's at the first pour (31 Dec 2026, timed on the table). So
+## both are sent to the GPU every frame for the first SAND_WARM frames, while the place opens (a hitch there is fine);
+## after that they changed often enough and the driver doesn't stall in play.
+const SAND_WARM := 40
+var _sand_warm := SAND_WARM
+
 func _make_sand_node() -> void:
-	_sand = Polygon2D.new()
-	_sand.show_behind_parent = true
-	_sand.texture = _tex
-	_sand.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
+	_sand_vp = SubViewport.new()
+	_sand_vp.disable_3d = true
+	_sand_vp.render_target_update_mode = SubViewport.UPDATE_DISABLED   # made when the sand is still (_process)
+	add_child(_sand_vp)
+	_sand_shade = Polygon2D.new()
+	_sand_shade.texture = _tex
+	_sand_shade.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
 	var pts := PackedVector2Array()
 	var uv := PackedVector2Array()
 	for i in 96:
-		var p := CENTRE + Vector2.from_angle(i * TAU / 96.0) * SAND_R
+		var p := CENTRE + Vector2.from_angle(i * TAU / 96.0) * (SAND_R + SAND_PAD)
 		pts.append(p)
 		uv.append((p - _origin) / CELL)
-	_sand.polygon = pts
-	_sand.uv = uv
+	_sand_shade.polygon = pts
+	_sand_shade.uv = uv
 	_sand_mat = ShaderMaterial.new()
 	_sand_mat.shader = preload("res://shaders/sand.gdshader")
 	_sand_mat.set_shader_parameter("texel", 1.0 / SAND_N)
 	_sand_mat.set_shader_parameter("cushion_r", CUSHION_R)
 	_sand_mat.set_shader_parameter("sand_r", SAND_R)
 	_sand_mat.set_shader_parameter("water", _wtex)
-	_sand.material = _sand_mat
+	_sand_shade.material = _sand_mat
+	_sand_vp.add_child(_sand_shade)
+	_sand = Polygon2D.new()
+	_sand.show_behind_parent = true
+	_sand.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
+	var disc := PackedVector2Array()
+	_sand_uv_live.clear()
+	for i in 96:
+		var p := CENTRE + Vector2.from_angle(i * TAU / 96.0) * SAND_R
+		disc.append(p)
+		_sand_uv_live.append((p - _origin) / CELL)
+	_sand.polygon = disc
 	add_child(_sand)
 	move_child(_sand, scenery.get_index() + 1)
 	scenery.ring = Vector2(SAND_R - 2.0, 548.0)
 	scenery.rebake()
+	get_viewport().size_changed.connect(_size_sand)
+	_size_sand()
+
+
+## The sand's picture at SAND_BAKE of the screen's real pixels (the window's, or the pixel look's art pixels).
+func _size_sand() -> void:
+	var win := get_viewport().get_visible_rect().size   # the game's size (1080 x 1080)
+	var screen := Vector2(get_viewport().get_texture().get_size())
+	var k := maxf(0.25, minf(screen.x / win.x, screen.y / win.y)) * SAND_BAKE   # picture pixels per game pixel
+	var side := 2.0 * (SAND_R + SAND_PAD)
+	_sand_vp.size = Vector2i.ONE * ceili(side * k)
+	var corner := CENTRE - Vector2.ONE * (SAND_R + SAND_PAD)
+	_sand_vp.canvas_transform = Transform2D(0.0, Vector2(k, k), 0.0, -corner * k)
+	_sand_uv_pic.clear()
+	for p in _sand.polygon:
+		_sand_uv_pic.append((p - corner) * k)   # Polygon2D's uv is in the texture's pixels
+	_shade_sand()
+
+
+## The sand or the water changed: shade the disc live until it has been still for SAND_STILL frames.
+func _shade_sand() -> void:
+	_sand_still = 0
+	if _sand != null and _sand.material == null:
+		_show_sand(true)
+
+
+## The disc shaded live (the heights through the shader) or shown from its picture.
+func _show_sand(live: bool) -> void:
+	_sand.texture = _tex if live else _sand_vp.get_texture()
+	_sand.material = _sand_mat if live else null
+	_sand.uv = _sand_uv_live if live else _sand_uv_pic
+
+
+func _process(delta: float) -> void:
+	if _sand_warm > 0 and _tex != null:   # (see SAND_WARM)
+		_sand_warm -= 1
+		_tex.update(_img)
+		_wtex.update(_wimg)
+		_shade_sand()
+	super(delta)
+	if _sand_vp != null and _sand_still >= 0:
+		_sand_still += 1
+		if _sand_still >= SAND_STILL:
+			# The picture is made this frame, before the screen is drawn (Godot draws a SubViewport first), so the disc
+			# shows it from this frame on.
+			_sand_vp.render_target_update_mode = SubViewport.UPDATE_ONCE
+			_show_sand(false)
+			_sand_still = -1
 
 
 ## Whether p is on open sand (off the cushion and the frame), `pad` in from both.
@@ -1527,10 +1612,12 @@ func _play_step(delta: float) -> void:
 		_sand_dirty = false
 		_img.set_data(SAND_N, SAND_N, false, Image.FORMAT_R8, hm)
 		_tex.update(_img)
+		_shade_sand()
 	if _water_dirty:   # and the water
 		_water_dirty = false
 		_wimg.set_data(SAND_N, SAND_N, false, Image.FORMAT_RG8, ww)
 		_wtex.update(_wimg)
+		_shade_sand()
 
 
 ## Buried things: sinking in, or coming up as the sand over them is rubbed away (seen through the sand, faintly).

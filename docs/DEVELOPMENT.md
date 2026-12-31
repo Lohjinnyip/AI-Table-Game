@@ -61,6 +61,40 @@ three games, all at once.
 - Not done: no table run. The Jawi map is a full turning disc (the AI menu shows a ring band of the same size, so
   GPU cost should be about the same), but its speed on the table is unchecked.
 
+## 31 Dec 2026: Free play's sand shaded only when it changes
+
+**Asked:** "yes fix the free play slowdown" (Free play was the one world under 57 fps on the table: 53–55).
+
+- Found: Free play's game code is small (0.3–0.6 ms a frame on the PC); the table was at its GPU limit. A table probe
+  that switched parts off one at a time (`scratchpad/table/free_parts.gd`): with nothing touched it ran at 56.1–56.4,
+  and hiding any one part (the sand, the sand's shader, the crayon layer, the scenery, the cards) gave 57. The part only
+  Free play has is the sand: the whole disc (about 940k screen pixels) went through `sand.gdshader`, five texture reads
+  a pixel, every frame, though the sand changes only where a finger is.
+- First try, `game_free.gd`: the shader drew into a picture (`_sand_vp`, a SubViewport at `SAND_BAKE` 0.75 of the
+  screen's size) in every frame the sand or the water changed, and the disc showed that picture (one read a pixel).
+  Normal play (held / idle fps): 1 player 54.4 / 55.1 → 57.0 / 57.0; 4 players 53.4 / 53.9 → 56.9 / 57.0, 2 slow
+  frames (4 before). But the "pour" play (a groove, then pouring till the pool is 420 cells; with 4 players three
+  more fingers drawing), against the old code on the same day: 1 player 56.6 → 54.4 fps (4 → 0 slow frames),
+  4 players 53.4 → 53.3 (6 → 3). Making the picture in every changing frame cost a little more than shading live.
+- So now: while the sand or the water is changing, the disc is shaded live as before; once nothing has changed for
+  `SAND_STILL` (20) frames, the picture is made once and the disc shows it until the sand changes again. The look is
+  the same (PC shots before and after: 0.3% of pixels differ a little; groove, heap, hole, cushion and edge match).
+  `check_free` has a new line ("the sand shows its picture when still, is shaded live while a finger changes it,
+  then its picture again"); it and `check_free_players` pass.
+- Table, this version (held / idle fps): normal play 1 player 56.9 / 57.0, 4 players 57.0 / 57.0, no slow frames
+  (was 53–55). Pour play against the old code: 1 player 56.6 → 56.7 (4 → 3 slow frames), 4 players 53.4 → 56.0
+  (6 → 3).
+- Then "yes fix the pour slow frames": the pour play's two big slow frames (30–36 ms, at the groove's start and as
+  the can is picked up) were not game code (under 1 ms on the PC, no spike). Timed on the table (a scratch copy with
+  timers): each was one `ImageTexture.update`, 16 ms: the sand's texture the first time it changed several frames in a
+  row (the groove), the water's the first time the water did (the pour). Every later update took under 1.5 ms. So
+  `game_free.gd` now sends both to the GPU every frame for the first `SAND_WARM` (40) frames as the place opens
+  (a hitch there is fine); then no upload stalled, there or in play. Pour play: 1 player 56.7 → 56.8 fps, 4 players
+  56.0 → 56.2; the two big slow frames are gone in both. Left: 2–3 frames just over the line (27–29 ms) per 19 s of
+  pouring, at different moments each run, with the GPU near its limit (pool redraws, four fingers on live sand).
+  Normal play is unchanged: 1 player 56.9 / 57.0, 4 players 57.0 / 56.9, no slow frames. `check_free` and
+  `check_free_players` pass.
+
 ## 31 Dec 2026: start screen picks AI or Jawi; three Jawi play spaces (from "Misi Jawi Terengganu")
 
 **Asked:** "when start add a select what u want to learn / AI > then go to your current game screen (rounding) / JAWI >
