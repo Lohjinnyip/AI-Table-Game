@@ -4,11 +4,11 @@
 one file, `game/lang/jawi.tsv`: the Malay (Rumi), a tab, the Jawi, and a note. It opens in a spreadsheet. Each word
 was spelled once and used everywhere: 390 words as PRPM (DBP) gives them, the rest (words with -kan, -nya, -kah and a
 few common words PRPM didn't return) by the Pedoman Umum Ejaan Jawi. Please ask a Jawi reader (a teacher or ustaz in
-Terengganu) to read the whole file. Words to look at first (marked "check" in the file):
+Terengganu) to read the whole file. Decided (31 Dec 2026): "AI" stays in Latin letters inside the Jawi lines, and the
+font is Noto Naskh Arabic (the school-book style). Words to look at first (marked "check" in the file):
 
 | Rumi | Jawi in the game | Question |
 |---|---|---|
-| AI | AI (Latin letters) | Keep "AI" in Latin, or write it in Jawi letters? |
 | hmm | هم | A sound, not a word: fine as هم? |
 | baju-T | باجو-تي | The T of the T-shirt. |
 | bezakan | بيذاکن | From beza (بيذا). |

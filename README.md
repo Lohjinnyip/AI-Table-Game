@@ -15,6 +15,10 @@ learning from examples, spotting patterns, mistakes caused by bad examples, lear
 It runs on a **PETRONAS interactive round multi-touch table (Android)**, so 1, 2 or 4 children can play at
 once, standing around the table.
 
+The first screen asks what to learn: **AI** (the 15 AI worlds) or **Jawi** (3 Jawi play spaces from the user's
+"Misi Jawi Terengganu": match letters, put word tags on market stalls, build words from parts). Both sides use the
+same round menu.
+
 ---
 
 ## 2. Who plays

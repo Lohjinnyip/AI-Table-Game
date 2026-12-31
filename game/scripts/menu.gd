@@ -1,14 +1,18 @@
 class_name Menu
 extends Node2D
-## The start screen: players choose which game (world) to play. Soft crayon look: a sky playground (see drawing).
+## The game menu: players choose which game (world) to play. Soft crayon look: a sky playground (see drawing).
+## It comes after the start screen (StartPick), where kids pick what to learn: AI (WORLDS) or Jawi (JAWI_WORLDS, one
+## ring of 3); `side` says which. A house button at the rim (BackButton) goes back there.
 ##
 ## The worlds sit in two rings around the robot, each facing the nearest edge of the round table: the 5 core worlds
 ## on the inner ring, 10 more places on the outer ring. A world that isn't made yet is an empty dashed place: tapping
 ## it only makes it wiggle. Tapping a ready world starts it. Nothing scrolls: all 15 are always on the table.
 ## Like everywhere else, everything answers a poke: the robot giggles (and purrs if you rest a finger on it).
 
-## A ready world was chosen (its id from WORLDS).
+## A ready world was chosen (its id from worlds()).
 signal chosen(id: String)
+## A house button was tapped: back to the start screen.
+signal back
 
 ## The worlds. The first INNER_COUNT are the core worlds of README section 4 (inner ring); the rest are places for
 ## more games (outer ring). `scene` is empty until the world is made. A world with no title in TEXT shows its number.
@@ -29,6 +33,34 @@ const WORLDS := [
 	{"id": "suggest", "scene": "res://world_suggest.tscn"},                   # 14: suggestions (recommendations)
 	{"id": "free", "scene": "res://world_free.tscn"},                         # 15: free play: train your own robot
 ]
+
+## The Jawi side (the user, 31 Dec 2026: "JAWI > then go to another game screen same rounding but different games"):
+## the three games of the "Misi Jawi Terengganu" page, made as play spaces (picked: open play, a hint hand, wishes that
+## grow the world, no voice yet). One ring of three, bigger bubbles. `scene` is the play space's own script.
+const JAWI_WORLDS := [
+	{"id": "huruf", "scene": "res://scripts/play_jawi_huruf.gd"},   # letters: match the same Jawi letter (a school)
+	{"id": "padan", "scene": "res://scripts/play_jawi_padan.gd"},   # words: a Jawi word tag for each thing (Pasar Payang)
+	{"id": "susun", "scene": "res://scripts/play_jawi_susun.gd"},   # build a word from its parts (Pantai Batu Buruk)
+]
+const JAWI_TEXT := {
+	"en": {"huruf": "Jawi letters", "padan": "Payang market", "susun": "Batu Buruk beach"},
+	"ms": {"huruf": "Huruf Jawi", "padan": "Pasar Payang", "susun": "Pantai Batu Buruk"},
+	"zh": {"huruf": "爪夷字母", "padan": "巴刹配对", "susun": "海边拼字"},
+}
+const JAWI_TILE := 92.0
+## Which menu shows: "ai" (WORLDS, two rings) or "jawi" (JAWI_WORLDS), as picked on the start screen. Static, so the
+## house buttons in a game come back to the same menu.
+static var side := "ai"
+
+
+static func worlds() -> Array:
+	return JAWI_WORLDS if side == "jawi" else WORLDS
+
+
+## How many worlds are on the inner ring (the Jawi side has only that one).
+static func inner_count() -> int:
+	return JAWI_WORLDS.size() if side == "jawi" else INNER_COUNT
+
 
 const TEXT := {
 	"en": {"rules": "Two cooks", "training": "Fruit shop", "clues": "Bug hunt",
@@ -85,6 +117,7 @@ const PURR_AFTER := 0.8
 static var lang := "ms"
 static var _cjk_added := false
 var settings: SettingsButton
+var back_button: BackButton
 var robot: Robot
 var _time := 0.0
 var _squish: Array[float] = []   # per tile: seconds of squish left
@@ -115,7 +148,8 @@ var _leaving := {}               # bubble -> frames it is still drawn live after
 
 
 static func is_ready(i: int) -> bool:
-	return WORLDS[i]["scene"] != ""
+	var scene: String = worlds()[i]["scene"]
+	return scene != "" and (not scene.ends_with(".gd") or ResourceLoader.exists(scene))
 
 
 func _ready() -> void:
@@ -123,7 +157,7 @@ func _ready() -> void:
 	add_child(Sfx.new())
 	BeltLevel.shared_turn = 0.0   # the next visitors' game starts unturned
 	BeltLevel.talked.clear()      # and the robot says each level's lines again (RobotTalk)
-	for i in WORLDS.size():
+	for i in worlds().size():
 		_squish.append(0.0)
 		_wobble.append(0.0)
 	_bg = Baked.new(_paint_background)
@@ -136,8 +170,9 @@ func _ready() -> void:
 		_rings = Baked.new(_paint_rings, Rect2(0, 0, 1080, 1080), CENTRE)
 		_rings.pixel_art = true
 		# Only the band the bubbles are in (inner ones start at 128, outer ones end at 480, plus a little for shadows
-		# and wobble): every pixel shown costs GPU time on the table, see-through ones too.
-		_rings.ring = Vector2(INNER_R - INNER_TILE - 16.0, OUTER_R + OUTER_TILE + 12.0)
+		# and wobble), out to the outer titles, which curve outside the outer bubbles (OUTER_TITLE_R): every pixel shown
+		# costs GPU time on the table, see-through ones too.
+		_rings.ring = Vector2(INNER_R - INNER_TILE - 16.0, OUTER_TITLE_R + 12.0)
 		_rings.ring_centre = CENTRE
 		add_child(_rings)
 	if PixelScreen.on:
@@ -165,6 +200,10 @@ func _ready() -> void:
 	Lang.setup_font()
 	settings = SettingsButton.new()
 	settings.language_changed.connect(func(_l): _rebake_rings())
+	back_button = BackButton.new()
+	back_button.settings = settings
+	back_button.pressed.connect(func(): back.emit())
+	add_child(back_button)
 	add_child(settings)   # last child: it gets touches before the menu
 
 
@@ -186,14 +225,16 @@ static func add_chinese_font() -> void:
 
 ## Where tile `i` is when the rings have turned by `turn`.
 static func ring_pos(i: int, turn := 0.0) -> Vector2:
-	if i < INNER_COUNT:
-		return CENTRE + Vector2.from_angle(INNER_START + turn + i * TAU / INNER_COUNT) * INNER_R
-	var outer := WORLDS.size() - INNER_COUNT
-	return CENTRE + Vector2.from_angle(OUTER_START + turn + (i - INNER_COUNT) * TAU / outer) * OUTER_R
+	if i < inner_count():
+		return CENTRE + Vector2.from_angle(INNER_START + turn + i * TAU / inner_count()) * INNER_R
+	var outer := worlds().size() - inner_count()
+	return CENTRE + Vector2.from_angle(OUTER_START + turn + (i - inner_count()) * TAU / outer) * OUTER_R
 
 
 static func tile_r(i: int) -> float:
-	return INNER_TILE if i < INNER_COUNT else OUTER_TILE
+	if side == "jawi":
+		return JAWI_TILE
+	return INNER_TILE if i < inner_count() else OUTER_TILE
 
 
 ## Where tile `i` is now.
@@ -203,7 +244,7 @@ func tile_pos(i: int) -> Vector2:
 
 ## Which tile is at `p` now, or -1.
 func tile_at(p: Vector2) -> int:
-	for i in WORLDS.size():
+	for i in worlds().size():
 		if p.distance_to(tile_pos(i)) <= tile_r(i):
 			return i
 	return -1
@@ -284,7 +325,7 @@ func _tap(p: Vector2) -> void:
 	_squish[i] = START_DELAY
 	robot.set_mood("happy", 0.6)
 	Sfx.play("pop")
-	create_tween().tween_callback(func(): chosen.emit(WORLDS[i]["id"])).set_delay(START_DELAY)
+	create_tween().tween_callback(func(): chosen.emit(worlds()[i]["id"])).set_delay(START_DELAY)
 
 
 func _exit_tree() -> void:
@@ -298,7 +339,7 @@ func _exit_tree() -> void:
 
 func _process(delta: float) -> void:
 	_time += delta
-	for i in WORLDS.size():
+	for i in worlds().size():
 		_squish[i] = maxf(0.0, _squish[i] - delta)
 		_wobble[i] = maxf(0.0, _wobble[i] - delta)
 	for r in _ripples:
@@ -318,7 +359,7 @@ func _process(delta: float) -> void:
 			robot.set_mood("purr", 0.3)
 	# Bubbles squishing or wobbling are drawn live; the rest stay in the turning picture (_rings).
 	var live: Array[int] = []
-	for i in WORLDS.size():
+	for i in worlds().size():
 		if _squish[i] > 0.0 or _wobble[i] > 0.0:
 			live.append(i)
 	if _rings == null:
@@ -350,7 +391,8 @@ func _process(delta: float) -> void:
 
 ## Each built world's bubble rim, in its own theme's colour (README section 3: one theme per world).
 const THEME_RIM := {"training": Color("e58f6a"), "missing": Color("6fa866"), "testing": Color("c9a27a"),
-	"clues": Color("b39ddb"), "next": Color("df5454"), "rules": Color("9cc9e8"), "groups": Color("8cc084"), "draw": Color("8fbfe0"), "make": Color("c497d6"), "suggest": Color("f2a649"), "free": Color("eeb07a"), "trying": Color("eeb050"), "questions": Color("6fb7c4"), "helpers": Color("f5c242"), "mistakes": Color("e27d8c")}
+	"clues": Color("b39ddb"), "next": Color("df5454"), "rules": Color("9cc9e8"), "groups": Color("8cc084"), "draw": Color("8fbfe0"), "make": Color("c497d6"), "suggest": Color("f2a649"), "free": Color("eeb07a"), "trying": Color("eeb050"), "questions": Color("6fb7c4"), "helpers": Color("f5c242"), "mistakes": Color("e27d8c"),
+	"huruf": Color("2f8f7a"), "padan": Color("e58f6a"), "susun": Color("6fb7c4")}
 ## Clouds: [distance from the centre, where it starts (radians), size]. They sit between and outside the rings.
 const CLOUDS := [[318.0, 0.3, 1.0], [318.0, 2.5, 0.85], [318.0, 4.4, 0.9],
 	[492.0, 1.1, 0.75], [492.0, 3.4, 0.85], [492.0, 5.3, 0.7]]
@@ -389,7 +431,7 @@ func _paint_background(ci: CanvasItem) -> void:
 		var a0 := i * TAU / 48.0
 		ci.draw_arc(CENTRE, TABLE_R - 10.0, a0, a0 + TAU / 48.0 + 0.005, 6, Color("e0bf94") if i % 2 == 0 else Color("d8b488"), 20.0)
 	# Trails of little bubbles along the two rings the worlds float round.
-	for ring in [[INNER_R, 60], [OUTER_R, 96]]:
+	for ring in ([[INNER_R, 60]] if side == "jawi" else [[INNER_R, 60], [OUTER_R, 96]]):
 		for j in ring[1]:
 			ci.draw_circle(CENTRE + Vector2.from_angle(j * TAU / ring[1]) * ring[0], 3.5, Color(1, 1, 1, 0.6))
 	# The robot's cloud: a puffy ring it sits on.
@@ -401,14 +443,14 @@ func _paint_background(ci: CanvasItem) -> void:
 ## Every bubble and title that isn't moving on its own, unturned (baked into _rings, which turns them all). With the
 ## pixel look, the titles are in _titles instead.
 func _paint_rings(ci: CanvasItem) -> void:
-	for i in WORLDS.size():
+	for i in worlds().size():
 		if not _live.has(i):
 			_draw_tile(ci, i, 0.0, 1 if _titles != null else 0)
 
 
 ## Every bubble's title, unturned (the pixel look: baked into _titles; a title never squishes or wobbles).
 func _paint_titles(ci: CanvasItem) -> void:
-	for i in WORLDS.size():
+	for i in worlds().size():
 		_draw_tile(ci, i, 0.0, 2)
 
 
@@ -521,10 +563,10 @@ const SHEET_CELL := 112   # art pixels: the biggest bubble with its shadow and o
 
 
 func _make_glide() -> void:
-	for i in WORLDS.size():
+	for i in worlds().size():
 		_bubble_paint.append(_paint_bubble.bind(i))
-		Stamp.keep("menu bubble %d" % i, self)   # made once: never freed for going unused while the menu is there
-	var rows := ceili(WORLDS.size() / float(SHEET_COLS))
+		Stamp.keep("menu bubble %s %d" % [side, i], self)   # made once: never freed for going unused while the menu is there
+	var rows := ceili(worlds().size() / float(SHEET_COLS))
 	_sheet = SubViewport.new()
 	_sheet.size = Vector2i(SHEET_COLS, rows) * SHEET_CELL
 	_sheet.transparent_bg = true
@@ -537,7 +579,7 @@ func _make_glide() -> void:
 	_sheet.canvas_transform = Transform2D(0.0, Vector2.ONE * PixelArt.ART, 0.0, Vector2.ZERO)   # game pixels -> art pixels
 	# (set once it is in the tree)
 	var sheet_size := Vector2(_sheet.size)
-	for i in WORLDS.size():
+	for i in worlds().size():
 		var r := tile_r(i) + 9.0   # the bubble, its shadow (7 down) and its outline
 		var pts := PackedVector2Array()
 		var uvs := PackedVector2Array()
@@ -577,10 +619,10 @@ func _sheet_middle(i: int) -> Vector2:
 
 ## Every bubble, unturned, on the sheet (only until they are all made: then the sheet keeps the picture).
 func _paint_sheet() -> void:
-	if not Stamp.has("menu bubble %d" % (WORLDS.size() - 1)):
-		Stamp.allow_more(WORLDS.size())   # all made in one frame as the menu opens (a hitch is allowed there)
-	for i in WORLDS.size():
-		var key := "menu bubble %d" % i
+	if not Stamp.has("menu bubble %s %d" % [side, worlds().size() - 1]):
+		Stamp.allow_more(worlds().size())   # all made in one frame as the menu opens (a hitch is allowed there)
+	for i in worlds().size():
+		var key := "menu bubble %s %d" % [side, i]
 		# Nothing until it is made (drawn directly meanwhile, it would be the crayon drawing).
 		Stamp.draw(_sheet_painter, key, Vector2.ONE * (tile_r(i) + 8.0), _bubble_paint[i],
 			_sheet_middle(i) / PixelArt.ART, 0.0, Color.WHITE if Stamp.is_ready(key) else Color(1, 1, 1, 0))
@@ -590,8 +632,8 @@ func _paint_sheet() -> void:
 ## glide every frame.
 func _update_glide() -> void:
 	var made := true
-	for i in WORLDS.size():
-		if not Stamp.is_ready("menu bubble %d" % i):
+	for i in worlds().size():
+		if not Stamp.is_ready("menu bubble %s %d" % [side, i]):
 			made = false
 			break
 	if not made:
@@ -614,7 +656,7 @@ func _draw_glide(ci: CanvasItem) -> void:
 		return   # the sheet isn't drawn yet
 	var tex := _sheet.get_texture()
 	var white := PackedColorArray([Color.WHITE])
-	for i in WORLDS.size():
+	for i in worlds().size():
 		var p := tile_pos(i)
 		var xf := Transform2D(_bubble_rot(i, p), _bubble_squish(i), 0.0, p)
 		ci.draw_polygon(xf * _disc[i], white, _disc_uv[i], tex)
@@ -633,16 +675,16 @@ func _paint_face(ci: CanvasItem, i: int) -> void:
 	var font := ThemeDB.fallback_font
 	if is_ready(i):
 		# A world you can play: a cream bubble with a rim in its theme's colour, a shine and its picture.
-		var rim: Color = THEME_RIM.get(WORLDS[i]["id"], Color("9cc9e8"))
+		var rim: Color = THEME_RIM.get(worlds()[i]["id"], Color("9cc9e8"))
 		ci.draw_circle(Vector2.ZERO, r, Color("fffaf2"))
 		ci.draw_arc(Vector2.ZERO, r - 4, 0, TAU, 64, rim, 9.0)
 		ci.draw_arc(Vector2.ZERO, r - 16, 0, TAU, 64, rim.lerp(Color("fffaf2"), 0.75), 4.0)
-		_draw_icon(ci, WORLDS[i]["id"])
+		_draw_icon(ci, worlds()[i]["id"])
 		ci.draw_arc(Vector2.ZERO, r - 15, -2.55, -1.75, 16, Color(1, 1, 1, 0.85), 5.0)   # shine
 	else:
 		# An empty place for a world that isn't made yet: a see-through bubble with a dashed rim and its number.
 		ci.draw_circle(Vector2.ZERO, r, Color(1, 1, 1, 0.3))
-		var dots := 24 if i < INNER_COUNT else 20
+		var dots := 24 if i < inner_count() else 20
 		for j in dots:
 			var a := j * TAU / dots
 			ci.draw_arc(Vector2.ZERO, r - 4, a, a + TAU / (dots * 2.0), 4, Color("b6cad6"), 5.0)
@@ -655,9 +697,9 @@ func _paint_face(ci: CanvasItem, i: int) -> void:
 ## Bubble `i`'s title, round the ring by `p` (part of _draw_tile).
 func _draw_title(ci: CanvasItem, i: int, p: Vector2) -> void:
 	var font := ThemeDB.fallback_font
-	if TEXT["en"].has(WORLDS[i]["id"]):
-		var title := Lang.pick(title_words(WORLDS[i]["id"]), lang)
-		var inner := i < INNER_COUNT
+	if title_words(worlds()[i]["id"]).has("en"):
+		var title := Lang.pick(title_words(worlds()[i]["id"]), lang)
+		var inner := i < inner_count()
 		var size := TITLE_SIZE if inner else OUTER_TITLE_SIZE
 		var least := TITLE_MIN if inner else OUTER_TITLE_MIN
 		var widest := TITLE_W if inner else OUTER_TITLE_W
@@ -689,9 +731,10 @@ func _arc_text(ci: CanvasItem, text: String, radius: float, angle: float, size: 
 ## World `id`'s title as {en, ms, zh} words (for Lang.pick).
 static func title_words(id: String) -> Dictionary:
 	var out := {}
-	for l in TEXT:
-		if TEXT[l].has(id):
-			out[l] = TEXT[l][id]
+	for texts in [TEXT, JAWI_TEXT]:
+		for l in texts:
+			if texts[l].has(id):
+				out[l] = texts[l][id]
 	return out
 
 
@@ -718,6 +761,32 @@ func _arc_shaped(ci: CanvasItem, text: String, radius: float, angle: float, size
 ## A picture for each ready world, in the same style as the world itself.
 func _draw_icon(ci: CanvasItem, id: String) -> void:
 	match id:
+		"huruf":
+			# A school slate with a chalk ب, and a letter tile that matches it.
+			ci.draw_rect(Rect2(-46, -40, 66, 52), Color("c98f58"))
+			ci.draw_rect(Rect2(-41, -35, 56, 42), Color("3d6b5a"))
+			StartPick._centred(ci, "ب", Vector2(-13, -16), 40, Color("f3efe2"))
+			ci.draw_rect(Rect2(6, 8, 38, 38), Color(0.3, 0.35, 0.42, 0.15))
+			ci.draw_rect(Rect2(4, 4, 38, 38), Color("fffaf2"))
+			ci.draw_rect(Rect2(4, 4, 38, 38), Color("2f8f7a"), false, 3.0)
+			StartPick._centred(ci, "ب", Vector2(23, 21), 30, Color("2f8f7a"))
+		"padan":
+			# A banana on the market stall with its Jawi word tag.
+			Items.draw(ci, Items.plain("banana"), Vector2(-12, -12), 26.0)
+			ci.draw_line(Vector2(6, 2), Vector2(14, 14), Color("b8946a"), 2.0)   # the tag's string
+			ci.draw_rect(Rect2(-6, 12, 52, 28), Color("fffaf2"))
+			ci.draw_rect(Rect2(-6, 12, 52, 28), Color("e58f6a"), false, 3.0)
+			StartPick._centred(ci, "ڤيسڠ", Vector2(20, 25), 20, Color("4a3b33"))
+		"susun":
+			# The beach: two word parts side by side make بولا, and the ball they make.
+			ci.draw_colored_polygon(PackedVector2Array([Vector2(-50, 22), Vector2(50, 22), Vector2(36, 44), Vector2(-36, 44)]),
+				Color("f2dcae"))
+			Items.draw(ci, Items.plain("ball"), Vector2(0, -24), 18.0)
+			for k in 2:
+				var c := Vector2(20 - 40 * k, 14)
+				ci.draw_circle(c, 19.0, Color("fffaf2"))
+				ci.draw_arc(c, 19.0, 0, TAU, 28, Color("6fb7c4"), 3.0)
+				StartPick._centred(ci, ["بو", "لا"][k], c, 20, Color("4a3b33"))
 		"next":
 			# Game 6's train pattern: star, moon, star, and a "?" wagon for what comes next.
 			for k in 3:

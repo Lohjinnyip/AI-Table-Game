@@ -1,5 +1,6 @@
 extends SceneTree
-## Check: the start menu, choosing a world, the house buttons, and going back to the menu when idle.
+## Check: the start screen (AI or Jawi), the menus, choosing a world, the house buttons, and going back to the start
+## screen when idle.
 ## Touches go through the viewport (push_input), as real ones do. Run from the game folder:
 ##   godot --headless --path . --script res://tests/check_menu.gd
 ## Exits with code 1 if a check fails.
@@ -74,7 +75,23 @@ func _initialize() -> void:
 	game = load("res://game.tscn").instantiate()
 	root.add_child(game)
 	await frames(5)
-	check(game.menu != null and game.world == null and not game.home.visible, "the game starts at the menu")
+	check(game.start != null and game.menu == null and game.world == null and not game.home.visible,
+		"the game starts at the start screen (AI or Jawi)")
+	var sp: StartPick = game.start
+	var start_clear := true
+	for step in 72:   # the two big bubbles, as they float round: inside the table, clear of the gear buttons
+		sp.spin = step * TAU / 72.0
+		for i in 2:
+			var p := sp.bubble_pos(i)
+			start_clear = start_clear and p.distance_to(StartPick.CENTRE) + StartPick.BUBBLE_R < StartPick.TABLE_R - 20.0
+			for g in sp.settings.spots():
+				start_clear = start_clear and p.distance_to(g) > StartPick.BUBBLE_R + SettingsButton.R
+	check(start_clear, "the start screen's bubbles stay on the table, clear of the gear buttons")
+	sp.spin = 0.0
+	tap(0, sp.bubble_pos(0))
+	await wait(0.7)
+	check(game.start == null and game.menu != null and Menu.side == "ai" and Menu.worlds().size() == 15,
+		"tapping AI opens the menu of the 15 AI worlds")
 	# Worlds get made one by one (other sessions add theirs), so this doesn't fix how many are ready: every world
 	# with a scene must load, and the empty places are found as they are.
 	var ready := 0
@@ -94,6 +111,13 @@ func _initialize() -> void:
 			titled = titled and Menu.TEXT[lang].has(w["id"])
 		titled = titled and Menu.TEXT[lang].size() == Menu.WORLDS.size()
 	check(titled, "every place has a title in EN, MS and ZH (same keys)")
+	# The crayon look bakes the titles with the bubbles and shows only a band of that picture: the outer titles curve
+	# outside the outer bubbles, so the band must reach them (it didn't, 31 Dec 2026: only the 5 inner titles showed).
+	if not PixelScreen.on:
+		var rings: Baked = game.menu._rings
+		check(rings != null and rings.ring.y >= Menu.OUTER_TITLE_R + 8.0
+			and rings.ring.x <= Menu.TITLE_R - Menu.TITLE_SIZE - 8.0,
+			"the crayon menu shows every title, inner and outer ring")
 
 	# All 15 fit on the round table without scrolling, at any turn of the rings: inside the rim, clear of the robot
 	# and of each other, and the title band between the rings stays clear.
@@ -212,7 +236,39 @@ func _initialize() -> void:
 	await wait(game.IDLE_TO_MENU + 2.0)
 	Engine.time_scale = 1.0
 	await frames(3)
-	check(game.menu != null and game.world == null, "after %d s with no touches, the game goes back to the menu" % game.IDLE_TO_MENU)
+	check(game.start != null and game.menu == null and game.world == null,
+		"after %d s with no touches, the game goes back to the start screen" % game.IDLE_TO_MENU)
+
+	# The Jawi side: its own menu, one ring of three bigger bubbles, and a house button back to the start screen.
+	sp = game.start
+	sp.spin = 0.0
+	tap(0, sp.bubble_pos(1))
+	await wait(0.7)
+	check(game.menu != null and Menu.side == "jawi" and Menu.worlds().size() == 3, "tapping Jawi opens the Jawi menu (3 games)")
+	var jawi_titled := true
+	for w in Menu.JAWI_WORLDS:
+		for l in ["en", "ms", "zh"]:
+			jawi_titled = jawi_titled and Menu.title_words(w["id"]).has(l)
+	check(jawi_titled, "every Jawi game has a title in English, Malay and Chinese (Jawi: from the Malay)")
+	var jawi_clear := true
+	for step in 72:
+		var turn := step * TAU / 72.0
+		for i in 3:
+			var p := Menu.ring_pos(i, turn)
+			jawi_clear = jawi_clear and p.distance_to(Menu.CENTRE) - Menu.tile_r(i) > Robot.BODY_R + 20.0
+			for j in range(i + 1, 3):
+				jawi_clear = jawi_clear and p.distance_to(Menu.ring_pos(j, turn)) > Menu.tile_r(i) + Menu.tile_r(j) + 30.0
+			for b in game.menu.back_button.spots() + game.menu.settings.spots():
+				jawi_clear = jawi_clear and p.distance_to(b) > Menu.tile_r(i) + SettingsButton.R
+	check(jawi_clear, "the Jawi bubbles never touch each other, the robot or the rim buttons")
+	tap(0, game.menu.back_button.spots()[0])
+	await wait(0.3)
+	check(game.start != null and game.menu == null, "the menu's house button goes back to the start screen")
+	game.start.spin = 0.0
+	tap(0, game.start.bubble_pos(0))
+	await wait(0.7)
+	check(Menu.side == "ai" and game.menu != null, "and AI can be picked again")
+	Menu.side = "ai"
 
 	print("menu checks: %s" % ("all passed" if failed == 0 else "%d failed" % failed))
 	quit(1 if failed > 0 else 0)

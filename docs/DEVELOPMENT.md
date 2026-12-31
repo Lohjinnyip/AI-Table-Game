@@ -2,6 +2,67 @@
 
 Newest first. Each entry: what was asked, what changed, what is still open.
 
+## 31 Dec 2026: start screen picks AI or Jawi; three Jawi play spaces (from "Misi Jawi Terengganu")
+
+**Asked:** "when start add a select what u want to learn / AI > then go to your current game screen (rounding) / JAWI >
+then go to another game screen same rounding but different games", "understand this with the html file also" (the
+user's `misi-jawi-terengganu.html`: Huruf, Padan, Susun). Picked: the HTML's 3 games, as play spaces, two big round
+buttons, no voice for now. This replaces "translation only" from 30 Dec.
+
+- `scripts/start_pick.gd` (`StartPick`): the first screen. Two big bubbles orbit slowly (AI with the robot, Jawi with
+  ج ب ت), each turning upright for the nearest edge; a tap squishes it and opens that side. Settings gears as usual.
+  `game.gd`: starts here, and idle goes back here; Esc goes world → menu → start.
+- `menu.gd`: `Menu.side` ("ai" or "jawi"), `Menu.worlds()` / `inner_count()`. The Jawi side is the same round menu
+  with one ring of 3 bigger bubbles (`JAWI_WORLDS`, titles in `JAWI_TEXT`, own icons) and `scripts/back_button.gd`
+  (two house buttons) back to the start screen.
+- `scripts/jawi_play.gd`: base for the Jawi play spaces (a `PlayLevel`: wish cloud, dots, cheer, grow, robot lines,
+  premade stamps, pieces that face the nearest edge, toys placed in the gaps between seats). Three games:
+  - `play_jawi_huruf.gd` "Huruf Jawi": letter tiles lie in pairs; drop one on its twin and the pair flies to the
+    robot. The wish asks for one letter. Starts with the HTML's 6 letters, 3 more each time the place grows (18).
+    Tap a tile: its name (ba, ta, ...). Grows a letter box (tap: a new pair) and a chalk board (shows a letter big).
+  - `play_jawi_padan.gd` "Pasar Payang": stalls with fruit, vegetables or food; drag the Jawi word tag onto the right
+    stall. The wish names the stall kind. Tap goods: the Rumi word. Grows a beca and a market umbrella.
+  - `play_jawi_susun.gd` "Pantai Batu Buruk": word boards with a picture; drop the parts into the boxes, right box
+    first, to build the word. Sea animals, animals, things. Grows a sand castle and a wau bulan.
+- Words are the HTML's where it has them (buku, bola, topi, susu ...) and PRPM (DBP) spellings for the rest; every
+  Susun word's parts join into its spelling (checked). New robot lines (goal, lesson) have Jawi rows; "letak"
+  لتق and "namakan" ناماکن were not in PRPM and are spelled by the Pedoman (marked "check" in `jawi.tsv`).
+- Checks: new `tests/check_play_jawi.gd` (each game, 1–4 players: opens with a wish and a move, a piece that doesn't
+  fit changes nothing, 5 wishes by play, at least 3 looks, pieces face the nearest edge); `check_menu` (start screen,
+  AI side, Jawi side with 3 games, back button, idle → start); `check_language` (Jawi titles; a row may keep its
+  Rumi on purpose, like "AI"). All pass. Shots on the PC of all 3 games with 1 and 4 players.
+- Not done: no table run or speed check yet; `tools/speed_probe.gd` still covers only the AI worlds. The pixel look's
+  title cut-out doesn't know the back button. With 4 players the opening speech bubbles cover the Padan stalls for a
+  few seconds (like "bubbles covering the cloud"). A Jawi reader should check the new words and lines.
+
+## 31 Dec 2026: crayon menu shows all 15 titles again; every world checked; no extra screen copy
+
+**Asked:** "the text in the menu screen is broken like i can see only 5 games names ... check first before test speed
+on the table".
+
+- Cause: with the crayon look the menu bakes bubbles and titles into one picture (`_rings`) and shows only a ring band
+  of it (GPU time). The band ended at the outer bubbles (radius 492), but the outer titles curve outside them
+  (`OUTER_TITLE_R` 506), so the 10 outer titles were cut off. The pixel look draws titles on their own layer, so it
+  never showed. `menu.gd`: the crayon band now reaches `OUTER_TITLE_R + 12` (about 2% more of the screen drawn).
+- `check_menu`: new line "the crayon menu shows every title, inner and outer ring". All pass.
+- Checked on the PC: every other `PixelScreen.on` branch (robot bodies, stamps, the menu's bubble sheet) falls back
+  to its crayon drawing. Shots of the menu in MS, EN, ZH and Jawi, and of all 15 worlds opened from the menu with 1
+  and 4 players, side by side with the pixel look: nothing missing, no errors.
+- No more extra screen copy with the crayon look ("make the screen copy fix first then test both on the table"):
+  the crayon look ran at 49–54 fps in about half the worlds on the table (see "30 Dec 2026: back to the soft crayon
+  look") because the game was still drawn into a window-size SubViewport and then copied onto the screen, a
+  full-screen pass every frame. `pixel_screen.gd`: with the look off there is no stage; everything goes under
+  `holder`, a plain node drawn straight into the window, as before the pixel look (the pixel look still uses the
+  stage). `game.gd` uses `screen.holder`. Touches reach the game directly, so the idle timer now counts them from
+  `PixelScreen.touched`, sent by a small node that sees each touch before the house buttons, picker or gears can mark
+  it handled. P on a PC now restarts the game in the other look. Checks: menu, players, turn, language all pass;
+  shots of the menu and all 15 worlds look the same as before; the pixel look still works.
+- Table speed check (1 and 4 players, every world; before → after): Fruit shop 50–52 → 56.5–57, Testing 51–54 →
+  56–57, Draw 52 → 57, Next 54 → 57, Missing 4p 54 → 57, Make 4p 53 → 57, Mistakes 1p 54 → 57; the rest stay at 57.
+  Free play 49–50 → 53–55, the one world still under 57. Slow frames: 0 to 3 lone ones (26–38 ms) per run, no
+  clusters. Installed on the table (`builds/ai-table-game-crayon-31dec.apk`, com.aitablegame.pixel).
+- Still open: Free play at 53–55 fps.
+
 ## 30 Dec 2026: Jawi, the fourth language (for Terengganu)
 
 **Asked:** the game goes to Terengganu, so "jawi is a must ... be mindful of their text and grammar"; "put jawi texts as
@@ -25,7 +86,9 @@ an asset". Picked: Jawi as its own language (a 4th button), the table starts in 
   the old level scripts); fixed, all passed. `check_play_rules`, `check_play_trying`, `check_shop_play`,
   `check_world` all passed.
 
-**Open:** a Jawi reader in Terengganu should read `jawi.tsv`; "AI" is in Latin letters for now (ask). Not yet seen on
+**Decided (31 Dec 2026):** "AI" stays in Latin letters in Jawi lines; the font stays Noto Naskh (not the rounder Sans).
+
+**Open:** a Jawi reader in Terengganu should read `jawi.tsv`. Not yet seen on
 the table.
 
 ## 30 Dec 2026: back to the soft crayon look (pixel look switched off)

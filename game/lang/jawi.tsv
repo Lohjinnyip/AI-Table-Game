@@ -1,5 +1,6 @@
 # Jawi for every Malay (Rumi) line and name in the game: Rumi<TAB>Jawi<TAB>note. Read by scripts/lang.gd.
 # Spelling: DBP (PRPM, Pedoman Umum Ejaan Jawi). "check" in the note: a word to confirm with a Jawi reader.
+# "AI" stays in Latin letters inside the Jawi lines (the user, 31 Dec 2026).
 Cara bermain	چارا برماءين	
 warna	ورنا	
 saiz	ساءيز	
@@ -77,7 +78,7 @@ Betulkah tanda haiwan saya?	بتولکه تندا حيوان ساي؟
 Boleh kamu periksa tanda saya?	بوليه کامو ڤريقسا تندا ساي؟	
 Tanda haiwan saya betul?	تندا حيوان ساي بتول؟	
 Sekarang saya tahu. Semakan jumpa silap saya.	سکارڠ ساي تاهو. سيمقن جومڤا سيلڤ ساي.	
-AI boleh silap. Kamu sudah periksa.	AI بوليه سيلڤ. کامو سوده ڤريقسا.	check: ai
+AI boleh silap. Kamu sudah periksa.	AI بوليه سيلڤ. کامو سوده ڤريقسا.
 Sekarang saya tahu. Manusia periksa kerja saya.	سکارڠ ساي تاهو. ماءنسي ڤريقسا کرجا ساي.	
 Saya tak kenal haiwan ini. Kamu kenal?	ساي تق کنل حيوان اين. کامو کنل؟	
 Siapa haiwan baru ini?	سياڤا حيوان بارو اين؟	
@@ -141,7 +142,7 @@ Ia cuba, dapat ganjaran, jadi cepat.	اي چوبا، داڤت ݢنجرن، جا�
 Sekarang saya tahu. Setiap cubaan ajar lagi.	سکارڠ ساي تاهو. ستياڤ چوباءن اجر لاݢي.	
 Berapa ramai pemain?	براڤ راماي ڤماءين؟	
 Bahasa Melayu	بهاس ملايو	
-Saya AI. Saya belajar daripada contoh.	ساي AI. ساي بلاجر درڤد چونتوه.	check: ai
+Saya AI. Saya belajar daripada contoh.	ساي AI. ساي بلاجر درڤد چونتوه.
 Macam mana nak buat sandwic?	ماچم مان نق بوات سندويچ؟	
 Boleh tunjuk saya satu sandwic?	بوليه تونجوق ساي ساتو سندويچ؟	
 Apa ada dalam sandwic?	اڤ اد دالم سندويچ؟	
@@ -165,7 +166,7 @@ Kafe sudah buka. Mereka nak apa?	کافي سوده بوک. مريک نق اڤ؟
 Boleh beritahu saya pesanannya?	بوليه بريتاهو ساي ڤسننڽ؟	
 Minta dengan jelas bantu saya buat betul.	مينتا دڠن جلس بنتو ساي بوات بتول.	
 Kamu minta, saya buat, kamu semak.	کامو مينتا، ساي بوات، کامو سيمق.	
-Sekarang saya tahu. Orang semak apa AI buat.	سکارڠ ساي تاهو. اورڠ سيمق اڤ AI بوات.	check: ai
+Sekarang saya tahu. Orang semak apa AI buat.	سکارڠ ساي تاهو. اورڠ سيمق اڤ AI بوات.
 Ada yang tiada, jadi saya teka.	اد يڠ تياد، جادي ساي تکا.	
 Oh, nampak sama. Saya betulkan.	اوه، نمڤق سام. ساي بتولکن.	
 Buah mana satu epal?	بواه مان ساتو ايڤل؟	
@@ -323,7 +324,7 @@ Tempat baru, cubaan baru. Ia belajar.	تمڤت بارو، چوباءن بارو.
 Boleh ia cari jalan yang jauh?	بوليه اي چاري جالن يڠ جاءوه؟	
 Jalan jauh! Boleh anak anjing buat?	جالن جاءوه! بوليه انق انجيڠ بوات؟	
 Banyak lopak. Jalan mana?	باڽق لوڤق. جالن مان؟	
-Sekarang saya tahu. AI belajar dengan mencuba.	سکارڠ ساي تاهو. AI بلاجر دڠن منچوبا.	check: ai
+Sekarang saya tahu. AI belajar dengan mencuba.	سکارڠ ساي تاهو. AI بلاجر دڠن منچوبا.
 Banyak cubaan jumpa jalan jauh.	باڽق چوباءن جومڤا جالن جاءوه.	
 Cubaan dan ganjaran ajar ia jalannya.	چوباءن دان ݢنجرن اجر اي جالنڽ.	
 Macam mana nak asingkan haiwan ini?	ماچم مان نق اسيڠکن حيوان اين؟	
@@ -347,7 +348,7 @@ Contoh kamu ajar saya soalan yang bagus.	چونتوه کامو اجر ساي س�
 Boleh soalan asingkan empat haiwan?	بوليه سوءالن اسيڠکن امڤت حيوان؟	
 Empat haiwan! Soalan mana sekarang?	امڤت حيوان! سوءالن مان سکارڠ؟	
 Macam mana saya pilih ke mana mereka pergi?	ماچم مان ساي ڤيليه ک مان مريک ڤرݢي؟	
-Sekarang saya tahu. Soalan bantu AI memutuskan.	سکارڠ ساي تاهو. سوءالن بنتو AI مموتوسکن.	check: ai
+Sekarang saya tahu. Soalan bantu AI memutuskan.	سکارڠ ساي تاهو. سوءالن بنتو AI مموتوسکن.
 Beberapa soalan asingkan keempat-empatnya.	ببراڤ سوءالن اسيڠکن کأمڤت-امڤتڽ.	
 Saya tanya soalan, satu demi satu.	ساي تاڽ سوءالن، ساتو دمي ساتو.	
 Macam mana pembantu saya kenal yang terbang?	ماچم مان ڤمبنتو ساي کنل يڠ تربڠ؟	
@@ -392,7 +393,7 @@ Banyaknya haiwan! Boleh tolong saya?	باڽقڽ حيوان! بوليه تولو�
 Nama mana patut saya periksa?	نام مان ڤاتوت ساي ڤريقسا؟	
 Manusia periksa jawapan saya.	ماءنسي ڤريقسا جواڤن ساي.	
 Dengan bantuan kamu, semua nama betul.	دڠن بنتوان کامو، سموا نام بتول.	
-Manusia bantu AI jadi betul.	ماءنسي بنتو AI جادي بتول.	check: ai
+Manusia bantu AI jadi betul.	ماءنسي بنتو AI جادي بتول.
 Pokok mana yang sama?	ڤوکوق مان يڠ سام؟	
 Pokok mana sama dengan {plant}?	ڤوکوق مان سام دڠن {plant}؟	
 Boleh kamu bulatkan yang sama?	بوليه کامو بولتکن يڠ سام؟	
@@ -414,7 +415,7 @@ Sekarang saya tahu dua cara kumpul.	سکارڠ ساي تاهو دوا چارا �
 Boleh saya cari kumpulan sendiri?	بوليه ساي چاري کومڤولن سنديري؟	
 Lebih banyak pokok! Macam mana nak kumpul?	لبيه باڽق ڤوکوق! ماچم مان نق کومڤول؟	
 Kumpulan bentuk atau warna?	کومڤولن بنتوق اتاو ورنا؟	
-Sekarang saya tahu. AI boleh cari kumpulan.	سکارڠ ساي تاهو. AI بوليه چاري کومڤولن.	check: ai
+Sekarang saya tahu. AI boleh cari kumpulan.	سکارڠ ساي تاهو. AI بوليه چاري کومڤولن.
 Saya jumpa kumpulan sendiri.	ساي جومڤا کومڤولن سنديري.	
 Pokok sama, dua jenis kumpulan.	ڤوکوق سام، دوا جنيس کومڤولن.	
 Gambar ini rupa macam apa?	ݢمبر اين روڤا ماچم اڤ؟	
@@ -460,7 +461,7 @@ Campuran beri yang baru {hat}.	چمڤورن بري يڠ بارو {hat}.
 Boleh saya buat keenam-enam hajat?	بوليه ساي بوات کأنم-انم حاجة؟	
 Enam hajat! Boleh kita buat semua?	انم حاجة! بوليه کيت بوات سموا؟	
 Banyak hajat. Saya mula di mana?	باڽق حاجة. ساي مولا د مان؟	
-AI buat benda baru daripada contoh.	AI بوات بندا بارو درڤد چونتوه.	check: ai
+AI buat benda baru daripada contoh.	AI بوات بندا بارو درڤد چونتوه.
 Setiap yang baru datang daripada kamu punya.	ستياڤ يڠ بارو داتڠ درڤد کامو ڤوڽا.	
 Contoh kamu buat setiap yang baru.	چونتوه کامو بوات ستياڤ يڠ بارو.	
 Apa ada atas tikar kamu?	اڤ اد اتس تيکر کامو؟	
@@ -634,3 +635,24 @@ Meja lukisan	ميجا لوکيسن
 Cipta makhluk	چيڤتا مخلوق	
 Berkelah	برکيله	
 Bilik mainan	بيليق ماءينن	
+AI	AI	
+Jawi	جاوي	
+Huruf Jawi	حروف جاوي	
+Pasar Payang	ڤاسر ڤايڠ	
+Pantai Batu Buruk	ڤنتاي باتو بوروق	
+Huruf mana yang sama?	حروف مان يڠ سام؟	
+Boleh kamu cari dua yang sama?	بوليه کامو چاري دوا يڠ سام؟	
+Jom padankan huruf!	جوم ڤادنکن حروف!	
+Sekarang saya kenal huruf ini!	سکارڠ ساي کنل حروف اين!	
+Bentuk sama, huruf sama.	بنتوق سام، حروف سام.	
+Sekarang saya tahu. Kamu tunjukkan.	سکارڠ ساي تاهو. کامو تونجوقکن.	
+Perkataan mana untuk yang mana?	ڤرکاتاءن مان اونتوق يڠ مان؟	
+Boleh kamu letak tanda di gerai saya?	بوليه کامو لتق تندا د ݢراي ساي؟	check: letak
+Jom namakan barang!	جوم ناماکن بارڠ!	check: namakan
+Sekarang saya boleh baca perkataan ini!	سکارڠ ساي بوليه باچ ڤرکاتاءن اين!	
+Setiap barang ada perkataannya.	ستياڤ بارڠ اد ڤرکاتاءنڽ.	
+Boleh kita bina perkataan?	بوليه کيت بينا ڤرکاتاءن؟	
+Bahagian mana jadi perkataan ini?	بهاݢين مان جادي ڤرکاتاءن اين؟	
+Jom bina perkataan di tepi laut!	جوم بينا ڤرکاتاءن د تڤي لاءوت!	
+Sekarang saya tahu. Bahagian bercantum jadi perkataan.	سکارڠ ساي تاهو. بهاݢين برچنتوم جادي ڤرکاتاءن.	
+Kanan ke kiri, perkataan pun lengkap!	کانن ک کيري، ڤرکاتاءن ڤون لڠکڤ!	

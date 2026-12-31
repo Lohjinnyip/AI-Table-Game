@@ -37,6 +37,8 @@ func _initialize() -> void:
 	game = load("res://game.tscn").instantiate()
 	root.add_child(game)
 	await wait(0.2)
+	game.start.chosen.emit("ai")   # (the start screen: AI)
+	await wait(0.2)
 	var menu: Menu = game.menu
 	var s: SettingsButton = menu.settings
 	check(Menu.lang == "ms" and s != null and not s.is_open(), "the menu starts in Malay with the panel shut")
@@ -126,16 +128,19 @@ func _initialize() -> void:
 	var re := RegEx.create_from_string("\"ms\"\\s*:\\s*\"((?:[^\"\\\\]|\\\\.)*)\"")
 	var without := []
 	var lines := 0
+	Lang.missing.clear()
 	for f in DirAccess.get_files_at("res://scripts"):
 		if f.ends_with(".gd"):
 			for m in re.search_all(FileAccess.get_file_as_string("res://scripts/" + f)):
 				var rumi := m.get_string(1).replace("\\\"", "\"").replace("\\\\", "\\")
 				lines += 1
-				if Lang.jawi(rumi) == rumi:
+				Lang.jawi(rumi)
+				if Lang.missing.has(rumi):   # (a row may keep its Rumi on purpose, e.g. "AI")
 					without.append(rumi)
-	for l in Menu.TEXT["ms"].values():
+	for l in Menu.TEXT["ms"].values() + Menu.JAWI_TEXT["ms"].values():
 		lines += 1
-		if Lang.jawi(l) == l:
+		Lang.jawi(l)
+		if Lang.missing.has(l):
 			without.append(l)
 	check(lines > 600 and without.is_empty(), "every Malay line and name (%d) has its Jawi in %s%s" % [lines,
 		Lang.JAWI_FILE, "" if without.is_empty() else ": missing %s" % [without.slice(0, 5)]])
