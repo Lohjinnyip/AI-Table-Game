@@ -2,6 +2,33 @@
 
 Newest first. Each entry: what was asked, what changed, what is still open.
 
+## 31 Dec 2026: a robot for each Jawi game: Pelita, Bakul and Wau
+
+**Asked:** "the robot design for the jaw version, dont be racsit". Picked: one per game, like the AI worlds: an oil
+lamp, a market basket, a kite.
+
+- `mascots.gd`: three new mascots, matched by script (`FOR_SCRIPT`). Like every mascot they are robots shaped after
+  things (README: the AI is not alive), here Terengganu crafts and objects, never people: no skin colours, faces,
+  clothes or religious dress. All keep the pebble bot's screen face, so every mood works.
+  - Pelita (Huruf Jawi, the wooden house): a traditional brass pelita: a low round body with the face, a small lid,
+    a long thin spout with the wick's flame at its tip (it leans as the robot moves and takes the thinking blink), a
+    handle loop going into the body, a foot on a drip dish, a teal band woven with gold. No arms. (A kampung
+    hurricane lantern came between: recognisable, but a factory design used the world over, not a Malay one.)
+  - Bakul (Pasar Payang): a woven rattan basket, strands going over and under its stakes, a cane-bound rim, a heap
+    of orange, rambutan, bananas and mangosteen, a striped awning on posts standing in the rim.
+  - Wau (Pantai Batu Buruk): a wau bulan kite in one outline: wide wings sweeping up to pointed tips with paper
+    tassels (they swing as its arms), the bamboo frame showing, the bow over the neck with its humming ribbon (the
+    clamp is the bulb), the crescent lower sail with pointed horns, cream cut-paper leaves on gold vines. Checked
+    against descriptions of real ones (KiteLife 1998, my-best-kite.com, Wikipedia): those confirm the crescent lower
+    sail, pointed wing tips, wing-tip tassels, a bow clamped at the neck and leaf-and-vine cut paper; they give no
+    plan, so the exact horn shape, bow size and pattern layout are our own simplification.
+- Redrawn the same day after the user's look: the first lamp and kite were "parts not connected" and hard to
+  recognise (the lamp's chimney, band and stand floated; the kite's head and tail floated, and a round head over
+  arm-like wings read as a person), and the basket wanted small fixes (picked: fuller fruit, a real weave, the awning
+  joined). Each still stays inside its reach mid-swing.
+- The start screen and both menus keep the pebble bot. `check_play_jawi` passes. Not checked: the pixel look's
+  versions (made from the same drawings by MascotPixels) and the table.
+
 ## 31 Dec 2026: the Jawi side redrawn: a Terengganu map, a wooden house, Pasar Payang, Batu Buruk beach
 
 **Asked:** "the jawi games, menu assests designs and the map doesnt seem impressive as the 15 worlds, redesign for the
