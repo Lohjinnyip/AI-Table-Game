@@ -1,12 +1,12 @@
 extends "res://scripts/jawi_play.gd"
-## Jawi game 1, "Huruf Jawi": letters, in a school (the "Huruf" mission of the "Misi Jawi Terengganu" page, "find the
+## Jawi game 1, "Huruf Jawi": letters, inside a Terengganu wooden house (the "Huruf" mission of the "Misi Jawi Terengganu" page, "find the
 ## same letter", made a play space; see jawi_play.gd).
 ##   Play:   letter tiles lie round the table, always in pairs. Drag a tile onto the same letter: the two pair up with a
 ##           sparkle and fly to the robot, and a new pair comes. On a different letter both just wiggle. A quick tap on
 ##           a tile makes it hop and shows its name in a little bubble (ba, ta, wau...).
 ##   Wish:   the robot's thought cloud shows a letter; each pair of it made fills a dot (2, then 3).
 ##   Grows:  each wish, new letters join (6 to start, as on the page: ba, ta, wau, sin, kaf, pa; then 3 more each time),
-##           a new look for the classroom, and the first two times something to play with: a letter box (tap it: a new
+##           a new look for the house (its mat and wood), more things on its floor, and the first two times something to play with: a letter box (tap it: a new
 ##           pair pops out) and a chalkboard (drop a tile on it: the robot writes it big in chalk, with its name).
 ## Never stuck: a pair of the wished letter is always on the table (a new one comes with every pair made), and every
 ## tile has its partner.
@@ -24,9 +24,20 @@ const MATCH_R := 84.0          # a tile let go this near another one is put on i
 const PAIR_SECONDS := 0.45     # a pair glides together this long, then flies to the robot
 const NAME_SECONDS := 1.6
 const TINT := Color("2f8f7a")
-## The classroom's looks: [table cloth, the band near the rim].
-const LOOKS := [[Color("eef3e6"), Color("d7e6cf")], [Color("f6eedf"), Color("e8d6b9")], [Color("e7eff6"), Color("cddfee")],
-	[Color("f8e9e4"), Color("efd2c8")], [Color("efeaf6"), Color("dcd3ec")]]
+## The house (the user, 31 Dec 2026, picked "inside a wooden Terengganu house: plank floor, a songket mat in the middle
+## where the letter tiles lie, carved window panels round the edge"). Its looks, one per wish: [the mat's dyed colour
+## (its songket border and patterns), the gold woven in, the floor's wood, the walls' wood].
+const LOOKS := [[Color("8e3b46"), Color("e8b84a"), Color("d9b07c"), Color("8f5d3a")],
+	[Color("2f6f60"), Color("e8c05a"), Color("d6aa74"), Color("7d5a3c")],
+	[Color("3f5f8f"), Color("e9c46a"), Color("dcb583"), Color("8a603f")],
+	[Color("7a4a8a"), Color("efc75e"), Color("d2a670"), Color("7f5636")],
+	[Color("b5523b"), Color("f0cf6a"), Color("dbb27e"), Color("8c5b38")]]
+const MAT_R := 418.0            # the woven mat (tikar mengkuang) the tiles lie on
+const WALL_R := 500.0           # the middle of the carved wall band (472 to 528)
+const PLANK := 46.0
+const STRAW := Color("ecd9ab")
+## What stands on the floor round the mat, in turn: more of them as the house grows.
+const FLOOR_THINGS: Array[String] = ["cushion", "lamp", "plant", "tray", "cushion", "jar", "books", "plant"]
 const BOX_R := 54.0
 const BOARD_HALF := Vector2(92, 62)
 
@@ -99,7 +110,7 @@ func _premake() -> void:
 		items.append(_item(l[0]))
 		pics.append([_name_key(l[1]), Vector2(44, 24), _paint_name.bind(l[1])])
 	premake_pieces(items)
-	pics.append(["jh box", Vector2(60, 56), _paint_box])
+	pics.append(["jh box %d" % look, Vector2(60, 56), _paint_box])
 	pics.append(["jh board", BOARD_HALF + Vector2(8, 8), _paint_board])
 	early_pics(pics)
 
@@ -356,26 +367,169 @@ func wrong_move() -> Dictionary:
 
 func _paint_scenery() -> void:
 	var lk: Array = LOOKS[look % LOOKS.size()]
-	paint_table(lk[0], lk[1])
-	# Writing lines round the table, as in an exercise book, and a few pencils and stars by the rim.
-	for r in [200.0, 300.0]:
-		cv.draw_arc(CENTRE, r, 0, TAU, 128, Color(lk[1], 0.7), 2.0)
-	for k in 8:
-		var a := k * TAU / 8.0 + 0.2
+	_paint_floor(lk[2])
+	_paint_mat(lk[0], lk[1])
+	_paint_floor_things(lk[0], lk[1])
+	_paint_wall(lk[3], lk[1])
+	paint_rim()
+
+
+## The plank floor: long boards side by side, their seams, staggered board ends with two nails each.
+func _paint_floor(wood: Color) -> void:
+	cv.draw_circle(CENTRE, TABLE_R, wood)
+	var i := 0
+	var y := -TABLE_R
+	while y < TABLE_R:
+		TerengganuArt.disc_band(cv, CENTRE, TABLE_R, y, y + PLANK, wood.darkened(0.045 * ((i * 5) % 3)))
+		var half := sqrt(maxf(0.0, TABLE_R * TABLE_R - y * y))
+		cv.draw_line(CENTRE + Vector2(-half, y), CENTRE + Vector2(half, y), wood.darkened(0.2), 2.0)
+		var x := -TABLE_R + fmod(i * 173.0, 260.0)
+		var room := sqrt(maxf(0.0, TABLE_R * TABLE_R - pow(y + PLANK / 2.0, 2.0)))
+		while x < TABLE_R:
+			if absf(x) < room - 20.0:
+				cv.draw_line(CENTRE + Vector2(x, y + 1), CENTRE + Vector2(x, y + PLANK - 1), wood.darkened(0.16), 2.0)
+				for ny in [y + 9.0, y + PLANK - 9.0]:
+					cv.draw_circle(CENTRE + Vector2(x - 7, ny), 2.0, wood.darkened(0.28))
+					cv.draw_circle(CENTRE + Vector2(x + 7, ny), 2.0, wood.darkened(0.28))
+			x += 260.0
+		y += PLANK
+		i += 1
+
+
+## The woven mat: straw strips crossing, a dyed pattern of diamonds, a star under the robot and a songket border.
+func _paint_mat(dye: Color, gold: Color) -> void:
+	cv.draw_circle(CENTRE + Vector2(0, 7), MAT_R + 4.0, Color(0, 0, 0, 0.08))
+	cv.draw_circle(CENTRE, MAT_R, STRAW)
+	var weave := 14.0
+	for d in [Vector2(1, 1).normalized(), Vector2(1, -1).normalized()]:
+		var n: Vector2 = d.orthogonal()
+		var k := 0
+		var o := -MAT_R
+		while o < MAT_R - weave:
+			if k % 2 == 0:
+				var m := o + weave / 2.0
+				var half := sqrt(maxf(0.0, MAT_R * MAT_R - pow(absf(m) + weave / 2.0, 2.0)))
+				if half > 4.0:
+					cv.draw_line(CENTRE + n * m - d * half, CENTRE + n * m + d * half, Color(STRAW.darkened(0.09), 0.6), weave * 0.86)
+			o += weave
+			k += 1
+	var soft := Color(dye, 0.32)
+	for ring in [[178.0, 24, 9.0], [352.0, 44, 8.0]]:   # rows of dyed diamonds
+		for j in int(ring[1]):
+			var a: float = j * TAU / ring[1]
+			var c: Vector2 = CENTRE + Vector2.from_angle(a) * ring[0]
+			var u: Vector2 = Vector2.from_angle(a) * ring[2]
+			var v: Vector2 = u.orthogonal() * 0.8
+			cv.draw_colored_polygon(PackedVector2Array([c - u, c + v, c + u, c - v]), soft)
+	for ring_r in [160.0, 196.0, 334.0, 370.0]:
+		cv.draw_arc(CENTRE, ring_r, 0, TAU, 128, Color(dye, 0.22), 4.0)
+	# A woven flower round the robot: eight petals in the dye, a gold ring.
+	cv.draw_circle(CENTRE, 134.0, Color(dye, 0.1))
+	for j in 8:
+		var a := j * TAU / 8.0
+		var petal := Transform2D(a, CENTRE + Vector2.from_angle(a) * 112.0)
+		cv.draw_colored_polygon(petal * TerengganuArt.lens(26.0, 12.0, 10), Color(dye, 0.26))
+	cv.draw_arc(CENTRE, 134.0, 0, TAU, 96, Color(gold, 0.7), 3.0)
+	TerengganuArt.songket_ring(cv, CENTRE, MAT_R - 16.0, 30.0, dye, gold, 72)
+	cv.draw_arc(CENTRE, MAT_R, 0, TAU, 160, STRAW.darkened(0.3), 4.0)
+
+
+## The carved wall round the room: panels with a carved flower each, and barred windows onto the garden.
+func _paint_wall(wall: Color, gold: Color) -> void:
+	cv.draw_arc(CENTRE, 466.0, 0, TAU, 160, Color(0, 0, 0, 0.07), 14.0)   # its shadow on the floor
+	cv.draw_arc(CENTRE, WALL_R, 0, TAU, 160, wall, 56.0)
+	var windows: Array[float] = []
+	for k in 6:
+		windows.append(PI / 6.0 + k * TAU / 6.0)
+	var n := 48
+	for k in n:
+		var a0 := k * TAU / n
+		var mid := a0 + TAU / n / 2.0
+		var near_window := false
+		for w in windows:
+			near_window = near_window or absf(angle_difference(mid, w)) < 0.1
+		if near_window:
+			continue
+		cv.draw_arc(CENTRE, WALL_R, a0 + 0.014, a0 + TAU / n - 0.014, 6, wall.lightened(0.13), 42.0)
+		var c := CENTRE + Vector2.from_angle(mid) * WALL_R
+		for j in 4:
+			cv.draw_circle(c + Vector2.from_angle(mid + j * PI / 2.0 + PI / 4.0) * 6.5, 4.5, wall.darkened(0.1))
+		cv.draw_circle(c, 3.5, gold.darkened(0.08))
+	for w in windows:
+		cv.draw_arc(CENTRE, WALL_R, w - 0.085, w + 0.085, 10, TerengganuArt.GRASS, 46.0)   # the garden outside
+		cv.draw_arc(CENTRE, 512.0, w - 0.07, w - 0.01, 6, TerengganuArt.LEAF, 16.0)
+		cv.draw_arc(CENTRE, 508.0, w + 0.02, w + 0.075, 6, TerengganuArt.LEAF_LIGHT, 18.0)
+		for b in [-0.045, 0.0, 0.045]:   # the window bars
+			cv.draw_line(CENTRE + Vector2.from_angle(w + b) * 477.0, CENTRE + Vector2.from_angle(w + b) * 523.0, wall, 4.0)
+		cv.draw_arc(CENTRE, 474.0, w - 0.09, w + 0.09, 10, gold.darkened(0.15), 5.0)   # the sill
+	cv.draw_arc(CENTRE, 472.0, 0, TAU, 160, wall.darkened(0.2), 3.0)
+
+
+## Things on the floor round the mat, upright for the nearest kid, never where a toy stands.
+func _paint_floor_things(dye: Color, gold: Color) -> void:
+	var count := 4 + mini(grow, 4)
+	for k in count:
+		var a := k * TAU / count + 0.42
 		var near_toy := false
 		for name in toys:
-			near_toy = near_toy or absf(angle_difference(a, (toys[name]["pos"] - CENTRE).angle())) < 0.4
+			near_toy = near_toy or absf(angle_difference(a, (toys[name]["pos"] - CENTRE).angle())) < 0.36
 		if near_toy:
 			continue
-		var p := CENTRE + Vector2.from_angle(a) * 470.0
-		cv.draw_set_transform(p, a + PI / 2.0, Vector2.ONE)
-		if k % 2 == 0:
-			cv.draw_rect(Rect2(-26, -5, 44, 10), Color("f2c14e"))   # a pencil
-			cv.draw_colored_polygon(PackedVector2Array([Vector2(18, -5), Vector2(30, 0), Vector2(18, 5)]), Color("e8c9a0"))
-			cv.draw_rect(Rect2(-32, -5, 6, 10), Color("e27d8c"))
-		else:
-			Things.draw(cv, Things.plain("star", Color("f7d46b")), Vector2.ZERO, 10.0)
-		cv.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+		var p := CENTRE + Vector2.from_angle(a) * 444.0
+		_paint_floor_thing(FLOOR_THINGS[k % FLOOR_THINGS.size()], p, facing(p), dye, gold)
+
+
+func _paint_floor_thing(kind: String, p: Vector2, rot: float, dye: Color, gold: Color) -> void:
+	var xf := Transform2D(rot, p)
+	var brass := Color("d9a441")
+	match kind:
+		"cushion":   # a bantal covered in songket, gold tassels at its corners
+			cv.draw_colored_polygon(xf * PackedVector2Array([Vector2(-26, -10), Vector2(30, -10), Vector2(30, 18), Vector2(-26, 18)]),
+				Color(0, 0, 0, 0.08))
+			TerengganuArt.songket_strip(cv, xf, Rect2(-30, -14, 60, 28), dye, gold)
+			for c in [Vector2(-30, -14), Vector2(30, -14), Vector2(30, 14), Vector2(-30, 14)]:
+				cv.draw_circle(xf * c, 4.0, gold)
+		"lamp":   # a brass oil lamp (pelita), its flame glowing
+			cv.draw_circle(p + Vector2(3, 5), 17.0, Color(0, 0, 0, 0.08))
+			cv.draw_circle(p, 24.0, Color(1.0, 0.88, 0.5, 0.18))
+			cv.draw_circle(p, 16.0, brass)
+			cv.draw_arc(p, 16.0, 0, TAU, 24, brass.darkened(0.25), 2.5)
+			cv.draw_circle(p, 9.0, Color(1.0, 0.98, 0.9, 0.85))
+			cv.draw_circle(p, 4.5, Color("f2a649"))
+			cv.draw_circle(p, 2.0, Color("fff2b8"))
+		"plant":   # a leafy plant in a clay pot
+			cv.draw_circle(p + Vector2(4, 6), 20.0, Color(0, 0, 0, 0.08))
+			cv.draw_circle(p, 18.0, Color("c4704a"))
+			cv.draw_circle(p, 13.0, Color("7a5236"))
+			for j in 7:
+				var leaf := TerengganuArt.lens(13.0, 5.0, 8)
+				var lx := Transform2D(j * TAU / 7.0 + 0.3, p + Vector2.from_angle(j * TAU / 7.0 + 0.3) * 12.0)
+				cv.draw_colored_polygon(lx * leaf, TerengganuArt.LEAF if j % 2 == 0 else TerengganuArt.LEAF_LIGHT)
+		"tray":   # a brass tray (dulang) with two cups of tea and kuih
+			cv.draw_circle(p + Vector2(3, 5), 26.0, Color(0, 0, 0, 0.08))
+			cv.draw_circle(p, 26.0, brass)
+			cv.draw_circle(p, 21.0, brass.lightened(0.18))
+			for c in [Vector2(-10, -6), Vector2(10, -6)]:
+				cv.draw_circle(xf * c, 7.0, Color("fffaf2"))
+				cv.draw_circle(xf * c, 4.5, Color("a8713f"))
+			for j in 3:
+				var c := xf * Vector2(-8 + j * 8, 10)
+				cv.draw_rect(Rect2(c - Vector2(3.5, 3.5), Vector2(7, 7)), [Color("8cc084"), Color("f2b7c6"), Color("f7d46b")][j])
+		"jar":   # a clay water jar (tempayan) with its lid
+			cv.draw_circle(p + Vector2(4, 6), 21.0, Color(0, 0, 0, 0.08))
+			cv.draw_circle(p, 21.0, Color("9a6040"))
+			cv.draw_circle(p, 14.0, Color("b5764e"))
+			cv.draw_circle(p, 9.0, Color("8a5a36"))
+			cv.draw_circle(p + Vector2(-6, -6), 4.0, Color(1, 1, 1, 0.25))
+		"books":   # two books, one on the other
+			for j in 2:
+				var bx := Transform2D(rot + 0.25 - j * 0.4, p + Vector2(j * 4.0, -j * 4.0))
+				var col: Color = [dye, Color("6fb7c4")][j]
+				cv.draw_colored_polygon(bx * PackedVector2Array([Vector2(-18, -13), Vector2(18, -13), Vector2(18, 13), Vector2(-18, 13)]),
+					col)
+				cv.draw_colored_polygon(bx * PackedVector2Array([Vector2(-15, -10), Vector2(15, -10), Vector2(15, 10), Vector2(-15, 10)]),
+					Color("fffaf2"))
+				cv.draw_line(bx * Vector2(0, -10), bx * Vector2(0, 10), col, 2.0)
 
 
 func _draw_play() -> void:
@@ -383,7 +537,7 @@ func _draw_play() -> void:
 		var b: Dictionary = toys["box"]
 		var s := toy_scale("box")
 		var hop := sin(box_t / 0.6 * PI) * 10.0 if box_t > 0.0 else 0.0
-		Stamp.draw(cv, "jh box", Vector2(60, 56), _stamp_paint.bind(_paint_box), b["pos"] + Vector2(0, -hop).rotated(b["rot"]),
+		Stamp.draw(cv, "jh box %d" % look, Vector2(60, 56), _stamp_paint.bind(_paint_box), b["pos"] + Vector2(0, -hop).rotated(b["rot"]),
 			b["rot"], Color.WHITE, Vector2.ONE * s)
 	if toys.has("board"):
 		var b: Dictionary = toys["board"]
@@ -399,9 +553,15 @@ func _draw_play() -> void:
 
 
 func _paint_box() -> void:
+	var lk: Array = LOOKS[look % LOOKS.size()]
 	cv.draw_rect(Rect2(-50, -20, 100, 62), Color(0, 0, 0, 0.06))
-	cv.draw_rect(Rect2(-48, -26, 96, 64), Color("c98f58"))
-	cv.draw_rect(Rect2(-52, -38, 104, 16), Color("e0aa72"))   # the lid
+	cv.draw_rect(Rect2(-48, -26, 96, 64), Color("b07a48"))
+	cv.draw_rect(Rect2(-42, -18, 84, 50), Color("c98f58"))
+	for x in [-24.0, 0.0, 24.0]:   # carved flowers on its front
+		for j in 4:
+			cv.draw_circle(Vector2(x, 16) + Vector2.from_angle(j * PI / 2.0 + PI / 4.0) * 5.0, 3.5, Color("a9724a"))
+		cv.draw_circle(Vector2(x, 16), 2.5, TerengganuArt.GOLD)
+	TerengganuArt.songket_strip(cv, Transform2D.IDENTITY, Rect2(-52, -38, 104, 16), lk[0], lk[1])   # the lid
 	for k in 3:   # letters peeking out
 		var c := Vector2(-30 + 30 * k, -40)
 		cv.draw_rect(Rect2(c - Vector2(13, 13), Vector2(26, 26)), CREAM)
@@ -412,6 +572,8 @@ func _paint_box() -> void:
 func _paint_board() -> void:
 	cv.draw_rect(Rect2(-BOARD_HALF + Vector2(3, 5), BOARD_HALF * 2.0), Color(0, 0, 0, 0.08))
 	cv.draw_rect(Rect2(-BOARD_HALF, BOARD_HALF * 2.0), Color("b98552"))
+	for c in [Vector2(-1, -1), Vector2(1, -1), Vector2(1, 1), Vector2(-1, 1)]:   # gold corners
+		cv.draw_circle(c * (BOARD_HALF - Vector2(4, 4)), 4.0, TerengganuArt.GOLD)
 	cv.draw_rect(Rect2(-BOARD_HALF + Vector2(8, 8), BOARD_HALF * 2.0 - Vector2(16, 16)), Color("3d6b5a"))
 	cv.draw_rect(Rect2(Vector2(BOARD_HALF.x - 40, BOARD_HALF.y - 14), Vector2(22, 6)), Color("f3efe2"))   # a chalk
 

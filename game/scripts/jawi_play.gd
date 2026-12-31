@@ -387,6 +387,11 @@ func _paint_wish(pic: String, done: int, total: int) -> void:
 func paint_table(cloth: Color, edge: Color) -> void:
 	cv.draw_circle(CENTRE, TABLE_R, cloth)
 	cv.draw_arc(CENTRE, 470.0, 0, TAU, 128, edge, 26.0)
+	paint_rim()
+
+
+## The table's wooden rim, as in every world.
+func paint_rim() -> void:
 	for i in 48:
 		var a0 := i * TAU / 48.0
 		cv.draw_arc(CENTRE, TABLE_R - 10.0, a0, a0 + TAU / 48.0 + 0.005, 6, Color("e0bf94") if i % 2 == 0 else Color("d8b488"), 20.0)

@@ -47,7 +47,9 @@ const JAWI_TEXT := {
 	"ms": {"huruf": "Huruf Jawi", "padan": "Pasar Payang", "susun": "Pantai Batu Buruk"},
 	"zh": {"huruf": "爪夷字母", "padan": "巴刹配对", "susun": "海边拼字"},
 }
-const JAWI_TILE := 92.0
+const JAWI_TILE := 104.0     # the Jawi side's three landmarks: bigger, a little further out, their titles outside them
+const JAWI_R := 234.0
+const JAWI_TITLE_R := 366.0
 ## Which menu shows: "ai" (WORLDS, two rings) or "jawi" (JAWI_WORLDS), as picked on the start screen. Static, so the
 ## house buttons in a game come back to the same menu.
 static var side := "ai"
@@ -162,6 +164,9 @@ func _ready() -> void:
 		_wobble.append(0.0)
 	_bg = Baked.new(_paint_background)
 	_bg.ring = Vector2(0.0, 548.0)   # only the round table: the corners are off the round screen (GPU time)
+	if side == "jawi" and not PixelScreen.on:   # under the turning map (_rings) only the middle and the rim show
+		_bg.ring = Vector2(0.0, MAP_IN + 4.0)
+		_bg.ring_also = Vector2(MAP_OUT - 4.0, 548.0)
 	_bg.show_behind_parent = true   # under the clouds and birds (the menu's own drawing)
 	add_child(_bg)
 	if PixelScreen.on:
@@ -173,13 +178,15 @@ func _ready() -> void:
 		# and wobble), out to the outer titles, which curve outside the outer bubbles (OUTER_TITLE_R): every pixel shown
 		# costs GPU time on the table, see-through ones too.
 		_rings.ring = Vector2(INNER_R - INNER_TILE - 16.0, OUTER_TITLE_R + 12.0)
+		if side == "jawi":   # the map turns with the landmarks, from the robot's cloud out to the rim
+			_rings.ring = Vector2(MAP_IN, MAP_OUT)
 		_rings.ring_centre = CENTRE
 		add_child(_rings)
 	if PixelScreen.on:
 		_titles = Baked.new(_paint_titles, Rect2(0, 0, 1080, 1080), CENTRE)
 		# Only the two thin bands the words are in (letters stand on the baseline, towards the middle): it is drawn at
 		# the screen's full size, and every pixel shown costs GPU time on the table.
-		_titles.ring = Vector2(TITLE_R - TITLE_SIZE - 10.0, TITLE_R + 12.0)
+		_titles.ring = Vector2(title_r() - TITLE_SIZE - 10.0, title_r() + 12.0)
 		_titles.ring_also = Vector2(OUTER_TITLE_R - OUTER_TITLE_SIZE - 10.0, OUTER_TITLE_R + 12.0)
 		_titles.ring_centre = CENTRE
 		var tm := ShaderMaterial.new()
@@ -225,10 +232,17 @@ static func add_chinese_font() -> void:
 
 ## Where tile `i` is when the rings have turned by `turn`.
 static func ring_pos(i: int, turn := 0.0) -> Vector2:
+	if side == "jawi":
+		return CENTRE + Vector2.from_angle(INNER_START + turn + i * TAU / inner_count()) * JAWI_R
 	if i < inner_count():
 		return CENTRE + Vector2.from_angle(INNER_START + turn + i * TAU / inner_count()) * INNER_R
 	var outer := worlds().size() - inner_count()
 	return CENTRE + Vector2.from_angle(OUTER_START + turn + (i - inner_count()) * TAU / outer) * OUTER_R
+
+
+## The inner titles' baseline (the Jawi side's are further out, past its bigger landmarks).
+static func title_r() -> float:
+	return JAWI_TITLE_R if side == "jawi" else TITLE_R
 
 
 static func tile_r(i: int) -> float:
@@ -415,10 +429,24 @@ const SKY_MIDDLE := Color("f8f1e6")
 
 ## The menu's own drawing, between the background and the rings: the drifting clouds and gliding birds.
 func _draw() -> void:
-	for c in CLOUDS:
-		_draw_cloud(self, c[0] + 4.0 * sin(_time * 0.4 + c[1] * 3.0), c[1] + _time * CLOUD_SPEED, c[2])
-	for b in BIRDS:
-		_draw_bird(self, b[0], b[1] + _time * BIRD_SPEED, b[1])
+	if side != "jawi":   # (the Jawi side's map covers the whole table: its kites and birds fly in _fx, over it)
+		for c in CLOUDS:
+			_draw_cloud(self, c[0] + 4.0 * sin(_time * 0.4 + c[1] * 3.0), c[1] + _time * CLOUD_SPEED, c[2])
+		for b in BIRDS:
+			_draw_bird(self, b[0], b[1] + _time * BIRD_SPEED, b[1])
+
+
+## The Jawi side: wau kites drifting slowly round over the map, and the birds.
+func _draw_sky(ci: CanvasItem) -> void:
+	if side == "jawi":
+		for k in KITES.size():
+			var c: Array = KITES[k]
+			var a: float = c[1] + _time * CLOUD_SPEED
+			var p: Vector2 = CENTRE + Vector2.from_angle(a) * (c[0] + 5.0 * sin(_time * 0.5 + k * 2.0))
+			Stamp.draw(ci, "menu wau %d" % k, Vector2(84, 74), _paint_wau.bind(k), p, a - PI / 2.0 + 0.12 * sin(_time * 0.7 + k),
+				Color.WHITE, Vector2.ONE * c[2])
+		for b in [[430.0, 0.8], [505.0, 3.0], [445.0, 4.9]]:   # (out past the landmarks and their titles)
+			_draw_bird(ci, b[0], b[1] + _time * BIRD_SPEED, b[1])
 
 
 ## The parts that never change (baked once into _bg).
@@ -430,8 +458,12 @@ func _paint_background(ci: CanvasItem) -> void:
 	for i in 48:   # the wooden rim, as in the levels
 		var a0 := i * TAU / 48.0
 		ci.draw_arc(CENTRE, TABLE_R - 10.0, a0, a0 + TAU / 48.0 + 0.005, 6, Color("e0bf94") if i % 2 == 0 else Color("d8b488"), 20.0)
+	if side == "jawi":
+		if PixelScreen.on:
+			_paint_map(ci)   # (the pixel look has no turning picture: the map stays still and the landmarks glide)
+		return   # (the map draws the robot's cloud too)
 	# Trails of little bubbles along the two rings the worlds float round.
-	for ring in ([[INNER_R, 60]] if side == "jawi" else [[INNER_R, 60], [OUTER_R, 96]]):
+	for ring in [[INNER_R, 60], [OUTER_R, 96]]:
 		for j in ring[1]:
 			ci.draw_circle(CENTRE + Vector2.from_angle(j * TAU / ring[1]) * ring[0], 3.5, Color(1, 1, 1, 0.6))
 	# The robot's cloud: a puffy ring it sits on.
@@ -443,6 +475,8 @@ func _paint_background(ci: CanvasItem) -> void:
 ## Every bubble and title that isn't moving on its own, unturned (baked into _rings, which turns them all). With the
 ## pixel look, the titles are in _titles instead.
 func _paint_rings(ci: CanvasItem) -> void:
+	if side == "jawi":
+		_paint_map(ci)
 	for i in worlds().size():
 		if not _live.has(i):
 			_draw_tile(ci, i, 0.0, 1 if _titles != null else 0)
@@ -501,6 +535,7 @@ func _rebake_rings() -> void:
 ## Drawn every frame above the rings: bubbles squishing or wobbling (their titles too, unless _titles has them), and
 ## tap ripples.
 func _draw_fx(ci: CanvasItem) -> void:
+	_draw_sky(ci)
 	var tiles: Array = _live.duplicate()
 	tiles.append_array(_leaving.keys())
 	for i in tiles:
@@ -673,6 +708,21 @@ func _paint_bubble(ci: CanvasItem, i: int) -> void:
 func _paint_face(ci: CanvasItem, i: int) -> void:
 	var r := tile_r(i)
 	var font := ThemeDB.fallback_font
+	if side == "jawi" and is_ready(i):
+		# A Jawi game: its landmark (TerengganuArt), framed in its theme's colour.
+		var ring: Color = THEME_RIM.get(worlds()[i]["id"], Color("9cc9e8"))
+		ci.draw_circle(Vector2.ZERO, r, Color("fffaf2"))
+		match worlds()[i]["id"]:
+			"huruf":
+				TerengganuArt.house_front(ci, r - 8.0)
+			"padan":
+				TerengganuArt.market_front(ci, r - 8.0)
+			"susun":
+				TerengganuArt.beach_front(ci, r - 8.0)
+		ci.draw_arc(Vector2.ZERO, r - 4, 0, TAU, 64, ring, 9.0)
+		ci.draw_arc(Vector2.ZERO, r - 9.5, 0, TAU, 64, Color(1, 1, 1, 0.75), 2.5)
+		ci.draw_arc(Vector2.ZERO, r - 15, -2.55, -1.75, 16, Color(1, 1, 1, 0.7), 5.0)   # shine
+		return
 	if is_ready(i):
 		# A world you can play: a cream bubble with a rim in its theme's colour, a shine and its picture.
 		var rim: Color = THEME_RIM.get(worlds()[i]["id"], Color("9cc9e8"))
@@ -706,7 +756,23 @@ func _draw_title(ci: CanvasItem, i: int, p: Vector2) -> void:
 		while size > least and font.get_string_size(title, HORIZONTAL_ALIGNMENT_LEFT, -1, size).x > widest:
 			size -= 1
 		var col := Color("4a3b33") if is_ready(i) else Color("a3958a")
-		_arc_text(ci, title, TITLE_R if inner else OUTER_TITLE_R, (p - CENTRE).angle(), size, col)
+		if side == "jawi":   # on the map, each title is on a cream ribbon, so it reads over land and sea
+			var line := TextLine.new()
+			line.add_string(title, font, size)
+			var rr := title_r() - size * 0.36
+			var half := (line.get_line_width() / 2.0 + 18.0) / rr
+			var mid := (p - CENTRE).angle()
+			var wide := size + 16.0
+			var rim: Color = THEME_RIM.get(worlds()[i]["id"], Color("9cc9e8"))
+			for pass_ in 2:
+				var c := Color(0, 0, 0, 0.08) if pass_ == 0 else Color("fffaf2")
+				var at := CENTRE + Vector2.from_angle(mid) * (3.0 if pass_ == 0 else 0.0)
+				ci.draw_arc(at, rr, mid - half, mid + half, 32, c, wide)
+				for e in [mid - half, mid + half]:
+					ci.draw_circle(at + Vector2.from_angle(e) * rr, wide / 2.0, c)
+			for e in [-1.0, 1.0]:
+				ci.draw_arc(CENTRE, rr + e * (wide / 2.0 - 3.0), mid - half, mid + half, 32, Color(rim, 0.55), 2.5)
+		_arc_text(ci, title, title_r() if inner else OUTER_TITLE_R, (p - CENTRE).angle(), size, col)
 
 
 ## `text` bent along the circle of `radius` around CENTRE, centred on `angle`, upright for the player at the
@@ -925,6 +991,152 @@ func _draw_icon(ci: CanvasItem, id: String) -> void:
 			ci.draw_line(Vector2(8, 4), Vector2(-4, -12), Color("8fa8e0"), 5.0)
 			ci.draw_arc(Vector2(23, -4), 11.0, PI, TAU, 12, Color("6f8fc4"), 4.0)
 			Items._ellipse(ci, Vector2(-8, -1), 3.0, 4.5, Color("9cc9e8"))
+
+# ---------------------------------------------------------------- the Jawi side's map of Terengganu
+# The user, 31 Dec 2026: the Jawi menu "doesnt seem impressive as the 15 worlds"; picked: a Terengganu map, the three
+# games as landmarks on it. A kampung with paddy fields and wooden houses (by the Huruf Jawi house), the town across
+# the river (by Pasar Payang) and the sea at Batu Buruk with fishing boats (by the beach). It is baked with the
+# landmarks (_rings) and turns with them, slowly, like the AI side's rings; wau kites drift round over it.
+
+const MAP_IN := 100.0     # the map: from under the robot's cloud ...
+const MAP_OUT := 522.0    # ... to the wooden rim
+const MAP_LAND := Color("d3e7b6")
+## Kites: [distance from the centre, where it starts (radians), size].
+const KITES := [[468.0, 0.6, 0.62], [458.0, 2.8, 0.56], [474.0, 4.7, 0.6]]
+const KITE_COLS := [[Color("df5454"), Color("f7d46b")], [Color("2f8f7a"), Color("f2c45a")], [Color("4f7fc4"), Color("f6b48f")]]
+
+
+## The landmark angle of Jawi game `i` when the map is unturned.
+static func map_angle(i: int) -> float:
+	return INNER_START + i * TAU / JAWI_WORLDS.size()
+
+
+func _paint_map(ci: CanvasItem) -> void:
+	var a_h := map_angle(0)   # Huruf Jawi: the kampung
+	var a_p := map_angle(1)   # Pasar Payang: the town by the river
+	var a_s := map_angle(2)   # Batu Buruk: the sea
+	ci.draw_circle(CENTRE, MAP_OUT + 2.0, MAP_LAND)
+	for j in 30:   # soft patches in the grass
+		var p := CENTRE + Vector2.from_angle(j * 2.39) * (150.0 + fmod(j * 97.0, 360.0))
+		ci.draw_circle(p, 22.0 + fmod(j * 13.0, 24.0), MAP_LAND.darkened(0.035) if j % 2 == 0 else MAP_LAND.lightened(0.06))
+	# The kampung: paddy fields, wooden houses, trees and palms.
+	for j in 6:
+		var a := a_h - 0.72 + j * 0.29
+		TerengganuArt.paddy(ci, CENTRE + Vector2.from_angle(a) * (452.0 + 22.0 * (j % 2)), a + PI / 2.0, 74.0, 46.0,
+			Color("a9cf7c") if j % 2 == 0 else Color("bcdc8c"))
+	for h in [[392.0, a_h - 0.62], [418.0, a_h - 0.3], [412.0, a_h + 0.34], [404.0, a_h + 0.72], [500.0, a_h + 0.98]]:
+		TerengganuArt.house_roof(ci, CENTRE + Vector2.from_angle(h[1]) * h[0], h[1] + PI / 2.0, 0.55,
+			TerengganuArt.ROOF if int(h[0]) % 2 == 0 else Color("a8613f"))
+	for t in [[350.0, a_h - 0.85], [330.0, a_h + 0.62], [418.0, a_h + 0.02], [500.0, a_h - 1.0], [372.0, a_h + 0.95],
+			[300.0, a_h - 0.55]]:
+		TerengganuArt.tree(ci, CENTRE + Vector2.from_angle(t[1]) * t[0], 0.9)
+	# The road round the landmarks, and two that go out to the rim (one over the river, on a bridge).
+	var road := Color("efe2c4")
+	ci.draw_arc(CENTRE, JAWI_R, 0, TAU, 160, road.darkened(0.08), 34.0)
+	ci.draw_arc(CENTRE, JAWI_R, 0, TAU, 160, road, 28.0)
+	for a in [a_p - 0.62, a_h - 1.05]:
+		var from := CENTRE + Vector2.from_angle(a) * (JAWI_R + 10.0)
+		var to := CENTRE + Vector2.from_angle(a) * (MAP_OUT + 4.0)
+		ci.draw_line(from, to, road.darkened(0.08), 26.0)
+		ci.draw_line(from, to, road, 20.0)
+	for j in 64:   # the road's dashed middle line
+		var a := j * TAU / 64.0
+		ci.draw_arc(CENTRE, JAWI_R, a, a + TAU / 160.0, 3, Color(1, 1, 1, 0.8), 2.5)
+	# The river: in from the rim, round behind the market, out into the sea.
+	var river := PackedVector2Array()
+	for j in 41:
+		var t := j / 40.0
+		var a := lerpf(a_p - 1.0, a_p + 1.08, t)
+		var r := 404.0 + 8.0 * sin(t * 9.0)
+		r = lerpf(MAP_OUT + 8.0, r, smoothstep(0.0, 0.2, t))
+		r = lerpf(r, 505.0, smoothstep(0.78, 1.0, t))
+		river.append(CENTRE + Vector2.from_angle(a) * r)
+	ci.draw_polyline(river, Color("7fbccb"), 40.0, true)
+	ci.draw_polyline(river, TerengganuArt.SEA, 32.0, true)
+	ci.draw_polyline(river, TerengganuArt.SEA.lightened(0.2), 6.0, true)
+	var ba := a_p - 0.62   # the bridge
+	var bp := CENTRE + Vector2.from_angle(ba) * 406.0
+	var bx := Transform2D(ba, bp)
+	ci.draw_colored_polygon(bx * PackedVector2Array([Vector2(-30, -16), Vector2(30, -16), Vector2(30, 16), Vector2(-30, 16)]),
+		Color("c99a64"))
+	for e in [-1.0, 1.0]:
+		ci.draw_line(bx * Vector2(-30, e * 15), bx * Vector2(30, e * 15), TerengganuArt.WOOD_DARK, 4.0)
+	# The town across the river: rows of shophouses with tiled roofs, and a few palms.
+	var roofs := [Color("d06a4a"), Color("e08a54"), Color("c8553d"), Color("d9a05a")]
+	for j in 9:
+		var a := a_p - 0.5 + j * 0.13
+		if absf(angle_difference(a, ba)) < 0.1:
+			continue
+		for row in 2:
+			var c := CENTRE + Vector2.from_angle(a) * (456.0 + row * 42.0)
+			if (j + row * 2) % 5 == 3:
+				TerengganuArt.tree(ci, c, 0.7, TerengganuArt.LEAF_LIGHT if row == 0 else TerengganuArt.LEAF)
+				continue
+			var xf := Transform2D(a + PI / 2.0, Vector2(0.8, 0.8), 0.0, c)
+			var col: Color = roofs[(j + row) % roofs.size()]
+			ci.draw_colored_polygon(xf * PackedVector2Array([Vector2(-22, -16), Vector2(26, -12), Vector2(26, 22),
+				Vector2(-22, 18)]), TerengganuArt.SHADOW)
+			ci.draw_colored_polygon(xf * PackedVector2Array([Vector2(-24, -20), Vector2(24, -20), Vector2(24, 0),
+				Vector2(-24, 0)]), col.lightened(0.1))
+			ci.draw_colored_polygon(xf * PackedVector2Array([Vector2(-24, 0), Vector2(24, 0), Vector2(24, 18),
+				Vector2(-24, 18)]), col.darkened(0.06))
+			ci.draw_line(xf * Vector2(-24, 0), xf * Vector2(24, 0), col.darkened(0.25), 2.5)
+	for a in [a_p - 0.8, a_p + 0.66]:
+		TerengganuArt.palm(ci, CENTRE + Vector2.from_angle(a) * 330.0, a, 0.55)
+	# The sea at Batu Buruk: a bay with a wavy shore, a sandy beach, foam, boats, rocks and palms.
+	var shore := func(a: float) -> float:
+		var d := absf(angle_difference(a, a_s)) / 1.25
+		return 362.0 + 175.0 * d * d + 6.0 * sin(a * 23.0)
+	var n := 72
+	for j in n:
+		var a0 := a_s - 1.25 + j * 2.5 / n
+		var a1 := a_s - 1.25 + (j + 1) * 2.5 / n
+		var s0: float = shore.call(a0)
+		var s1: float = shore.call(a1)
+		var quad := func(r0a: float, r0b: float, r1a: float, r1b: float, col: Color):
+			if r1a - r0a < 0.5 or r1b - r0b < 0.5:
+				return   # (nothing of it on the map)
+			ci.draw_colored_polygon(PackedVector2Array([CENTRE + Vector2.from_angle(a0) * r0a, CENTRE + Vector2.from_angle(a1) * r0b,
+				CENTRE + Vector2.from_angle(a1) * r1b, CENTRE + Vector2.from_angle(a0) * r1a]), col)
+		quad.call(s0 - 42.0, s1 - 42.0, s0 + 2.0, s1 + 2.0, TerengganuArt.SAND)
+		quad.call(s0 - 8.0, s1 - 8.0, s0 + 2.0, s1 + 2.0, TerengganuArt.SAND.darkened(0.07))
+		quad.call(s0, s1, maxf(s0, MAP_OUT + 4.0), maxf(s1, MAP_OUT + 4.0), TerengganuArt.SEA)
+		quad.call(s0, s1, minf(s0 + 16.0, MAP_OUT + 4.0), minf(s1 + 16.0, MAP_OUT + 4.0), TerengganuArt.SEA.lightened(0.18))
+		var deep := 480.0
+		if s0 < deep:
+			quad.call(maxf(s0 + 60.0, deep), maxf(s1 + 60.0, deep), MAP_OUT + 4.0, MAP_OUT + 4.0, TerengganuArt.SEA.darkened(0.07))
+	var foam := PackedVector2Array()
+	for j in n + 1:
+		var a := a_s - 1.25 + j * 2.5 / n
+		foam.append(CENTRE + Vector2.from_angle(a) * (float(shore.call(a)) + 3.0))
+	ci.draw_polyline(foam, Color(1, 1, 1, 0.85), 4.0, true)
+	for w in [[430.0, a_s - 0.3], [470.0, a_s + 0.12], [450.0, a_s + 0.45], [500.0, a_s - 0.6], [415.0, a_s + 0.05],
+			[505.0, a_s + 0.75], [485.0, a_s - 0.15]]:   # little waves
+		var c: Vector2 = CENTRE + Vector2.from_angle(w[1]) * w[0]
+		var rot: float = w[1] + PI / 2.0
+		ci.draw_arc(c, 9.0, rot + PI * 1.15, rot + PI * 1.85, 8, Color(1, 1, 1, 0.65), 2.5)
+	TerengganuArt.boat(ci, CENTRE + Vector2.from_angle(a_s - 0.32) * 462.0, a_s - 0.32 + PI / 2.0 + 0.3, 0.62, Color("2f8f7a"),
+		Color("f7d46b"))
+	TerengganuArt.boat(ci, CENTRE + Vector2.from_angle(a_s + 0.3) * 474.0, a_s + 0.3 + PI / 2.0 - 0.4, 0.58, Color("df5454"),
+		Color("f2c45a"))
+	TerengganuArt.boat(ci, CENTRE + Vector2.from_angle(a_s - 0.02) * 500.0, a_s + PI / 2.0 + 0.1, 0.5, Color("4f7fc4"),
+		Color("f6b48f"))
+	TerengganuArt.rocks(ci, CENTRE + Vector2.from_angle(a_s + 0.66) * float(shore.call(a_s + 0.66)), 0.8, 1)
+	TerengganuArt.rocks(ci, CENTRE + Vector2.from_angle(a_s - 0.7) * float(shore.call(a_s - 0.7)), 0.7, 3)
+	for a in [a_s - 0.95, a_s + 0.92, a_s - 0.5, a_s + 0.52]:
+		TerengganuArt.palm(ci, CENTRE + Vector2.from_angle(a) * (float(shore.call(a)) - 40.0), a, 0.55)
+	# The robot's cloud: a puffy ring it sits on (in the middle of the map, turning with it).
+	ci.draw_circle(CENTRE, 94.0, Color("fffaf2"))
+	for j in 14:
+		ci.draw_circle(CENTRE + Vector2.from_angle(j * TAU / 14.0) * 94.0, 20.0 + 3.0 * sin(j * 2.1), Color("fffaf2"))
+
+
+## Kite `k` drifting over the map (a stamp): a wau bulan, with a little string trailing down.
+func _paint_wau(ci: CanvasItem, k: int) -> void:
+	var c: Array = KITE_COLS[k % KITE_COLS.size()]
+	ci.draw_line(Vector2(0, 54), Vector2(-10, 74), Color(0.42, 0.35, 0.31, 0.5), 2.0)
+	TerengganuArt.wau(ci, Vector2(0, 4), 0.0, 0.9, c[0], c[1])
+
 
 ## A loop drawn by hand (games 11 and 15): a slightly uneven ring.
 func _draw_loop_icon(ci: CanvasItem, at: Vector2, r: float, col: Color) -> void:

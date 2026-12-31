@@ -2,6 +2,38 @@
 
 Newest first. Each entry: what was asked, what changed, what is still open.
 
+## 31 Dec 2026: the Jawi side redrawn: a Terengganu map, a wooden house, Pasar Payang, Batu Buruk beach
+
+**Asked:** "the jawi games, menu assests designs and the map doesnt seem impressive as the 15 worlds, redesign for the
+jawi games". Picked: a Terengganu map for the menu (the games as landmarks on it), real Terengganu places for the
+three games, all at once.
+
+- `scripts/terengganu_art.gd` (`TerengganuArt`, new): one picture kit for the whole Jawi side: songket bands and
+  strips, coconut palms (from above and from the side), painted perahu boats, rocks, the wau bulan, kampung roofs,
+  trees, paddy fields, and the three landmark pictures. Static, never `draw_set_transform` (callers may have one).
+- Menu, Jawi side (`menu.gd`): the round menu is a map that turns slowly with the landmarks (drag still turns it): a
+  kampung with paddy fields and wooden houses, the town across a river with a bridge, the sea at Batu Buruk with
+  boats, rocks and palms, a road round the robot. The three buttons are bigger (`JAWI_TILE` 104 at `JAWI_R` 234) and
+  show their landmark: a stilt house with its carved gable (Huruf Jawi), the market hall with fruit stalls (Pasar
+  Payang), the beach with a boat, palm and wau (Pantai Batu Buruk). Titles sit on cream ribbons further out
+  (`JAWI_TITLE_R`). Wau kites drift slowly round over it, with the birds. The map is in the same turning picture as
+  the landmarks (`_rings`, shown from the robot's cloud to the rim); under it `_bg` shows only the middle and rim.
+- Huruf Jawi: inside a wooden house: plank floor, a woven mat (tikar) with dyed diamonds and a songket border,
+  a woven flower round the robot, carved wall panels and barred windows onto the garden, cushions, a pelita, a plant,
+  a tea tray, a jar and books on the floor (more as it grows). The letter box is a carved chest with a songket lid.
+  The 5 looks change the mat's dye and the woods.
+- Pasar Payang: a tiled market floor with a mosaic ring round the robot, a ring of striped awnings and fruit displays
+  round the rim, each stall a wooden table with a woven tray (nyiru) and its own awning, sacks, crates and a basket
+  of keropok lekor between stalls (more as it grows). Stall tables a little narrower so 6 stalls don't touch.
+- Pantai Batu Buruk: a sand island: grains of sand, wet sand, a wavy shore with foam, shallow to deep sea, rocks,
+  painted boats (more as it grows), palms, shells, a starfish and a crab between the boards, a striped towel under
+  the robot. Word boards are driftwood signs with rope ties; the wau toy is the shared wau bulan.
+- How it plays is unchanged (same pieces, places, moves). Checks: `check_play_jawi` (3 games, 1–4 players),
+  `check_menu`, `check_language`: all pass. Drawing time on the PC (drawn once per stage change, and the map again
+  when a landmark is tapped): map 1.7–1.9 ms, house 2.0–2.5, market 1.6–2.0, beach 2.3–3.0.
+- Not done: no table run. The Jawi map is a full turning disc (the AI menu shows a ring band of the same size, so
+  GPU cost should be about the same), but its speed on the table is unchecked.
+
 ## 31 Dec 2026: start screen picks AI or Jawi; three Jawi play spaces (from "Misi Jawi Terengganu")
 
 **Asked:** "when start add a select what u want to learn / AI > then go to your current game screen (rounding) / JAWI >

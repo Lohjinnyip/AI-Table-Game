@@ -37,9 +37,14 @@ const PART_R := 420.0          # the parts' band
 const SLOT := Vector2(84, 58)
 const NEW_AFTER := 1.6         # seconds a built word shows before its board takes a new one
 const TINT := Color("6fb7c4")
-## The beach's looks: [sand, sea].
-const LOOKS := [[Color("f6e6c4"), Color("9fd3dc")], [Color("f8dcc0"), Color("f0b38a")], [Color("eee7d8"), Color("b6c7d0")],
-	[Color("efe0d6"), Color("c3b1d9")], [Color("f7eac8"), Color("8fcfc0")]]
+## The beach (the user, 31 Dec 2026, picked "sand with sea and waves along one side, coconut trees, painted fishing
+## boats, shells; the word boards are signs stuck in the sand"; on a round table the sea goes all round, as an island).
+## Its looks, one per wish: [sand, sea, the towel's stripes].
+const LOOKS := [[Color("f3e3bd"), Color("8fcbd6"), Color("df5454")], [Color("f6dcc0"), Color("86c3d3"), Color("e8a93a")],
+	[Color("efe5cf"), Color("7fbccb"), Color("4f7fc4")], [Color("f2e0c8"), Color("9db8dc"), Color("6fa866")],
+	[Color("f5e6c2"), Color("8fcfc0"), Color("e58f6a")]]
+const BOATS := [[0.9, Color("2f8f7a"), Color("f7d46b")], [2.95, Color("df5454"), Color("f2c45a")],
+	[4.95, Color("4f7fc4"), Color("f6b48f")], [5.95, Color("6fa866"), Color("df5454")]]
 
 var group := "laut"
 var order: Array[String] = []
@@ -345,20 +350,88 @@ func wrong_move() -> Dictionary:
 
 func _paint_scenery() -> void:
 	var lk: Array = LOOKS[look % LOOKS.size()]
-	cv.draw_circle(CENTRE, TABLE_R, lk[0])
-	# The sea round the rim, its little waves, and shells and starfish on the sand.
-	cv.draw_arc(CENTRE, 478.0, 0, TAU, 128, lk[1], 52.0)
-	for k in 40:
-		var a := k * TAU / 40.0
-		cv.draw_arc(CENTRE + Vector2.from_angle(a) * 452.0, 12.0, a + PI * 0.15, a + PI * 0.85, 8,
-			Color(1, 1, 1, 0.55), 3.0)
-	for k in 7:
-		var a := k * TAU / 7.0 + 0.35
-		var p := CENTRE + Vector2.from_angle(a) * (150.0 + 30.0 * (k % 2))
-		Things.draw(cv, Things.plain("starfish" if k % 2 == 0 else "shell"), p, 11.0)
-	for i in 48:
-		var a0 := i * TAU / 48.0
-		cv.draw_arc(CENTRE, TABLE_R - 10.0, a0, a0 + TAU / 48.0 + 0.005, 6, Color("e0bf94") if i % 2 == 0 else Color("d8b488"), 20.0)
+	var sand: Color = lk[0]
+	var sea: Color = lk[1]
+	cv.draw_circle(CENTRE, TABLE_R, sand)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 11
+	for j in 420:   # grains of sand
+		var p := CENTRE + Vector2.from_angle(rng.randf() * TAU) * sqrt(rng.randf()) * 440.0
+		cv.draw_circle(p, rng.randf_range(1.2, 2.4), sand.darkened(0.09) if j % 3 else sand.lightened(0.25))
+	_paint_sea(sand, sea)
+	_paint_towel(lk[2])
+	var kinds := ["shell", "starfish", "crab", "shell", "starfish", "shell"]
+	var n := board_count()
+	for j in mini(2 * n, 3 + grow):   # shells, starfish and a crab in the gaps between the boards
+		var a := -PI / 2.0 + (j / 2) * TAU / n + (0.0 if j % 2 == 0 else 0.12)
+		if j % 2 == 0 and absf(angle_difference(a, -PI / 2.0)) < 0.45:
+			continue   # (the wish cloud is there)
+		var p := CENTRE + Vector2.from_angle(a) * (165.0 if j % 2 == 0 else 378.0)
+		cv.draw_set_transform(p, facing(p) + 0.4 * sin(j * 2.0), Vector2.ONE)
+		Things.draw(cv, Things.plain(kinds[j % kinds.size()]), Vector2.ZERO, 13.0 if kinds[j % kinds.size()] != "crab" else 16.0)
+		cv.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+	for a in [0.35, 2.25, 3.65, 5.35]:   # coconut palms along the shore
+		var near_toy := false
+		for name in toys:
+			near_toy = near_toy or absf(angle_difference(a, (toys[name]["pos"] - CENTRE).angle())) < 0.35
+		if not near_toy:
+			TerengganuArt.palm(cv, CENTRE + Vector2.from_angle(a) * 470.0, a, 0.8)
+	paint_rim()
+
+
+## The shore round the island: wet sand, foam, the sea from shallow to deep, the rocks of Batu Buruk and painted
+## fishing boats.
+func _paint_sea(sand: Color, sea: Color) -> void:
+	var n := 120
+	var shore := func(a: float) -> float:
+		return 458.0 + 8.0 * sin(a * 7.0) + 5.0 * sin(a * 3.0 + 1.0)
+	var edge := TABLE_R + 2.0
+	for j in n:
+		var a0 := j * TAU / n
+		var a1 := (j + 1) * TAU / n + 0.002
+		var s0: float = shore.call(a0)
+		var s1: float = shore.call(a1)
+		var quad := func(r0a: float, r0b: float, r1a: float, r1b: float, col: Color):
+			cv.draw_colored_polygon(PackedVector2Array([CENTRE + Vector2.from_angle(a0) * r0a, CENTRE + Vector2.from_angle(a1) * r0b,
+				CENTRE + Vector2.from_angle(a1) * r1b, CENTRE + Vector2.from_angle(a0) * r1a]), col)
+		quad.call(s0 - 22.0, s1 - 22.0, s0, s1, sand.darkened(0.07))
+		quad.call(s0, s1, edge, edge, sea)
+		quad.call(s0, s1, s0 + 16.0, s1 + 16.0, sea.lightened(0.22))
+		quad.call(maxf(s0 + 44.0, 500.0), maxf(s1 + 44.0, 500.0), edge, edge, sea.darkened(0.08))
+	var foam := PackedVector2Array()
+	for j in n + 1:
+		var a := j * TAU / n
+		foam.append(CENTRE + Vector2.from_angle(a) * (float(shore.call(a)) + 2.0))
+	cv.draw_polyline(foam, Color(1, 1, 1, 0.85), 4.0, true)
+	for j in 40:   # a second, fainter line of foam, broken
+		var a := j * TAU / 40.0
+		cv.draw_arc(CENTRE, float(shore.call(a)) + 22.0, a, a + TAU / 110.0, 4, Color(1, 1, 1, 0.45), 2.5)
+	for j in 18:   # little waves further out
+		var a := j * TAU / 18.0 + 0.1
+		var c := CENTRE + Vector2.from_angle(a) * 508.0
+		cv.draw_arc(c, 8.0, a + PI / 2.0 + PI * 1.15, a + PI / 2.0 + PI * 1.85, 8, Color(1, 1, 1, 0.6), 2.5)
+	for k in [1.9, 4.05, 5.65]:
+		TerengganuArt.rocks(cv, CENTRE + Vector2.from_angle(k) * (float(shore.call(k)) - 2.0), 0.85, int(k * 3.0))
+	for b in BOATS.slice(0, 2 + mini(grow, 2)):
+		var a: float = b[0]
+		TerengganuArt.boat(cv, CENTRE + Vector2.from_angle(a) * 500.0, a + PI / 2.0, 0.74, b[1], b[2])
+
+
+## A round striped beach towel under the robot, with a fringe.
+func _paint_towel(stripe: Color) -> void:
+	var r := 128.0
+	cv.draw_circle(CENTRE + Vector2(4, 7), r, Color(0, 0, 0, 0.07))
+	cv.draw_circle(CENTRE, r, TerengganuArt.CREAM)
+	var y := -r
+	var k := 0
+	while y < r:
+		if k % 2 == 0:
+			TerengganuArt.disc_band(cv, CENTRE, r, y, y + 24.0, Color(stripe, 0.75))
+		y += 24.0
+		k += 1
+	for j in 48:
+		var a := j * TAU / 48.0
+		cv.draw_line(CENTRE + Vector2.from_angle(a) * r, CENTRE + Vector2.from_angle(a) * (r + 7.0), Color(stripe, 0.6), 2.0)
 
 
 func _draw_play() -> void:
@@ -420,12 +493,20 @@ func _dashed_box(h: Vector2, col: Color) -> void:
 			cv.draw_line(a.lerp(b, j / float(n)), a.lerp(b, (j + 0.55) / n), col, 3.0)
 
 
+## A word board: a driftwood sign stuck in the sand, its frame tied at the corners with rope.
 func _paint_board() -> void:
 	var h := BOARD_HALF
-	cv.draw_rect(Rect2(-h + Vector2(4, 8), h * 2.0), Color(0, 0, 0, 0.08))
-	cv.draw_rect(Rect2(-h, h * 2.0), Color("fffaf2"))
-	cv.draw_rect(Rect2(-h, h * 2.0), Color("c9a27a"), false, 5.0)
-	cv.draw_line(Vector2(-h.x + 14, -h.y + 12), Vector2(h.x - 14, -h.y + 12), Color(TINT, 0.5), 3.0)
+	cv.draw_rect(Rect2(-h + Vector2(5, 9), h * 2.0), Color(0, 0, 0, 0.09))
+	cv.draw_rect(Rect2(-h, h * 2.0), TerengganuArt.WOOD)
+	for y in [-h.y + 4.0, h.y - 6.0]:   # grain on the frame
+		cv.draw_line(Vector2(-h.x + 12, y), Vector2(h.x - 30, y), TerengganuArt.WOOD.darkened(0.15), 1.5)
+	cv.draw_rect(Rect2(-h + Vector2(10, 10), h * 2.0 - Vector2(20, 20)), Color("fffaf2"))
+	cv.draw_line(Vector2(-h.x + 22, -h.y + 20), Vector2(h.x - 22, -h.y + 20), Color(TINT, 0.4), 3.0)
+	for c in [Vector2(-1, -1), Vector2(1, -1), Vector2(1, 1), Vector2(-1, 1)]:   # rope ties
+		var at: Vector2 = c * (h - Vector2(5, 5))
+		cv.draw_circle(at, 6.0, Color("d9c7a2"))
+		cv.draw_line(at - Vector2(5, 5), at + Vector2(5, 5), Color("b49b72"), 2.0)
+		cv.draw_line(at - Vector2(5, -5), at + Vector2(5, -5), Color("b49b72"), 2.0)
 
 
 func _paint_pic(kind: String) -> void:
@@ -470,16 +551,7 @@ func _paint_castle() -> void:
 
 ## A wau bulan (the moon kite of the east coast): a crescent tail, wide wings and a round head, in bright paper.
 func _paint_kite() -> void:
-	var red := Color("df5454")
-	var gold := Color("f7d46b")
-	var teal := Color("2f8f7a")
-	cv.draw_arc(Vector2(0, 34), 30.0, PI * 0.1, PI * 0.9, 20, red, 12.0)   # the crescent tail
-	cv.draw_colored_polygon(PackedVector2Array([Vector2(-66, -6), Vector2(0, -20), Vector2(66, -6), Vector2(40, 12),
-		Vector2(0, 4), Vector2(-40, 12)]), teal)   # the wings
-	cv.draw_colored_polygon(PackedVector2Array([Vector2(-44, -4), Vector2(0, -14), Vector2(44, -4), Vector2(0, -2)]), gold)
-	cv.draw_line(Vector2(0, -40), Vector2(0, 36), Color("8d7a66"), 3.0)   # the spine
-	cv.draw_circle(Vector2(0, -36), 12.0, red)   # the head
-	cv.draw_circle(Vector2(0, -36), 6.0, gold)
+	TerengganuArt.wau(cv, Vector2(0, 2), 0.0, 0.84, Color("df5454"), Color("2f8f7a"))
 
 
 ## The wish: a thing from the group, on a little board with two boxes.

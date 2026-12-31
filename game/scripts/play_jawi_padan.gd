@@ -31,9 +31,17 @@ const GOODS_R := 268.0         # the baskets' middles, from the table's middle
 const TAG_R := 420.0           # the tags' band
 const SOLD_AFTER := 1.6        # seconds a tagged thing waits before a shopper buys it
 const TINT := Color("e58f6a")
-const LOOKS := [[Color("fbf1e1"), Color("f2d9b4")], [Color("f4f0e4"), Color("dfe7c9")], [Color("f6e9ef"), Color("ecc9d6")],
-	[Color("eef1f5"), Color("d3dde8")], [Color("fbf4dc"), Color("f3dc97")]]
-const AWNING := [Color("e58f6a"), Color("fffaf2")]
+## The market (the user, 31 Dec 2026, picked "the market floor with stalls and striped awnings round the rim, crates,
+## baskets"). Its looks, one per wish: [floor tile, the other floor tile, awning colour, second awning colour].
+const LOOKS := [[Color("f3e6d0"), Color("e9d6b8"), Color("e58f6a"), Color("2f8f7a")],
+	[Color("eef0e6"), Color("dfe3cf"), Color("df5454"), Color("e8a93a")],
+	[Color("f6e9ef"), Color("ead3dc"), Color("4f7fc4"), Color("e58f6a")],
+	[Color("eef1f5"), Color("d9e0ea"), Color("6fa866"), Color("df5454")],
+	[Color("fbf2dc"), Color("f0e0b4"), Color("c8553d"), Color("4f9fae")]]
+const TILE := 60.0
+## The goods heaped on the displays round the rim: [colour, size].
+const HEAPS := [[Color("f2a649"), 9.0], [Color("8cc084"), 8.0], [Color("df5454"), 6.0], [Color("7a4a8a"), 9.0],
+	[Color("f7d46b"), 8.0], [Color("c8553d"), 8.0]]
 
 var stall := "buah"
 var order: Array[String] = []
@@ -303,24 +311,137 @@ func wrong_move() -> Dictionary:
 
 func _paint_scenery() -> void:
 	var lk: Array = LOOKS[look % LOOKS.size()]
-	paint_table(lk[0], lk[1])
-	# The awning's scallops round the rim, and a basket for each stall place.
-	for k in 48:
-		var a := k * TAU / 48.0
-		var p := CENTRE + Vector2.from_angle(a) * 500.0
-		cv.draw_circle(p, 15.0, AWNING[k % 2])
-		cv.draw_arc(p, 15.0, 0, TAU, 16, Color(0, 0, 0, 0.05), 2.0)
+	_paint_floor(lk[0], lk[1], lk[2], lk[3])
+	_paint_rim_stalls(lk[2], lk[3])
+	_paint_floor_goods()
 	for b in stall_count():
-		var p := stall_pos(b)
-		var rot := facing(p)
-		cv.draw_set_transform(p, rot, Vector2.ONE)
-		Items._ellipse(cv, Vector2(0, 12), STALL_R + 4.0, STALL_R * 0.5, Color(0, 0, 0, 0.07))
-		cv.draw_circle(Vector2.ZERO, STALL_R, Color("d9a866"))
-		cv.draw_circle(Vector2.ZERO, STALL_R - 9.0, Color("c98f58"))
-		for j in 12:   # the weave
-			var a := j * TAU / 12.0
-			cv.draw_line(Vector2.from_angle(a) * (STALL_R - 9.0), Vector2.from_angle(a) * STALL_R, Color("b47a46"), 3.0)
-		cv.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+		_paint_stall(b, lk[2] if b % 2 == 0 else lk[3])
+	paint_rim()
+
+
+## The market floor: square tiles in two shades, and a mosaic round the robot.
+func _paint_floor(a: Color, b: Color, awn: Color, awn2: Color) -> void:
+	cv.draw_circle(CENTRE, TABLE_R, a)
+	var n := int(ceil(TABLE_R / TILE))
+	for i in range(-n, n):
+		for j in range(-n, n):
+			if (i + j) % 2 == 0:
+				continue
+			var c := Vector2((i + 0.5) * TILE, (j + 0.5) * TILE)
+			if c.length() > 480.0:
+				continue
+			cv.draw_rect(Rect2(CENTRE + Vector2(i * TILE, j * TILE), Vector2(TILE, TILE)), b)
+	for k in range(-n, n + 1):   # grout
+		var x := k * TILE
+		var half := sqrt(maxf(0.0, 470.0 * 470.0 - x * x))
+		cv.draw_line(CENTRE + Vector2(x, -half), CENTRE + Vector2(x, half), Color(b.darkened(0.08), 0.6), 1.5)
+		cv.draw_line(CENTRE + Vector2(-half, x), CENTRE + Vector2(half, x), Color(b.darkened(0.08), 0.6), 1.5)
+	cv.draw_circle(CENTRE, 136.0, Color("eadbc0"))
+	for j in 24:   # a ring of mosaic triangles in the awning colours
+		var a0 := j * TAU / 24.0
+		var col := awn if j % 2 == 0 else awn2
+		cv.draw_colored_polygon(PackedVector2Array([CENTRE + Vector2.from_angle(a0) * 134.0,
+			CENTRE + Vector2.from_angle(a0 + TAU / 24.0) * 134.0, CENTRE + Vector2.from_angle(a0 + TAU / 48.0) * 112.0]),
+			Color(col, 0.55))
+	cv.draw_arc(CENTRE, 136.0, 0, TAU, 96, TerengganuArt.GOLD, 3.0)
+	cv.draw_arc(CENTRE, 110.0, 0, TAU, 96, Color(TerengganuArt.GOLD, 0.6), 2.0)
+
+
+## The stalls round the rim: striped awnings with scalloped edges, and between them wooden displays heaped with fruit
+## and vegetables.
+func _paint_rim_stalls(awn: Color, awn2: Color) -> void:
+	var n := 16
+	for k in n:
+		var a0 := k * TAU / n
+		var a1 := a0 + TAU / n
+		if k % 2 == 0:
+			var col := awn if k % 4 == 0 else awn2
+			var stripes := 6
+			for j in stripes:
+				var s0 := lerpf(a0, a1, j / float(stripes))
+				var s1 := lerpf(a0, a1, (j + 1) / float(stripes))
+				var c := col if j % 2 == 0 else TerengganuArt.CREAM
+				cv.draw_arc(CENTRE, 498.0, s0, s1 + 0.002, 4, c, 64.0)
+				cv.draw_circle(CENTRE + Vector2.from_angle((s0 + s1) / 2.0) * 466.0, 11.0, c)   # the scallop
+			cv.draw_arc(CENTRE, 470.0, a0, a1, 12, Color(0, 0, 0, 0.05), 4.0)
+		else:
+			cv.draw_arc(CENTRE, 496.0, a0 + 0.01, a1 - 0.01, 12, Color(0, 0, 0, 0.07), 66.0)
+			cv.draw_arc(CENTRE, 494.0, a0 + 0.015, a1 - 0.015, 12, TerengganuArt.WOOD, 60.0)
+			cv.draw_arc(CENTRE, 494.0, a0 + 0.03, a1 - 0.03, 12, TerengganuArt.WOOD_LIGHT, 50.0)
+			var heap: Array = HEAPS[(k / 2) % HEAPS.size()]
+			var r: float = heap[1]
+			for row in 3:
+				var rr := 478.0 + row * r * 1.8
+				var count := int((a1 - a0 - 0.08) * rr / (r * 1.9))
+				for j in count:
+					var a := a0 + 0.04 + (j + 0.5 + 0.5 * (row % 2)) * (a1 - a0 - 0.08) / (count + 0.5)
+					var p := CENTRE + Vector2.from_angle(a) * rr
+					cv.draw_circle(p, r, heap[0])
+					cv.draw_circle(p + Vector2(-r * 0.3, -r * 0.3), r * 0.3, Color(1, 1, 1, 0.35))
+
+
+## Sacks, crates and baskets on the floor between the stalls (more as the market grows).
+func _paint_floor_goods() -> void:
+	var n := stall_count()
+	var count := mini(n, 2 + grow)
+	for k in count:
+		var a := -PI / 2.0 + (k + 1) * TAU / n
+		if absf(angle_difference(a, -PI / 2.0)) < 0.5:
+			continue   # (the wish cloud is there)
+		var p := CENTRE + Vector2.from_angle(a) * 160.0
+		var xf := Transform2D(facing(p), p)
+		match k % 3:
+			0:   # a rice sack, tied at the top
+				Items._ellipse(cv, p + Vector2(4, 6), 22.0, 18.0, Color(0, 0, 0, 0.08))
+				Items._ellipse(cv, p, 22.0, 19.0, Color("e8dcc0"), facing(p))
+				cv.draw_line(xf * Vector2(-12, -4), xf * Vector2(12, -4), Color("c9b48f"), 2.0)
+				cv.draw_circle(xf * Vector2(0, -18), 6.0, Color("d9c7a2"))
+				cv.draw_line(xf * Vector2(-5, -14), xf * Vector2(5, -14), Color("a9795a"), 3.0)
+			1:   # a crate of oranges
+				cv.draw_colored_polygon(xf * PackedVector2Array([Vector2(-20, -16), Vector2(24, -12), Vector2(24, 22), Vector2(-20, 18)]),
+					Color(0, 0, 0, 0.08))
+				cv.draw_colored_polygon(xf * PackedVector2Array([Vector2(-22, -18), Vector2(22, -18), Vector2(22, 18), Vector2(-22, 18)]),
+					TerengganuArt.WOOD)
+				for c in [Vector2(-10, -7), Vector2(10, -7), Vector2(0, 0), Vector2(-10, 8), Vector2(10, 8)]:
+					cv.draw_circle(xf * c, 7.5, Color("f2a649"))
+				cv.draw_line(xf * Vector2(-22, -18), xf * Vector2(22, -18), TerengganuArt.WOOD_DARK, 3.0)
+				cv.draw_line(xf * Vector2(-22, 18), xf * Vector2(22, 18), TerengganuArt.WOOD_DARK, 3.0)
+			2:   # a basket of keropok lekor
+				cv.draw_circle(p + Vector2(4, 6), 21.0, Color(0, 0, 0, 0.08))
+				cv.draw_circle(p, 21.0, Color("c98f58"))
+				cv.draw_circle(p, 16.0, Color("d9a866"))
+				for j in 5:
+					var lx := Transform2D(facing(p) + 0.3 + j * 0.15, p + Vector2.from_angle(j * 1.3) * 5.0)
+					cv.draw_colored_polygon(lx * TerengganuArt.lens(11.0, 3.2, 8), Color("c6935a"))
+
+
+## Stall `b`: a wooden table with a woven tray (nyiru) for its goods, and a little striped awning on the robot's side.
+func _paint_stall(b: int, awn: Color) -> void:
+	var p := stall_pos(b)
+	var xf := Transform2D(facing(p), p)
+	cv.draw_colored_polygon(xf * PackedVector2Array([Vector2(-68, -48), Vector2(78, -48), Vector2(78, 78), Vector2(-68, 78)]),
+		Color(0, 0, 0, 0.07))
+	cv.draw_colored_polygon(xf * PackedVector2Array([Vector2(-72, -54), Vector2(72, -54), Vector2(72, 72), Vector2(-72, 72)]),
+		TerengganuArt.WOOD)
+	for y in [-30.0, 0.0, 30.0, 60.0]:   # its boards
+		cv.draw_line(xf * Vector2(-70, y), xf * Vector2(70, y), TerengganuArt.WOOD.darkened(0.14), 2.0)
+	cv.draw_circle(p + Vector2(3, 5), STALL_R + 2.0, Color(0, 0, 0, 0.08))
+	cv.draw_circle(p, STALL_R, Color("d9a866"))
+	for ring in [STALL_R - 10.0, STALL_R - 24.0, STALL_R - 38.0]:
+		cv.draw_arc(p, ring, 0, TAU, 48, Color("c4945c"), 3.0)
+	for j in 16:
+		var a := j * TAU / 16.0
+		cv.draw_line(p + Vector2.from_angle(a) * 20.0, p + Vector2.from_angle(a) * (STALL_R - 4.0), Color("c99a64"), 1.5)
+	cv.draw_arc(p, STALL_R, 0, TAU, 48, Color("b47a46"), 4.0)
+	for j in 8:   # the awning, on the robot's side
+		var x0 := -72.0 + j * 18.0
+		var c := awn if j % 2 == 0 else TerengganuArt.CREAM
+		cv.draw_colored_polygon(xf * PackedVector2Array([Vector2(x0, -90), Vector2(x0 + 18, -90), Vector2(x0 + 18, -66),
+			Vector2(x0, -66)]), c)
+		cv.draw_circle(xf * Vector2(x0 + 9, -66), 9.0, c)
+	cv.draw_line(xf * Vector2(-72, -90), xf * Vector2(72, -90), awn.darkened(0.25), 3.0)
+	for x in [-72.0, 72.0]:
+		cv.draw_circle(xf * Vector2(x, -78), 5.0, TerengganuArt.WOOD_DARK)
 
 
 func _draw_play() -> void:
