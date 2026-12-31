@@ -123,8 +123,7 @@ func _draw_quarters(k: float) -> void:
 		draw_line(CENTRE + dir * 120.0, CENTRE + dir * (TABLE_R - 14.0), Color(QUARTER_LINE, 0.8 * k), 2.5, true)
 
 
-## "How many players?" over each set of buttons, upright for that edge. A stamp (made as the picker opens) with
-## plain words, like "How to play" (Stamp.PIXEL_PLAIN "players ask").
+## "How many players?" over each set of buttons, upright for that edge. A stamp (made as the picker opens).
 func _draw_asks(k: float) -> void:
 	var text: String = Lang.pick(ASK, Menu.lang)
 	var font := ThemeDB.fallback_font

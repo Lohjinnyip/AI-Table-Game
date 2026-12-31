@@ -12,8 +12,8 @@ extends Node2D
 ## each with a long tail pointing at it. The thought bubble goes where no speech bubble is (_cloud_spot).
 ##
 ## Speed (README "Drawing rule"): each line is one stamp per language, the same picture at every seat (only turned),
-## made as the level opens (pictures(), for BeltLevel.early_pics) so none is made during play. Words stay plain, like
-## "How to play" (Stamp.PIXEL_PLAIN "robot talk"). The thought bubble is a few circles and the level's picture.
+## made as the level opens (pictures(), for BeltLevel.early_pics) so none is made during play. The thought bubble is
+## a few circles and the level's picture.
 
 ## Each bubble's middle, from the robot (where it stood as the line began): close round it (its body reaches 78 from
 ## its middle). With 4 players the bubbles sit 90° apart; at this distance, with words no wider than WRAP, their
@@ -45,6 +45,11 @@ var r := R
 var speaker := Vector2(540, 540)
 ## Where the thought bubble's middle is (level coordinates); INF: worked out from `speaker` and the seats (_cloud_spot).
 var thought_at := Vector2.INF
+## What the bubbles should not cover: a Callable giving [[middle, radius], ...] (level coordinates), asked once per
+## line. A level whose things sit where the bubbles go (a wish cloud above the robot, stalls in line with the seats)
+## gives it; then each bubble slides in or out along its seat's line to where it covers least (_places). Without it
+## the bubbles sit at `r`, as before.
+var keep_clear := Callable()
 var a := 0.0                      # how visible the current line is
 var _queue: Array = []            # lines still to say: {text, thought, seconds}
 var _cur := {}
@@ -230,8 +235,16 @@ func _draw() -> void:
 
 
 ## The middle of the bubble facing the seat at angle `s`: `r` out from the robot that way, or nearer if it would
-## leave the table there.
+## leave the table there; with `keep_clear`, where along that line it covers least (_places, once per line).
 func _bubble_at(s: float, half: Vector2) -> Vector2:
+	if keep_clear.is_valid() and not _cur.is_empty():
+		if not _cur.has("at"):
+			_cur["at"] = _places(half)
+		return _cur["at"].get(s, _plain_at(s, half))
+	return _plain_at(s, half)
+
+
+func _plain_at(s: float, half: Vector2) -> Vector2:
 	var ring: Vector2 = _cur.get("ring", speaker)
 	var dir := Vector2.from_angle(s)
 	var room := 520.0 - half.length()
@@ -239,6 +252,49 @@ func _bubble_at(s: float, half: Vector2) -> Vector2:
 	while d > Robot.BODY_R + half.y and (ring + dir * d).distance_to(BeltLevel.CENTRE) > room:
 		d -= 6.0
 	return ring + dir * d
+
+
+## What this line's bubbles keep off (keep_clear, asked once per line).
+func _spots() -> Array:
+	if not keep_clear.is_valid():
+		return []
+	if _cur.is_empty():
+		return keep_clear.call()
+	if not _cur.has("spots"):
+		_cur["spots"] = keep_clear.call()
+	return _cur["spots"]
+
+
+## Every seat's bubble, kept off the level's things (keep_clear) and off the bubbles placed before it: each slides
+## along its seat's line, from just clear of the robot out to the table's edge, to where it covers least (how far a
+## thing reaches into it), and when two spots cover as little, the one nearer `r`.
+func _places(half: Vector2) -> Dictionary:
+	var spots := _spots().duplicate()
+	var ring: Vector2 = _cur.get("ring", speaker)
+	var room := 520.0 - half.length()
+	var out := {}
+	for s in Players.seats:
+		var dir := Vector2.from_angle(s)
+		var best := _plain_at(s, half)
+		var best_score := INF
+		var d := Robot.BODY_R + half.y
+		while (ring + dir * d).distance_to(BeltLevel.CENTRE) <= room:
+			var at := ring + dir * d
+			var cover := 0.0
+			for sp in spots:
+				var local: Vector2 = ((sp[0] as Vector2) - at).rotated(-(s - PI / 2.0))   # in the bubble's own frame
+				cover += maxf(0.0, (sp[1] as float) - local.distance_to(local.clamp(-half, half)))
+			var score := cover + absf(d - r) * 0.05
+			if score < best_score:
+				best_score = score
+				best = at
+			d += 10.0
+		out[s] = best
+		# The bubble now there, as three circles along it, for the next seats' bubbles to keep off.
+		var along := dir.orthogonal() * maxf(half.x - half.y, 0.0)
+		for p in [best - along, best, best + along]:
+			spots.append([p, half.y + 6.0])
+	return out
 
 
 ## The bubble's tail: a long, narrowing soft triangle from its inner edge (`base`) pointing at the robot.
@@ -336,6 +392,9 @@ func _cloud_spot(half: Vector2) -> Vector2:
 
 
 func _cloud_clear(c: Vector2, half: Vector2) -> bool:
+	for sp in _spots():
+		if c.distance_to(sp[0]) < CLOUD_OUT + (sp[1] as float):
+			return false
 	for s in Players.seats:
 		var local := (c - _bubble_at(s, half)).rotated(-(s - PI / 2.0))   # in the bubble's own frame
 		var near := local.clamp(-half - Vector2(10, 10), half + Vector2(10, 10))

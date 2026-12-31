@@ -107,8 +107,16 @@ func restart() -> void:
 func _start_level(_n: int) -> void:
 	stage = "play"
 	phase_time = 0.0
+	if talk != null:
+		talk.keep_clear = talk_keep_clear
 	_setup()
 	_new_wish()
+
+
+## What the robot's speech bubbles keep off (RobotTalk.keep_clear): its wish cloud above it, and whatever a game adds
+## (its stalls or boards). With 4 players the top kid's bubble sat on the cloud and the side kids' on their stalls.
+func talk_keep_clear() -> Array:
+	return [[CENTRE + WishCloud.AT, WishCloud.HALF.x * 0.85]]
 
 
 ## The next wish: the game picks it (_pick_wish), and every picture its cloud will show is made now (a stage change).

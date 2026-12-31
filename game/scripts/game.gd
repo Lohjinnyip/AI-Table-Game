@@ -13,20 +13,36 @@ var world: Node
 var picker: PlayerPicker
 var home: HomeButton
 var team: Team            # team play: a star jar shared with other tables in the same game (scripts/team.gd)
-var screen: PixelScreen   # everything is drawn under its holder (the pixel look's stage, or straight into the window)
+var holder: Node          # everything the game shows lives here, drawn straight into the window
 var _idle := 0.0
 
 
 func _ready() -> void:
-	screen = PixelScreen.new()
-	add_child(screen)
-	screen.touched.connect(func(): _idle = 0.0)
+	holder = Node.new()
+	holder.name = "Game"
+	add_child(holder)
+	holder.add_child(CrayonLayer.new())   # the soft crayon look over everything
+	var watch := _Watch.new()   # last child: it sees each touch first (see _Watch)
+	watch.touched.connect(func(): _idle = 0.0)
+	add_child(watch)
 	team = Team.new()
-	screen.put(team)
+	holder.add_child(team)
 	home = HomeButton.new()
 	home.pressed.connect(func(): show_menu.call_deferred())
-	screen.put(home)
+	holder.add_child(home)
 	show_start()
+
+
+## Sees every touch and drag before anything in the game can mark it handled (the house buttons, the player picker
+## and the gear buttons do), so the time with no touches (_idle) is counted from all of them: a handled touch would
+## never reach this node's own _input.
+class _Watch:
+	extends Node
+	signal touched
+
+	func _input(event: InputEvent) -> void:
+		if event is InputEventScreenTouch or event is InputEventScreenDrag:
+			touched.emit()
 
 
 ## The start screen: what to learn. Everything else is put away.
@@ -37,7 +53,7 @@ func show_start() -> void:
 		start.chosen.connect(func(side: String):
 			Menu.side = side
 			show_menu.call_deferred())
-		screen.put(start)
+		holder.add_child(start)
 	home.visible = false
 	_idle = 0.0
 
@@ -48,11 +64,11 @@ func _close_all() -> void:
 	Team.set_game("")
 	_close_picker()
 	if world != null:
-		screen.holder.remove_child(world)
+		holder.remove_child(world)
 		world.queue_free()
 		world = null
 	if menu != null:
-		screen.holder.remove_child(menu)
+		holder.remove_child(menu)
 		menu.queue_free()
 		menu = null
 	_close_start()
@@ -60,7 +76,7 @@ func _close_all() -> void:
 
 func _close_start() -> void:
 	if start != null:
-		screen.holder.remove_child(start)
+		holder.remove_child(start)
 		start.queue_free()
 		start = null
 
@@ -70,11 +86,11 @@ func show_menu() -> void:
 	Team.set_game("")
 	_close_picker()
 	if world != null:
-		screen.holder.remove_child(world)
+		holder.remove_child(world)
 		world.queue_free()
 		world = null
 	if menu != null:   # back from the picker: a fresh menu (the old one is still waiting on the world it chose)
-		screen.holder.remove_child(menu)
+		holder.remove_child(menu)
 		menu.queue_free()
 		menu = null
 	_close_start()
@@ -82,9 +98,9 @@ func show_menu() -> void:
 		menu = Menu.new()
 		menu.chosen.connect(_on_chosen)
 		menu.back.connect(func(): show_start.call_deferred())
-		screen.put(menu)
+		holder.add_child(menu)
 	home.visible = false
-	screen.holder.move_child(home, -1)   # last child: it gets touches before the level underneath
+	holder.move_child(home, -1)   # last child: it gets touches before the level underneath
 	_idle = 0.0
 
 
@@ -98,9 +114,9 @@ func _on_chosen(id: String) -> void:
 		return
 	picker = PlayerPicker.new()
 	picker.picked.connect(func(n: int, a: float): _open.call_deferred(scene, n, a))
-	screen.put(picker)
+	holder.add_child(picker)
 	home.visible = true   # the house button takes the kids back to the menu from the picker too
-	screen.holder.move_child(home, -1)
+	holder.move_child(home, -1)
 	_idle = 0.0
 
 
@@ -110,17 +126,17 @@ func _open(scene: String, n: int, tap_angle: float) -> void:
 	BeltLevel.shared_turn = Players.turn
 	_close_picker()
 	if menu != null:
-		screen.holder.remove_child(menu)
+		holder.remove_child(menu)
 		menu.queue_free()
 		menu = null
 	world = _play_space(scene)
 	if world == null:
 		world = load(scene).instantiate()
-	screen.put(world)
+	holder.add_child(world)
 	Team.set_game(scene)
-	screen.holder.move_child(team, -1)   # the jar above the world, the house buttons above both
+	holder.move_child(team, -1)   # the jar above the world, the house buttons above both
 	home.visible = true
-	screen.holder.move_child(home, -1)
+	holder.move_child(home, -1)
 	_idle = 0.0
 
 
@@ -149,13 +165,9 @@ func _play_space(scene: String) -> Node:
 
 func _close_picker() -> void:
 	if picker != null:
-		screen.holder.remove_child(picker)
+		holder.remove_child(picker)
 		picker.queue_free()
 		picker = null
-
-
-func _input(event: InputEvent) -> void:
-	screen.pass_on(event)   # into the stage, where the menu and worlds are
 
 
 func _unhandled_input(event: InputEvent) -> void:

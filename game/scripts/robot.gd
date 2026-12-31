@@ -53,7 +53,6 @@ var _turn := 0.0
 var _face_xf := Transform2D()  # where the face is drawn this frame (the pebble's body, or another mascot's screen)
 var _base := Transform2D()     # the body's turn and squash, so the face can be drawn on top of it
 var _wiggle := 0.0             # this frame's wiggle (worked out in _pose)
-var _pix: Node2D               # the pixel look's body (real pixel art, see _draw_pixel_body), under the face
 # Sounds for moods, so every level gets them. Moods not listed are quiet.
 const MOOD_SOUNDS := {"giggle": "boop", "dizzy": "dizzy", "happy": "happy", "dance": "tada", "oops": "oops",
 	"think": "think", "yawn": "yawn", "purr": "purr"}
@@ -62,22 +61,6 @@ const MOOD_SOUNDS := {"giggle": "boop", "dizzy": "dizzy", "happy": "happy", "dan
 func _ready() -> void:
 	if design == "":
 		design = Mascots.for_level(get_parent())
-	_pix = Node2D.new()
-	_pix.show_behind_parent = true   # under the face (and the memory pictures, which sit round the robot)
-	PixelArt.layer(_pix)   # sharp square pixels (smooth sampling made it blurry: the user, 28 Dec 2026)
-	_pix.draw.connect(_draw_pixel_body)
-	add_child(_pix)
-	if PixelScreen.on:
-		MascotPixels.prepare(design)   # built now, while the level opens, not during play
-		if _pixel_pebble():
-			# The pebble bot's too: its armless body and arm were built the first time it swung its arms (the dance
-			# as the robot's turn starts in the fruit shop), a ~105 ms hitch on the table (29 Dec 2026).
-			for kind in ["full", "armless", "bare", "arm"]:
-				_pebble_pixels(kind)
-			for col in [SUN, PEACH, SKY, Color("cdb98f")]:
-				_pebble_pixels("bulb " + col.to_html())
-			for col in [SUN, SKY]:
-				_pebble_pixels("belly " + col.to_html())
 
 
 func face_toward(pos: Vector2) -> void:
@@ -199,7 +182,6 @@ func _process(delta: float) -> void:
 	_parade = _parade + delta * 0.9 if celebrate else 0.0
 	_pose()
 	queue_redraw()
-	_pix.queue_redraw()
 
 
 ## The idle action the robot is doing right now ("" when none).
@@ -271,7 +253,7 @@ func _slot_pos(label: bool, rank: int, total: int) -> Vector2:
 	return Vector2.from_angle(a) * MEMORY_R
 
 
-## This frame's wiggle, squash and turn (the face and the pixel body both use them).
+## This frame's wiggle, squash and turn (the body and the face both use them).
 func _pose() -> void:
 	var wiggle := 0.0
 	if _mood == "dance":
@@ -442,20 +424,6 @@ func _draw_body(wiggle: float) -> void:
 	# Arms and feet first, so the body covers where they join. Arms swing with the robot's wiggle.
 	var swing := _swing(wiggle)
 	var bulb := _bulb()
-	if _pixel_pebble():   # the pixel look: the body is real pixel art, on its own layer (_draw_pixel_body)
-		_face_xf = _base
-		_draw_face(wiggle)
-		return
-	if _pixel_mascot():   # the same for the other mascots: only the face is drawn here, on the design's screen
-		var fit: float = Mascots.FIT.get(design, 1.0)
-		var f: Array = Mascots.FACE[design]
-		var k: float = f[2] / 70.0
-		_face_xf = _base * Transform2D(0.0, Vector2(fit, fit), 0.0, Vector2.ZERO) \
-			* Transform2D(0.0, Vector2(k, k), 0.0, f[0] + Vector2(0, 11.0 * k))
-		draw_set_transform_matrix(_face_xf)
-		_draw_face(wiggle)
-		draw_set_transform_matrix(_base)
-		return
 	if _bulbs_made != design:
 		_make_bulbs()
 	if design != "" and design != "pebble" and Mascots.FACE.has(design):
@@ -513,107 +481,6 @@ func _bulb() -> Color:
 	if _act == "antenna":
 		return [SUN, PEACH, SKY][int(_t * 8.0) % 3]
 	return SUN
-
-
-# ---------------------------------------------------------------- the pixel look's pebble bot (real pixel art)
-
-static var _pix_tex := {}   # the pebble bot's pixel pictures, made once (see _pebble_pixels)
-
-
-## The other 14 mascots in pixel art (MascotPixels): the body with resting arms, or without them and each arm
-## turned on its own while they swing; blinking antenna bulbs on top.
-func _draw_pixel_mascot() -> void:
-	var swing := _swing(_wiggle)
-	if swing == 0.0 or not MascotPixels.ARMS.has(design):
-		_pix.draw_set_transform_matrix(_base)
-		PixelArt.draw(_pix, MascotPixels.picture(design, "full"))
-	else:
-		for sx in [-1.0, 1.0]:
-			_pix.draw_set_transform_matrix(_base * Transform2D(sx * (0.35 + swing), Vector2.ONE, 0.0,
-				MascotPixels.arm_at(design, sx)))
-			PixelArt.draw(_pix, MascotPixels.arm(design))
-		_pix.draw_set_transform_matrix(_base)
-		PixelArt.draw(_pix, MascotPixels.picture(design, "armless"))
-	var fit: float = Mascots.FIT.get(design, 1.0)
-	for b in MascotPixels.bulbs(design):
-		PixelArt.draw(_pix, MascotPixels.bulb(_bulb(), b[1] * fit), b[0] * fit)
-	_pix.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
-
-
-func _pixel_mascot() -> bool:
-	return PixelScreen.on and MascotPixels.has(design)
-
-
-func _pixel_pebble() -> bool:
-	return PixelScreen.on and (design == "" or design == "pebble")
-
-
-## The pebble bot in pixel art (the pixel look, 28 Dec 2026): the same shapes and colours as _paint_pebble, built
-## pixel by pixel (PixelArt) with hard edges, soft coloured outlines, light from the top left, a shine on the body
-## and a glassy screen. Drawn on its own layer (_pix) with sharp pixels; the glowing face stays on top as before.
-func _draw_pixel_body() -> void:
-	if _pixel_mascot():
-		_draw_pixel_mascot()
-		return
-	if not _pixel_pebble():
-		return
-	var swing := _swing(_wiggle)
-	var bulb := _bulb()
-	var wag := _act == "antenna"
-	var tip := Vector2(0, -BODY_R - 24) + (Vector2(sin(_t * 18.0) * 9.0, 0) if wag else Vector2.ZERO)
-	if swing == 0.0 and not wag:
-		_pix.draw_set_transform_matrix(_base)
-		PixelArt.draw(_pix, _pebble_pixels("full"))
-	else:   # swinging arms or a wagging antenna: the arms turn on their own, the body without them
-		for sx in [-1.0, 1.0]:
-			_pix.draw_set_transform_matrix(_base * Transform2D(sx * (0.35 + swing), Vector2.ONE, 0.0,
-				Vector2(sx * BODY_R * 0.93, 12)))
-			PixelArt.draw(_pix, _pebble_pixels("arm"))
-		_pix.draw_set_transform_matrix(_base)
-		if wag:
-			_pix.draw_line(Vector2(0, -BODY_R + 6), tip, SCREEN, 5.0)
-		PixelArt.draw(_pix, _pebble_pixels("bare" if wag else "armless"))
-	PixelArt.draw(_pix, _pebble_pixels("bulb " + bulb.to_html()), tip + Vector2(0, -4))
-	var belly := SUN if _mood == "think" and fmod(_t, 0.4) < 0.2 else SKY
-	PixelArt.draw(_pix, _pebble_pixels("belly " + belly.to_html()), Vector2(0, 54))
-	_pix.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
-
-
-## One of the pebble bot's pixel pictures: "full" (arms and antenna), "armless", "bare" (no arms, no antenna),
-## "arm", "bulb <colour>", "belly <colour>". Made the first time it is asked for, then kept for every robot.
-static func _pebble_pixels(kind: String) -> Texture2D:
-	if _pix_tex.has(kind):
-		return _pix_tex[kind]
-	var pa: PixelArt
-	if kind.begins_with("bulb ") or kind.begins_with("belly "):
-		var col := Color(kind.get_slice(" ", 1))
-		var r := 10.0 if kind.begins_with("bulb ") else 9.0
-		pa = PixelArt.new(Vector2.ONE * (r + 2.0))
-		pa.circle(Vector2.ZERO, r, PixelArt.tones(col), true)
-	elif kind == "arm":
-		pa = PixelArt.new(Vector2(17, 26))
-		pa.ellipse(Vector2.ZERO, 15, 24, PixelArt.tones(PEACH_DARK))
-	else:
-		pa = PixelArt.new(Vector2(104, 120))
-		var limb := PixelArt.tones(PEACH_DARK)
-		for sx in [-1.0, 1.0]:
-			if kind == "full":
-				pa.ellipse(Vector2(sx * BODY_R * 0.93, 12), 15, 24, limb, sx * 0.35)
-			pa.ellipse(Vector2(sx * 27, BODY_R * 0.97), 19, 12, limb)
-		if kind != "bare":
-			pa.line(Vector2(0, -BODY_R + 6), Vector2(0, -BODY_R - 24), 5.0, SCREEN.lightened(0.12), SCREEN.darkened(0.3))
-		pa.ellipse(Vector2.ZERO, BODY_R * 0.96, BODY_R, PixelArt.tones(PEACH), 0.0, true)
-		# The screen: dark glass with a lighter rim on the top left and two small glints.
-		pa.rrect(Rect2(-48, -46, 96, 70), 26.0, [SCREEN.lightened(0.07), SCREEN, SCREEN.darkened(0.08), SCREEN.darkened(0.45)])
-		for j in 4:   # glints on the glass, top left
-			pa.dot(Vector2(-37 + j * 1.7, -31 - j * 1.7), Color(1, 1, 1, 0.3))
-			pa.dot(Vector2(-31 + j * 1.7, -33 - j * 1.7) + Vector2(0, -1), Color(1, 1, 1, 0.18))
-		for sx in [-1.0, 1.0]:   # rosy cheeks, each with a tiny light spot
-			pa.ellipse(Vector2(sx * 50, 34), 8.0, 6.5, CHEEK.lerp(PEACH, 0.15))
-			pa.dot(Vector2(sx * 50 - 3, 32), CHEEK.lightened(0.45))
-	var tex := pa.texture()
-	_pix_tex[kind] = tex
-	return tex
 
 
 ## The pebble bot's body without its face and belly light, in its own frame.

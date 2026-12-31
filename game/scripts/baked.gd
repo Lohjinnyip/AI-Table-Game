@@ -8,8 +8,7 @@ extends Node2D
 ##
 ## `paint` is called with the CanvasItem to draw on, in game coordinates (the 1080 x 1080 table). Only the part of the
 ## table inside `area` is kept. This node sits at `origin`, so turning it (rotation) turns the picture round `origin`.
-## The texture is made at the real resolution of the view it is in (the stage: one pixel per art pixel, PixelScreen;
-## PixelScreen.top: the screen's), so it stays as sharp as drawing live.
+## The texture is made at the screen's real resolution, so it stays as sharp as drawing live.
 
 var paint: Callable
 var area: Rect2
@@ -21,17 +20,6 @@ var ring := Vector2.ZERO
 var ring_centre := Vector2(540, 540)
 ## Optional, with `ring`: a second band (inner and outer distance) shown as well, round the same centre.
 var ring_also := Vector2.ZERO
-## Optional, set before adding to the tree: with the pixel look on, make the picture as pixel art (as Stamp does,
-## pixel_stamp.gdshader) at one texel per art pixel, and show it on the art-pixel grid (PixelArt.layer), so when
-## it turns it moves in clean whole art pixels instead of rippling (the user, 28 Dec 2026: moving things looked "like a
-## constant wave", especially the menu's turning rings), with its edges and outline worked out on the screen's grid
-## (pixel_art.gdshader; the user, 29 Dec 2026: lines looked like "multiple straight lines combine into one big line").
-var pixel_art := false
-## Optional, set before adding to the tree: the material to show the picture with (it holds colours times alpha),
-## instead of the plain one. Not with pixel_art.
-var show_material: Material
-var _pix := false        # pixel_art, with the pixel look on when made
-var _copy: SubViewport   # pixel art: the picture turned into art pixels (one texel each)
 var _vp: SubViewport
 var _painter: Node2D
 var _sprite: Sprite2D
@@ -54,38 +42,12 @@ func _ready() -> void:
 	_painter = Node2D.new()
 	_painter.draw.connect(func(): paint.call(_painter))
 	_vp.add_child(_painter)
-	_pix = pixel_art and PixelScreen.on
 	var tex: Texture2D = _vp.get_texture()
-	var mat: Material
-	if _pix:
-		# The painting sits inside the copy, so Godot paints it first in the same frame.
-		_copy = SubViewport.new()
-		_copy.transparent_bg = true
-		_copy.disable_3d = true
-		_copy.render_target_update_mode = SubViewport.UPDATE_DISABLED
-		_copy.add_child(_vp)
-		var conv := Sprite2D.new()
-		conv.centered = false
-		conv.scale = Vector2(0.5, 0.5)   # each 2 x 2 texels painted becomes one art pixel; its alpha says how much of
-		# it the shape covers, so the screen finds smooth edges when it turns (one texel per art pixel: a bigger texture
-		# cost the table's GPU too much to read as it turned, 29 Dec 2026)
-		conv.texture = _vp.get_texture()
-		conv.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
-		var cm := ShaderMaterial.new()
-		cm.shader = Stamp.PIXEL_SHADER
-		cm.set_shader_parameter("per_texel", false)
-		conv.material = cm
-		_copy.add_child(conv)
-		add_child(_copy)
-		tex = _copy.get_texture()
-		mat = PixelArt.material(3)
-	else:
-		add_child(_vp)
-		# The viewport holds colours already multiplied by their alpha (soft edges, see-through shadows): show it
-		# that way, or see-through parts come out too dark.
-		var cim := CanvasItemMaterial.new()
-		cim.blend_mode = CanvasItemMaterial.BLEND_MODE_PREMULT_ALPHA
-		mat = show_material if show_material != null else cim
+	add_child(_vp)
+	# The viewport holds colours already multiplied by their alpha (soft edges, see-through shadows): show it
+	# that way, or see-through parts come out too dark.
+	var mat := CanvasItemMaterial.new()
+	mat.blend_mode = CanvasItemMaterial.BLEND_MODE_PREMULT_ALPHA
 	if ring.y > 0.0:
 		_shape = Polygon2D.new()
 		_shape.texture = tex
@@ -97,8 +59,6 @@ func _ready() -> void:
 		_sprite.texture = tex
 		_sprite.material = mat
 		add_child(_sprite)
-	if _pix:
-		(_shape if _shape != null else _sprite).texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR   # (see PixelArt.layer)
 	get_viewport().size_changed.connect(rebake)
 	rebake()
 
@@ -108,11 +68,9 @@ func rebake() -> void:
 	if _vp == null:
 		return
 	var win := get_viewport().get_visible_rect().size   # the game's size (1080 x 1080)
-	var screen := Vector2(get_viewport().get_texture().get_size())   # its real pixels (the stage: art pixels)
+	var screen := Vector2(get_viewport().get_texture().get_size())   # its real pixels
 	_scale = maxf(0.25, minf(screen.x / win.x, screen.y / win.y))   # pixels per game pixel
-	if _pix:
-		_scale = 2.0 * PixelArt.ART   # 2 x 2 texels painted per art pixel, on every screen
-	_vp.size = Vector2i((area.size * _scale / 2.0).ceil()) * 2 if _pix else Vector2i((area.size * _scale).ceil())
+	_vp.size = Vector2i((area.size * _scale).ceil())
 	_vp.canvas_transform = Transform2D(0.0, Vector2(_scale, _scale), 0.0, -area.position * _scale)
 	if "oversampling_override" in _vp:
 		_vp.oversampling_override = _scale   # letters drawn at the real screen size, so they stay sharp
@@ -123,14 +81,11 @@ func rebake() -> void:
 		_sprite.scale = Vector2.ONE / _tex_scale()
 	_painter.queue_redraw()
 	_vp.render_target_update_mode = SubViewport.UPDATE_ONCE
-	if _pix:
-		_copy.size = _vp.size / 2
-		_copy.render_target_update_mode = SubViewport.UPDATE_ONCE
 
 
 ## Texels of the shown texture per game pixel.
 func _tex_scale() -> float:
-	return _scale / 2.0 if _pix else _scale
+	return _scale
 
 
 ## The ring (or disc) as small triangles, each corner showing the texture's pixel under it; ring_also too.

@@ -39,12 +39,13 @@ $Players = @($Players | ForEach-Object { "$_" -split "," } | Where-Object { $_ -
 
 # The world ids, from the menu.
 $known = @([regex]::Matches([IO.File]::ReadAllText((Join-Path $game "scripts\menu.gd")), '\{"id": "([a-z0-9_]+)", "scene"') |
-    ForEach-Object { $_.Groups[1].Value })
+    ForEach-Object { $_.Groups[1].Value }) + @("menu_ai", "menu_jawi")   # the menu itself (only when named)
 foreach ($w in $Worlds) {
     if ($known -notcontains $w) { Write-Host "No world '$w'. Worlds: $($known -join ', ')" -ForegroundColor Red; exit 1 }
 }
-$worldCount = if ($Worlds.Count -gt 0) { $Worlds.Count } else { $known.Count }
-$cases = $worldCount * $Players.Count
+$menuCount = @($Worlds | Where-Object { $_ -like "menu_*" }).Count   # a menu is measured once (1 player)
+$worldCount = if ($Worlds.Count -gt 0) { $Worlds.Count - $menuCount } else { $known.Count - 2 }
+$cases = $worldCount * $Players.Count + $menuCount
 
 $work = Join-Path $env:TEMP ("ai-table-speed-check-" + (Get-Date -Format "yyyyMMdd-HHmmss"))
 try {
@@ -87,7 +88,7 @@ try {
 
     # 4. The table.
     $rows = foreach ($l in $lines) {
-        if ($l -match '^SPEED RESULT (\S+ \d+p) held_fps=(\S+) idle_fps=(\S+) slow_held=(\d+) slow_idle=(\d+) demo_fps=(\S+) slow_demo=(\d+) stage=(\S+)(?: note=(\S+))?') {
+        if ($l -match '^SPEED RESULT (\S+(?: \d+p)?) held_fps=(\S+) idle_fps=(\S+) slow_held=(\d+) slow_idle=(\d+) demo_fps=(\S+) slow_demo=(\d+) stage=(\S+)(?: note=(\S+))?') {
             $h = $Matches[2]; $i = $Matches[3]; $d = $Matches[6]
             $slow = [int]$Matches[4] + [int]$Matches[5] + [int]$Matches[7]
             $fpsOk = (@($h, $i, $d) | Where-Object { $_ -ne "-" -and [double]$_ -lt 56.5 }).Count -eq 0

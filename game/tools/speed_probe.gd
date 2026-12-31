@@ -13,7 +13,8 @@ extends Node
 ## the words at each seat and the ghost hand are play time too, so they must be smooth). A case measures
 ## SECONDS - SKIP seconds of play after that, but gives up waiting after DEMO_MAX seconds (with a note).
 
-const WORLDS := []        # world ids from Menu.WORLDS ("next", "make", ...); empty: every world
+const WORLDS := []        # world ids from Menu.WORLDS and Menu.JAWI_WORLDS ("next", "padan", ...); empty: every world.
+                          # Also "menu_ai" and "menu_jawi" (only when named): the menu on that side, its rings spun.
 const PLAYERS := [1, 4]
 const LEVEL := 1          # 1: as the world opens; higher: jumps to that level where the world allows it (see _jump)
 const SECONDS := 16.0     # per case
@@ -49,10 +50,13 @@ var _log_until := -1.0     # "pour" play: every frame is printed until then (jus
 
 
 func _ready() -> void:
-	for w in Menu.WORLDS:
+	for w in Menu.WORLDS + Menu.JAWI_WORLDS:
 		if w.has("scene") and (WORLDS.is_empty() or w["id"] in WORLDS):
 			for n in PLAYERS:
 				_cases.append({"name": "%s %dp" % [w["id"], n], "scene": w["scene"], "players": n})
+	for side in ["ai", "jawi"]:   # the menu itself, once (its rings turning under a kid's finger)
+		if ("menu_" + side) in WORLDS:
+			_cases.append({"name": "menu_" + side, "menu": side, "players": 1})
 	process_priority = -1000   # first in each frame, so _t0 marks the frame's start
 	RenderingServer.frame_pre_draw.connect(func(): _pre = Time.get_ticks_usec())
 	RenderingServer.frame_post_draw.connect(_post)
@@ -132,6 +136,10 @@ func _open() -> void:
 	_kids_t = 0.0
 	_drag_t = -1.0
 	_next_drag = SKIP
+	if _cases[_i].has("menu"):
+		Menu.side = _cases[_i]["menu"]
+		_game().show_menu()
+		return
 	_game().show_menu()
 	_game()._open(_cases[_i]["scene"], _cases[_i]["players"], PI / 2.0)
 	if LEVEL > 1:
@@ -208,7 +216,7 @@ func _screen(at_canvas: Vector2) -> Vector2:
 ## Plays along like a child: every 1.2 s, presses on a card (or a random spot), drags it 60% of the way to the
 ## middle over 0.6 s and lets go. Nothing while the demo makes touches wait (a drag already going is let go).
 func _play(delta: float) -> void:
-	if PLAY == "pour" and "pools" in _game().world:
+	if _game().world != null and PLAY == "pour" and "pools" in _game().world:
 		_pour_play()
 		return
 	if _demo() != "":
@@ -240,6 +248,18 @@ func _play(delta: float) -> void:
 	if _t < _next_drag:
 		return
 	_next_drag = _t + 1.2
+	if _game().world == null:   # the menu: a finger turns a ring part of the way round (not a tap: nothing opens)
+		var a := randf() * TAU
+		var rr := randf_range(160.0, 420.0)
+		_drag_from = _screen(Vector2(540, 540) + Vector2.from_angle(a) * rr)
+		_drag_to = _screen(Vector2(540, 540) + Vector2.from_angle(a + 0.7) * rr)
+		var press := InputEventScreenTouch.new()
+		press.index = 0
+		press.position = _drag_from
+		press.pressed = true
+		Input.parse_input_event(press)
+		_drag_t = 0.0
+		return
 	var cards := []
 	for n in _game().world.find_children("*", "Node2D", true, false):
 		if n is Card and n.is_visible_in_tree():

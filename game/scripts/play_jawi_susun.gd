@@ -83,6 +83,13 @@ func board_pos(i: int) -> Vector2:
 	return CENTRE + Vector2.from_angle(-PI / 2.0 + (i + 0.5) * TAU / n) * BOARD_AT
 
 
+func talk_keep_clear() -> Array:
+	var out := super()
+	for i in board_count():
+		out.append([board_pos(i), 112.0])   # the board (BOARD_HALF), its picture and boxes
+	return out
+
+
 ## Where box `k` of a board is, in the board's own frame: the first part's box on the right (Jawi reads right to left).
 static func slot_at(k: int, n: int) -> Vector2:
 	return Vector2(((n - 1) / 2.0 - k) * (SLOT.x + 10.0), 40)

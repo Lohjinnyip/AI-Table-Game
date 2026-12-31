@@ -675,7 +675,7 @@ func _make_sand_node() -> void:
 	_size_sand()
 
 
-## The sand's picture at SAND_BAKE of the screen's real pixels (the window's, or the pixel look's art pixels).
+## The sand's picture at SAND_BAKE of the screen's real pixels (the window's).
 func _size_sand() -> void:
 	var win := get_viewport().get_visible_rect().size   # the game's size (1080 x 1080)
 	var screen := Vector2(get_viewport().get_texture().get_size())

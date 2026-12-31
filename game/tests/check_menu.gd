@@ -111,13 +111,12 @@ func _initialize() -> void:
 			titled = titled and Menu.TEXT[lang].has(w["id"])
 		titled = titled and Menu.TEXT[lang].size() == Menu.WORLDS.size()
 	check(titled, "every place has a title in EN, MS and ZH (same keys)")
-	# The crayon look bakes the titles with the bubbles and shows only a band of that picture: the outer titles curve
+	# The menu bakes the titles with the bubbles and shows only a band of that picture: the outer titles curve
 	# outside the outer bubbles, so the band must reach them (it didn't, 31 Dec 2026: only the 5 inner titles showed).
-	if not PixelScreen.on:
-		var rings: Baked = game.menu._rings
-		check(rings != null and rings.ring.y >= Menu.OUTER_TITLE_R + 8.0
-			and rings.ring.x <= Menu.TITLE_R - Menu.TITLE_SIZE - 8.0,
-			"the crayon menu shows every title, inner and outer ring")
+	var rings: Baked = game.menu._rings
+	check(rings != null and rings.ring.y >= Menu.OUTER_TITLE_R + 8.0
+		and rings.ring.x <= Menu.TITLE_R - Menu.TITLE_SIZE - 8.0,
+		"the crayon menu shows every title, inner and outer ring")
 
 	# All 15 fit on the round table without scrolling, at any turn of the rings: inside the rim, clear of the robot
 	# and of each other, and the title band between the rings stays clear.

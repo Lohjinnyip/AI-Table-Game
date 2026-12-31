@@ -67,4 +67,17 @@ static func _load_jawi() -> void:
 			continue
 		var cells := row.split("\t")
 		if cells.size() >= 2 and cells[1].strip_edges() != "":
-			_jawi[cells[0]] = cells[1].strip_edges()
+			_jawi[cells[0]] = _rtl_start(cells[1].strip_edges())
+
+
+## A Jawi line that starts with Latin letters ("AI boleh silap.") was laid out left to right: "AI" at the left, at the
+## end of the sentence, and its full stop at the start (31 Dec 2026, from the Jawi proofreading). An invisible
+## right-to-left mark in front makes the whole line read from the right. Lines all in Latin ("AI") stay as they are.
+static func _rtl_start(text: String) -> String:
+	var first_latin := text.unicode_at(0) < 0x0250
+	var has_jawi := false
+	for ch in text:
+		if ch.unicode_at(0) >= 0x0600 and ch.unicode_at(0) <= 0x08FF:
+			has_jawi = true
+			break
+	return "\u200f" + text if first_latin and has_jawi else text

@@ -80,6 +80,13 @@ func stall_pos(b: int) -> Vector2:
 	return CENTRE + Vector2.from_angle(-PI / 2.0 + (b + 0.5) * TAU / n) * GOODS_R
 
 
+func talk_keep_clear() -> Array:
+	var out := super()
+	for b in stall_count():
+		out.append([stall_pos(b), 92.0])   # the stall's table and its basket
+	return out
+
+
 func _setup() -> void:
 	for t in tags:
 		if is_instance_valid(t):

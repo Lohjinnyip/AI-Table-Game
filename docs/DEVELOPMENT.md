@@ -2,6 +2,43 @@
 
 Newest first. Each entry: what was asked, what changed, what is still open.
 
+## 31 Dec 2026: a play-test sheet, a Jawi proofreading sheet, bubbles that keep clear, the pixel look removed
+
+**Asked:** "no need to do the pixel version anymore", then "go ahead 1-5" for five next steps.
+
+- `docs/KID-TEST.md` (new): an observation sheet for the adults who run a play test with real kids. It covers what to
+  set up first (consent, no names or faces, don't help), what to watch for, whether kids recognise the three Jawi
+  robots, a few questions to ask afterwards (Malay and English, "kamu"), and what to send back.
+- `docs/JAWI-PROOFREAD.md` (new): every Jawi line in the game (718: `lang/jawi.tsv` and the Jawi games' own words)
+  in tables for a Jawi reader to tick or correct, with the doubtful ones listed first. Fixed already, because they
+  were certain:
+  - 7 hidden U+0081 characters in `jawi.tsv`;
+  - "Eh" إيه → ايه;
+  - lines starting with Latin "AI" were laid out left to right. `Lang._load_jawi` now puts an RLM (U+200F) in front
+    of a Jawi line that starts with a Latin letter.
+  Left for the reader: hajat, mapel, loceng, reben, hmm, bezakan, baju-T, bujur, kurita, letak, namakan, and ٢ against
+  a hyphen.
+- 4 players crowded the Jawi games: the top seat's speech bubble covered the wish cloud, and the side and bottom
+  bubbles covered the market stalls and beach boards. `RobotTalk.keep_clear` (new, optional) gives spots to avoid.
+  Each bubble then slides along its own seat's line to the place that covers them least and stays on the table.
+  `JawiPlay` keeps the wish cloud clear; `play_jawi_padan` adds the stalls and `play_jawi_susun` the boards. The AI
+  worlds don't set it and are unchanged. In the market the side bubbles' tails still cross the stall plates.
+- The pixel look is gone (it was switched off; the user dropped it). Deleted `pixel_screen.gd`, `pixel_art.gd`,
+  `mascot_pixels.gd` and the `pixel`, `pixel_art`, `pixel_stamp`, `menu_bubbles` and `menu_titles` shaders, with
+  every branch for them in `game.gd`, `menu.gd`, `robot.gd`, `stamp.gd` and `baked.gd`. `game.gd` keeps the parts
+  the crayon look needs: the "Game" holder node, the `CrayonLayer` and the touch watch for the idle timer. About
+  1,700 lines removed. Before/after captures of 11 screens differ only by the crayon line shimmer.
+- `tools/speed_probe.gd` and `speed_check.ps1` can now time the menus (`menu_ai`, `menu_jawi`: a drag round the map)
+  and the Jawi games. Their table didn't print a menu row (the pattern wanted "1p"): fixed, and the case count now
+  counts a menu once.
+- Table speed check (the user asked), with this work and `afb02cf`: huruf, padan and susun at 1 and 4 players, and the
+  Jawi map menu while dragging round it, all held 57.0 fps with 0 slow frames. Not measured: the map's landmark tap,
+  which bakes a picture (a menu tap, not play). The table then got `builds\ai-table-game.apk` back (built after
+  `afb02cf`).
+- Checks: `check_menu`, `check_play_jawi`, `check_play`, `check_feel`, `check_language`, `check_guide` and a headless
+  start pass. In the full suite, `check_shop_teach` fails now and then on untouched HEAD too. `check_top` ("the top
+  stage has three deliveries") already failed on HEAD.
+
 ## 31 Dec 2026: a robot for each Jawi game: Pelita, Bakul and Wau
 
 **Asked:** "the robot design for the jaw version, dont be racsit". Picked: one per game, like the AI worlds: an oil
