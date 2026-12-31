@@ -1,4 +1,22 @@
-# Translation check: Malay and Chinese
+# Translation check: Malay, Chinese and Jawi
+
+**Jawi (added 30 Dec 2026, for Terengganu).** Jawi is the Malay below, written in Jawi script. Every Jawi line is in
+one file, `game/lang/jawi.tsv`: the Malay (Rumi), a tab, the Jawi, and a note. It opens in a spreadsheet. Each word
+was spelled once and used everywhere: 390 words as PRPM (DBP) gives them, the rest (words with -kan, -nya, -kah and a
+few common words PRPM didn't return) by the Pedoman Umum Ejaan Jawi. Please ask a Jawi reader (a teacher or ustaz in
+Terengganu) to read the whole file. Words to look at first (marked "check" in the file):
+
+| Rumi | Jawi in the game | Question |
+|---|---|---|
+| AI | AI (Latin letters) | Keep "AI" in Latin, or write it in Jawi letters? |
+| hmm | هم | A sound, not a word: fine as هم? |
+| baju-T | باجو-تي | The T of the T-shirt. |
+| bezakan | بيذاکن | From beza (بيذا). |
+| sotong kurita | سوتوڠ کوريتا | Not found in PRPM. |
+| bujur | بوجور | PRPM's page showed بوجو; the usual spelling is بوجور. |
+
+Reduplicated words use ٢ as PRPM gives them (کورا٢, راما٢), and the hyphen where PRPM keeps it (برتوروت-توروت,
+کأمڤت-امڤت). Question marks and commas are the Jawi ones (؟ ،).
 
 This is all the text in the AI table game. It's a puzzle game on a round touch table in a museum, for children
 aged 5 to 12, and it teaches how AI learns. The games are almost all pictures. Text appears in only four places:

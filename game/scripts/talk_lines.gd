@@ -601,10 +601,10 @@ const LINES := {
 ## `names`: what fills the line's {slots}: slot -> a NAMES id, or {en, ms, zh} words.
 static func text(key: String, part: String, lang: String, pick := 0, names := {}) -> String:
 	var words := _wording(key, part, pick)
-	var t: String = words.get(lang, words.get("en", ""))
+	var t := Lang.pick(words, lang)
 	for slot in names:
 		t = t.replace("{%s+s}" % slot, name(names[slot], lang, true)).replace("{%s}" % slot, name(names[slot], lang))
-	if lang != "zh" and t.length() > 0:
+	if lang != "zh" and not Lang.rtl(lang) and t.length() > 0:
 		t = t[0].to_upper() + t.substr(1)   # (a line may start with a name: "Purple was new to me.")
 	return t
 
@@ -638,7 +638,7 @@ static func name(id, lang: String, more := false) -> String:
 	var words: Dictionary = id if id is Dictionary else NAMES.get(str(id), more_names.get(str(id), {"en": str(id)}))
 	if more and lang == "en":
 		return words.get("pl", words.get("en", "") + "s")
-	return words.get(lang, words.get("en", ""))
+	return Lang.pick(words, lang)
 
 
 ## The colour a child would call `c`, as a NAMES id: by its hue, as a child sorts colours (nearest-colour matching

@@ -17,11 +17,11 @@ const CENTRE := Vector2(540, 540)
 const SPOT_R := 510.0
 const SPOT_ANGLES := [PI * 0.75, -PI * 0.25]   # as HomeButton.SPOT_ANGLES
 const R := 28.0
-const LANGS := ["en", "ms", "zh"]
+const LANGS := Lang.ALL
 ## Each language's name, written in that language.
-const NAMES := {"en": "English", "ms": "Bahasa Melayu", "zh": "中文"}
-const PANEL_DIST := 318.0           # the panel's middle, from the table's middle, towards the button that opened it
-const PANEL := Vector2(330, 286)
+const NAMES := {"en": "English", "ms": "Bahasa Melayu", "zh": "中文", "jawi": "جاوي"}
+const PANEL_DIST := 290.0           # the panel's middle, from the table's middle, towards the button that opened it
+const PANEL := Vector2(330, 364)   # (four languages: 286 with three)
 const ROW := Vector2(270, 64)
 const ROW_GAP := 14.0
 const CLOSE_R := 20.0

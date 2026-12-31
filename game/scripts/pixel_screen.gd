@@ -17,7 +17,9 @@ const GAME := Vector2i(1080, 1080)   # the game's coordinates (project.godot's v
 const ART_PX := 640                  # art pixels across the table: 1280 / 2 (the user: small pixels)
 const SHADER := preload("res://shaders/pixel.gdshader")
 
-static var on := true                # the pixel look (false: the crayon look, vector characters)
+## Off (the user, 30 Dec 2026: "switch off the pixel texture and revert back to the soft crayon texture ... do not
+## delete any assets"): the soft crayon look. The pixel art and its code stay, so it can come back by setting this true.
+static var on := false               # the pixel look (false: the crayon look, vector characters)
 static var top: Node2D               # over the view, at the screen's full size, in game coordinates (smooth words)
 
 var stage: SubViewport               # the game: one pixel per art pixel (with the look off: the window's size)

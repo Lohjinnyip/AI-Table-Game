@@ -167,6 +167,8 @@ func _demo() -> String:
 func _watch_stage() -> void:
 	var w: Node = _game().world
 	var s: Variant = w.stage_no() if w != null and w.has_method("stage_no") else null
+	if s != null and "grow" in w:   # a play space: its stage stays the same, a wish coming true (it grows) is the change
+		s = "%d.%d" % [s, w.grow]
 	if _stage != null and s != _stage:
 		_quiet_until = _t + AFTER_STAGE
 		print("SPEED NOTE %s stage %s -> %s at t=%.1f (%.1f s before and %.0f s after not counted)" % [_cases[_i]["name"],

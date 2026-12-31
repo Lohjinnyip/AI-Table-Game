@@ -39,7 +39,7 @@ func _initialize() -> void:
 	await wait(0.2)
 	var menu: Menu = game.menu
 	var s: SettingsButton = menu.settings
-	check(Menu.lang == "en" and s != null and not s.is_open(), "the menu starts in English with the panel shut")
+	check(Menu.lang == "ms" and s != null and not s.is_open(), "the menu starts in Malay with the panel shut")
 
 	# The gear buttons: inside the table, clear of the turning bubbles at every turn and of the robot.
 	var clear := true
@@ -78,7 +78,12 @@ func _initialize() -> void:
 	check(not s.is_open() and menu._picked < 0 and game.picker == null,
 		"with the panel open, a tap outside it closes it and opens no game")
 
-	# Pick Malay from the other gear.
+	# Pick English, then Malay, from the other gear.
+	tap(0, s.spots()[0])
+	await wait(0.1)
+	tap(0, s.row_pos(0))
+	await wait(0.6)
+	check(Menu.lang == "en" and not s.is_open(), "tapping English switches the menu to English and closes the panel")
 	tap(0, s.spots()[0])
 	await wait(0.1)
 	tap(0, s.row_pos(1))
@@ -107,6 +112,40 @@ func _initialize() -> void:
 	print("   (\"中文\" measures %.1f px at 24; English \"English\" %.1f)" % [w,
 		font.get_string_size("English", HORIZONTAL_ALIGNMENT_LEFT, -1, 24).x])
 
+	# Jawi: the fourth row; its font draws every Jawi letter; every Malay line and name has its Jawi.
+	tap(0, s.spots()[1])
+	await wait(0.1)
+	tap(0, s.row_pos(3))
+	await wait(0.6)
+	check(Menu.lang == "jawi", "tapping جاوي switches to Jawi")
+	var jawi_font: Font = load(Lang.JAWI_FONT)
+	var letters := true
+	for c in "چڠڤݢۏڽکء؟،":
+		letters = letters and jawi_font.has_char(c.unicode_at(0))
+	check(font.fallbacks.has(jawi_font) and letters, "the Jawi font is a fallback of the game's font and has every Jawi letter")
+	var re := RegEx.create_from_string("\"ms\"\\s*:\\s*\"((?:[^\"\\\\]|\\\\.)*)\"")
+	var without := []
+	var lines := 0
+	for f in DirAccess.get_files_at("res://scripts"):
+		if f.ends_with(".gd"):
+			for m in re.search_all(FileAccess.get_file_as_string("res://scripts/" + f)):
+				var rumi := m.get_string(1).replace("\\\"", "\"").replace("\\\\", "\\")
+				lines += 1
+				if Lang.jawi(rumi) == rumi:
+					without.append(rumi)
+	for l in Menu.TEXT["ms"].values():
+		lines += 1
+		if Lang.jawi(l) == l:
+			without.append(l)
+	check(lines > 600 and without.is_empty(), "every Malay line and name (%d) has its Jawi in %s%s" % [lines,
+		Lang.JAWI_FILE, "" if without.is_empty() else ": missing %s" % [without.slice(0, 5)]])
+	var said := TalkLines.text(BeltLevel.INTRO, "say", "jawi")
+	check(said != "" and said.unicode_at(0) >= 0x0600, "a robot line comes out in Jawi: %s" % said)
+	tap(0, s.spots()[1])
+	await wait(0.1)
+	tap(0, s.row_pos(2))
+	await wait(0.6)
+
 	# The language stays when the menu is made again (after a game), and a level gets it.
 	game.show_menu()
 	await wait(0.2)
@@ -123,6 +162,6 @@ func _initialize() -> void:
 	await wait(0.8)
 	check(game.picker != null, "with the panel shut, tapping a game opens it as before")
 
-	Menu.lang = "en"
+	Menu.lang = "ms"
 	print("\nlanguage picker checks: %s" % ("ALL OK" if failed == 0 else "%d FAILED" % failed))
 	quit(1 if failed > 0 else 0)

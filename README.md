@@ -255,9 +255,11 @@ must be light 2D on Android. Specifically:
 - **Ask before any UI or visual design choice.** Offer options and let the user pick.
 - **Normal-case text, never ALL CAPS**, in the game and in buttons.
 - **Kids never scroll.** Every screen and panel fits at once. Cut words rather than add more.
-- **Languages:** English, Malay and Chinese, with the same keys in each file. Kids who can't read get voice and pictures. In
-  Malay, "you" is always *kamu* (not *anda*). Chinese is simplified. `docs/TRANSLATION-CHECK.md` lists every line for a
-  native speaker to check.
+- **Languages:** English, Malay, Chinese and Jawi, with the same keys in each file. Kids who can't read get voice and
+  pictures. In Malay, "you" is always *kamu* (not *anda*). Chinese is simplified. The table starts in Malay (it goes to
+  Terengganu). Jawi is the Malay written in Jawi script: every Malay line needs a row in `game/lang/jawi.tsv` (DBP
+  spelling; `tests/check_language.gd` fails if one is missing). Picking a line goes through `Lang.pick`
+  (`scripts/lang.gd`). `docs/TRANSLATION-CHECK.md` lists every line for a native speaker to check.
 - **Run only the checks for what you changed.** The user runs the full test suite at the end.
 - **Commit or push only when the user asks.**
 - Keep a short development log, e.g. `docs/DEVELOPMENT.md`: date, what was asked, what changed, what's still open.
@@ -293,7 +295,8 @@ For a new world, level or feature (28 Dec 2026). Work through it in order.
 7. **Round table, any seat:** it must work with 1, 2, 3 or 4 players sitting anywhere round the circle, and face each
    player. Prefer playing together to racing.
 8. **Kids:** no scrolling (everything fits at once); few words, in normal case, never ALL CAPS; English, Malay
-   ("kamu", never "anda") and simplified Chinese, with new lines added to `docs/TRANSLATION-CHECK.md`; no fast or
+   ("kamu", never "anda"), simplified Chinese and Jawi (a row in `game/lang/jawi.tsv` for each new Malay line), with
+   new lines added to `docs/TRANSLATION-CHECK.md`; no fast or
    jittery motion (a slight shimmer at most); it goes back to the menu by itself after 10 minutes with no touches.
 9. **Smooth on the table** (section 5, "Drawing rule" and "No stutter during play"). A hitch is fine while a level
    opens or the stage changes, never during play:

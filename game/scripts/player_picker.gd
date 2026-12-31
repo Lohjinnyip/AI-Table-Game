@@ -126,7 +126,7 @@ func _draw_quarters(k: float) -> void:
 ## "How many players?" over each set of buttons, upright for that edge. A stamp (made as the picker opens) with
 ## plain words, like "How to play" (Stamp.PIXEL_PLAIN "players ask").
 func _draw_asks(k: float) -> void:
-	var text: String = ASK.get(Menu.lang, ASK["en"])
+	var text: String = Lang.pick(ASK, Menu.lang)
 	var font := ThemeDB.fallback_font
 	var half := Vector2(font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, ASK_SIZE).x / 2.0 + 6.0, 24.0)
 	for g in GROUP_ANGLES:

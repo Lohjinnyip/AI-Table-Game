@@ -39,7 +39,7 @@ func _key() -> String:
 
 
 func _half() -> Vector2:
-	var w := ThemeDB.fallback_font.get_string_size(TEXT[lang], HORIZONTAL_ALIGNMENT_LEFT, -1, FONT_SIZE).x
+	var w := ThemeDB.fallback_font.get_string_size(Lang.pick(TEXT, lang), HORIZONTAL_ALIGNMENT_LEFT, -1, FONT_SIZE).x
 	return Vector2(minf(w / 2.0 + 30.0, 128.0), HEIGHT + 4.0)
 
 
@@ -73,7 +73,7 @@ func _paint(ci: CanvasItem) -> void:
 	sb.anti_aliasing = true
 	ci.draw_style_box(sb, Rect2(-half, half * 2.0))
 	var font := ThemeDB.fallback_font
-	var text: String = TEXT[lang]
+	var text: String = Lang.pick(TEXT, lang)
 	var w := font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, FONT_SIZE).x
 	var asc := font.get_ascent(FONT_SIZE)
 	var desc := font.get_descent(FONT_SIZE)

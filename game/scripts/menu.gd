@@ -79,9 +79,10 @@ const TITLES_SHADER := preload("res://shaders/menu_titles.gdshader")
 const START_DELAY := 0.35    # a chosen tile squishes this long before its world starts
 const PURR_AFTER := 0.8
 
-## The language on the table: "en", "ms" or "zh" (picked with the gear buttons, SettingsButton). Static, so it stays
-## when the menu is made again (after a game, or when the table has been idle).
-static var lang := "en"
+## The language on the table: "en", "ms", "zh" or "jawi" (see Lang; picked with the gear buttons, SettingsButton). Static, so it stays
+## when the menu is made again (after a game, or when the table has been idle). The table starts in Malay (it goes
+## to Terengganu; the user, 30 Dec 2026).
+static var lang := "ms"
 static var _cjk_added := false
 var settings: SettingsButton
 var robot: Robot
@@ -161,6 +162,7 @@ func _ready() -> void:
 	robot.look_at_pos = CENTRE + Vector2(0, 200)
 	add_child(robot)
 	add_chinese_font()
+	Lang.setup_font()
 	settings = SettingsButton.new()
 	settings.language_changed.connect(func(_l): _rebake_rings())
 	add_child(settings)   # last child: it gets touches before the menu
@@ -653,8 +655,8 @@ func _paint_face(ci: CanvasItem, i: int) -> void:
 ## Bubble `i`'s title, round the ring by `p` (part of _draw_tile).
 func _draw_title(ci: CanvasItem, i: int, p: Vector2) -> void:
 	var font := ThemeDB.fallback_font
-	if TEXT[lang].has(WORLDS[i]["id"]):
-		var title: String = TEXT[lang][WORLDS[i]["id"]]
+	if TEXT["en"].has(WORLDS[i]["id"]):
+		var title := Lang.pick(title_words(WORLDS[i]["id"]), lang)
 		var inner := i < INNER_COUNT
 		var size := TITLE_SIZE if inner else OUTER_TITLE_SIZE
 		var least := TITLE_MIN if inner else OUTER_TITLE_MIN
@@ -670,6 +672,9 @@ func _draw_title(ci: CanvasItem, i: int, p: Vector2) -> void:
 ## curves past the outer bubbles instead of running into them.
 func _arc_text(ci: CanvasItem, text: String, radius: float, angle: float, size: int, col: Color) -> void:
 	var font := ThemeDB.fallback_font
+	if Lang.rtl(lang):
+		_arc_shaped(ci, text, radius, angle, size, col)
+		return
 	var total := font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, size).x
 	var a := angle + total / radius / 2.0
 	for ch in text:
@@ -678,6 +683,35 @@ func _arc_text(ci: CanvasItem, text: String, radius: float, angle: float, size: 
 		ci.draw_set_transform(CENTRE + Vector2.from_angle(mid) * radius, mid - PI / 2.0, Vector2.ONE)
 		ci.draw_char(font, Vector2(-w / 2.0, 0), ch, size, col)
 		a -= w / radius
+	ci.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+
+
+## World `id`'s title as {en, ms, zh} words (for Lang.pick).
+static func title_words(id: String) -> Dictionary:
+	var out := {}
+	for l in TEXT:
+		if TEXT[l].has(id):
+			out[l] = TEXT[l][id]
+	return out
+
+
+## As _arc_text, for Jawi: its letters join, so the line is shaped as a whole and each joined glyph is set on the
+## curve (drawing letter by letter would break the joins and the right-to-left order).
+func _arc_shaped(ci: CanvasItem, text: String, radius: float, angle: float, size: int, col: Color) -> void:
+	var font := ThemeDB.fallback_font
+	var line := TextLine.new()
+	line.add_string(text, font, size)
+	var ts := TextServerManager.get_primary_interface()
+	var total := line.get_line_width()
+	var x := 0.0
+	for g: Dictionary in ts.shaped_text_get_glyphs(line.get_rid()):   # (left to right, as shown)
+		var adv: float = g["advance"]
+		var mid := angle + total / radius / 2.0 - (x + adv / 2.0) / radius
+		ci.draw_set_transform(CENTRE + Vector2.from_angle(mid) * radius, mid - PI / 2.0, Vector2.ONE)
+		if g["font_rid"] != RID():
+			ts.font_draw_glyph(g["font_rid"], ci.get_canvas_item(), g["font_size"], Vector2(-adv / 2.0, 0) + g["offset"],
+				g["index"], col)
+		x += adv * g.get("repeat", 1)
 	ci.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 
 

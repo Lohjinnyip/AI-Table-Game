@@ -2,6 +2,58 @@
 
 Newest first. Each entry: what was asked, what changed, what is still open.
 
+## 30 Dec 2026: Jawi, the fourth language (for Terengganu)
+
+**Asked:** the game goes to Terengganu, so "jawi is a must ... be mindful of their text and grammar"; "put jawi texts as
+an asset". Picked: Jawi as its own language (a 4th button), the table starts in Malay with all 4 kept, translation only
+(no Jawi reading games), and a bundled font.
+
+- `scripts/lang.gd` (`Lang`): `Lang.pick(words, lang)` is now the one place a line is picked (TalkLines, menu titles,
+  "How to play", the player picker). For Jawi it looks the Malay line up in `game/lang/jawi.tsv` (Rumi, tab, Jawi,
+  note); a line not there shows in Rumi and is listed in `Lang.missing`.
+- `jawi.tsv`: all 653 Malay lines and names. Each of the 454 words was spelled once: 390 from PRPM (DBP), the rest by
+  the Pedoman (affixed forms and a few common words). `?` and `,` become `؟` and `،`. Built in scratch from the word
+  list, so the same word is spelled the same everywhere. Six words are marked "check" (see TRANSLATION-CHECK.md).
+- Font: Noto Naskh Arabic (SIL OFL, `fonts/` with its licence), first among the game font's fallbacks, so only Jawi uses
+  it. Godot shapes and orders right-to-left text itself; speech bubbles wrap between words as before.
+- Menu: Jawi titles are shaped as a whole and set on the curve glyph by glyph (letter by letter breaks the joins).
+- Settings: a 4th row, جاوي; the panel is taller (286 to 364) and sits nearer the middle (318 to 290) so it still fits.
+- The table starts in Malay (`Menu.lang`).
+- `export_presets.cfg`: `include_filter="lang/*.tsv"` (a .tsv isn't a resource, so the APK would leave it out).
+- Checks: `check_language` (starts in Malay; English, Malay, Chinese, Jawi rows; the Jawi font has every Jawi letter;
+  every Malay line in the scripts has its Jawi) all OK. `check_menu` was failing since the play spaces (it expected
+  the old level scripts); fixed, all passed. `check_play_rules`, `check_play_trying`, `check_shop_play`,
+  `check_world` all passed.
+
+**Open:** a Jawi reader in Terengganu should read `jawi.tsv`; "AI" is in Latin letters for now (ask). Not yet seen on
+the table.
+
+## 30 Dec 2026: back to the soft crayon look (pixel look switched off)
+
+**Asked:** "change the pixel theme back to the soft crayon theme ... but still maintain any changes from the pixel
+version", then "just switch off the pixel texture and revert back to the soft crayon texture. thats all, do not
+delete any assets or anything else".
+
+- `PixelScreen.on` is now false (`scripts/pixel_screen.gd`). The game draws at the screen's full size with the crayon
+  layer, and the characters use their drawn (vector) versions. Everything added since, including the play spaces, wish
+  clouds, redrawn animals and doll, and the speed work, is drawn the same way in both looks, so it all stays.
+- Nothing was deleted: the pixel art (MascotPixels, PixelArt, the pixel shaders) and its code are still there. Setting
+  `on` back to true brings the pixel look back, and on a PC, P still switches between the two.
+- Checks: check_world and check_shop_play pass.
+
+- Table ("yes install it on the table and check the speed"): installed `builds/ai-table-game-crayon-30dec.apk` beside
+  the old crayon app (com.aitablegame.pixel, which still shows as "AI table game pixel"). Speed probe on every play
+  space with 1 and 4 players:
+  - 57 fps: rules, trying, questions, helpers, groups, suggest (and clues, make with 1 player).
+  - Lower, with few slow frames, so the whole frame is a little slow (the GPU drawing the full screen): Fruit shop
+    50 to 52, free play 49 to 50, testing 51 to 54, draw 52, next 54, missing (4 players) 54, make (4 players) 53,
+    mistakes (1 player) 53 to 54.
+  - One real hitch: mistakes 1 player, 132 ms with 8 new pictures made mid-play (reported to the play-space session).
+
+**Still open:** the full-screen cost. In the crayon look the game is still drawn into the pixel screen's view and then
+copied to the screen: a full-screen pass more than the old crayon game, on top of the crayon pass's own screen copy
+(~4.5 ms, see 24 Dec).
+
 ## 30 Dec 2026: table install and speed check of the 15 play spaces
 
 **Asked:** "install it on the table and check the speed", once every world was a play space.
@@ -24,7 +76,17 @@ Newest first. Each entry: what was asked, what changed, what is still open.
   the same conditions as before, and had no slow frames at all. The freeze didn't come back, so it looks like a
   one-off (maybe Android doing something in the background), not the rug's wish or a first-run cost.
 
-**Still open:** watch for the playroom rug freeze in later runs; the occasional 4-player Fruit shop cluster.
+- 4-player Fruit shop ("yes look into the 4 player fruit shop slowdown"): 3 table runs of 40 s with a log of each
+  slow frame (game code, drawing and graphics time). Most slow frames were in the robot's intro: the thought cloud
+  was ~27 circles drawn every frame (~5 ms on the table). A few more were the picture cache freeing ~100 old
+  pictures in one frame (every 20 s).
+  - `robot_talk.gd`: the thought cloud and its puffs are pictures (stamps), made as the level opens with the lines.
+    The look is the same, with a slightly smoother edge like the speech bubbles.
+  - `stamp.gd`: unused pictures are freed 4 a frame (`_to_free`, `FREE_PER_FRAME`).
+  - Table, 3 runs each: 16 slow frames before, 5 after, all single frames with no bursts. Drawing during the intro
+    went from 10 to 18 ms down to 5 to 10 ms.
+
+**Still open:** watch for the playroom rug freeze in later runs.
 
 ## 30 Dec 2026: every world is a play space; a bigger wish cloud
 

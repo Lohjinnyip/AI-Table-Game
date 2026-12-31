@@ -1,0 +1,636 @@
+# Jawi for every Malay (Rumi) line and name in the game: Rumi<TAB>Jawi<TAB>note. Read by scripts/lang.gd.
+# Spelling: DBP (PRPM, Pedoman Umum Ejaan Jawi). "check" in the note: a word to confirm with a Jawi reader.
+Cara bermain	چارا برماءين	
+warna	ورنا	
+saiz	ساءيز	
+bintik	بينتيق	
+jalur	جالور	
+sayap	سايڤ	
+kaki	کاکي	
+cengkerang	چڠکرڠ	
+Petunjuk mana cari {bug}?	ڤتونجوق مان چاري {bug}؟	
+Boleh {clue} cari {bug}?	بوليه {clue} چاري {bug}؟	
+Macam mana nak cam {bug}?	ماچم مان نق چم {bug}؟	
+Sekarang saya tahu petunjuk {bug}.	سکارڠ ساي تاهو ڤتونجوق {bug}.	
+Sekarang saya tahu, {clue} tipu saya.	سکارڠ ساي تاهو، {clue} تيڤو ساي.	
+Sekarang saya tengok petunjuk lebih baik.	سکارڠ ساي تيڠوق ڤتونجوق لبيه باءيق.	
+Saya cuma kenal apa yang saya lihat.	ساي چوما کنل اڤ يڠ ساي ليهت.	
+Boleh kamu tunjukkan saya {n1}?	بوليه کامو تونجوقکن ساي {n1}؟	
+{n1} rupanya macam mana?	{n1} روڤاڽ ماچم مان؟	
+Boleh kamu lukis {n1} untuk saya?	بوليه کامو لوکيس {n1} اونتوق ساي؟	
+Sekarang saya kenal {n1}.	سکارڠ ساي کنل {n1}.	
+Lukisan kamu ajar saya {n1}.	لوکيسن کامو اجر ساي {n1}.	
+Boleh saya lihat {n1} dan {n2}?	بوليه ساي ليهت {n1} دان {n2}؟	
+{n1} dan {n2} rupa macam mana?	{n1} دان {n2} روڤا ماچم مان؟	
+Boleh kamu lukis {n1} dan {n2}?	بوليه کامو لوکيس {n1} دان {n2}؟	
+Sekarang saya kenal {n1} dan {n2}.	سکارڠ ساي کنل {n1} دان {n2}.	
+Lukisan kamu ajar saya kedua-duanya.	لوکيسن کامو اجر ساي کدوا-دواڽ.	
+bentuk	بنتوق	
+bunga atau daun	بوڠا اتاو داءون	
+Pokok mana pergi bersama?	ڤوکوق مان ڤرݢي برسام؟	
+Ikut {way}? Pokok mana sekumpulan?	ايکوت {way}؟ ڤوکوق مان سکومڤولن؟	
+Berapa kumpulan? Ikut cara mana?	براڤ کومڤولن؟ ايکوت چارا مان؟	
+Sekarang saya tahu. Saya jumpa kumpulan sendiri.	سکارڠ ساي تاهو. ساي جومڤا کومڤولن سنديري.	
+Sekarang saya tahu. Saya kumpul ikut {way}.	سکارڠ ساي تاهو. ساي کومڤول ايکوت {way}.	
+Sekarang saya tahu. Banyak cara untuk kumpul.	سکارڠ ساي تاهو. باڽق چارا اونتوق کومڤول.	
+bas	بس	
+basikal	باسيکل	
+traktor	ترکتور	
+kereta api	کريتا اڤي	
+kapal terbang	کاڤل تربڠ	
+perahu	ڤراهو	
+skuter	سکوتر	
+kereta bomba	کريتا بومبا	
+van	ۏن	
+helikopter	هيليکوڤتر	
+belon udara panas	بلون اودارا ڤانس	
+kapal selam	کاڤل سلم	
+jalan raya	جالن راي	
+langit	لاڠيت	
+laut	لاءوت	
+{vehicle} pergi ke mana?	{vehicle} ڤرݢي ک مان؟	
+Pembantu mana kenal {vehicle}?	ڤمبنتو مان کنل {vehicle}؟	
+Boleh pembantu saya kenal {vehicle}?	بوليه ڤمبنتو ساي کنل {vehicle}؟	
+Sekarang saya tahu: {vehicle} pergi ke {home}.	سکارڠ ساي تاهو: {vehicle} ڤرݢي ک {home}.	
+Sekarang saya tahu. Pembantu kecil mengundi bersama.	سکارڠ ساي تاهو. ڤمبنتو کچيل مڠوندي برسام.	
+Bila saya salah, wayar saya berubah.	بيلا ساي ساله، واير ساي براوبه.	
+Boleh kita buat yang baru ini?	بوليه کيت بوات يڠ بارو اين؟	
+Boleh saya buat makhluk baru?	بوليه ساي بوات مخلوق بارو؟	
+Apa saya boleh buat daripada makhluk kamu?	اڤ ساي بوليه بوات درڤد مخلوق کامو؟	
+Sekarang saya tahu. Ia datang daripada makhluk kamu.	سکارڠ ساي تاهو. اي داتڠ درڤد مخلوق کامو.	
+Saya buat daripada apa yang saya nampak.	ساي بوات درڤد اڤ يڠ ساي نمڤق.	
+Saya cuma campur apa yang saya nampak.	ساي چوما چمڤور اڤ يڠ ساي نمڤق.	
+Hmm. Saya belum nampak itu.	هم. ساي بلوم نمڤق ايت.	check: hmm
+Saya cuma boleh guna apa yang saya nampak.	ساي چوما بوليه ݢونا اڤ يڠ ساي نمڤق.	
+Hmm. Boleh kamu tunjuk yang itu?	هم. بوليه کامو تونجوق يڠ ايت؟	check: hmm
+kecil	کچيل	
+besar	بسر	
+panjang	ڤنجڠ	
+bulat	بولت	
+Kenapa {veg} itu kering?	کناڤ {veg} ايت کريڠ؟	
+Sudahkah saya nampak semua {veg}?	سودهکه ساي نمڤق سموا {veg}؟	
+{veg} mana yang saya terlepas?	{veg} مان يڠ ساي ترلڤس؟	
+Sekarang saya kenal {veg} {look} juga.	سکارڠ ساي کنل {veg} {look} جوݢ.	
+Saya cuma tahu apa yang saya nampak.	ساي چوما تاهو اڤ يڠ ساي نمڤق.	
+Yang {look} pun {veg} juga.	يڠ {look} ڤون {veg} جوݢ.	
+Betulkah tanda haiwan saya?	بتولکه تندا حيوان ساي؟	
+Boleh kamu periksa tanda saya?	بوليه کامو ڤريقسا تندا ساي؟	
+Tanda haiwan saya betul?	تندا حيوان ساي بتول؟	
+Sekarang saya tahu. Semakan jumpa silap saya.	سکارڠ ساي تاهو. سيمقن جومڤا سيلڤ ساي.	
+AI boleh silap. Kamu sudah periksa.	AI بوليه سيلڤ. کامو سوده ڤريقسا.	check: ai
+Sekarang saya tahu. Manusia periksa kerja saya.	سکارڠ ساي تاهو. ماءنسي ڤريقسا کرجا ساي.	
+Saya tak kenal haiwan ini. Kamu kenal?	ساي تق کنل حيوان اين. کامو کنل؟	
+Siapa haiwan baru ini?	سياڤا حيوان بارو اين؟	
+Haiwan apa ini?	حيوان اڤ اين؟	
+Sekarang saya tahu. Saya boleh tanya.	سکارڠ ساي تاهو. ساي بوليه تاڽ.	
+Tak apa cakap "Saya tak tahu".	تق اڤ چاکڤ "ساي تق تاهو".	
+Sekarang saya kenal. Kamu beritahu saya.	سکارڠ ساي کنل. کامو بريتاهو ساي.	
+Betulkah nama gambar saya?	بتولکه نام ݢمبر ساي؟	
+Ada gambar saya yang salah?	اد ݢمبر ساي يڠ ساله؟	
+Betulkah saya belajar ini?	بتولکه ساي بلاجر اين؟	
+Sekarang saya tahu. Contoh yang betul penting.	سکارڠ ساي تاهو. چونتوه يڠ بتول ڤنتيڠ.	
+Contoh salah buat tanda salah.	چونتوه ساله بوات تندا ساله.	
+Sekarang saya tahu. Kamu betulkan contoh saya.	سکارڠ ساي تاهو. کامو بتولکن چونتوه ساي.	
+Boleh kamu mulakan corak untuk saya?	بوليه کامو مولاکن چورق اونتوق ساي؟	
+Boleh saya habiskan kereta api corak kamu?	بوليه ساي هابيسکن کريتا اڤي چورق کامو؟	
+Apa seterusnya di kereta api?	اڤ ستروسڽ د کريتا اڤي؟	
+Sekarang saya tahu. Saya teka dari corak.	سکارڠ ساي تاهو. ساي تکا دري چورق.	
+Sekarang saya tahu cara habiskannya.	سکارڠ ساي تاهو چارا هابيسکنڽ.	
+Sekarang saya tahu apa seterusnya.	سکارڠ ساي تاهو اڤ ستروسڽ.	
+Soalan mana yang asingkan mereka?	سوءالن مان يڠ اسيڠکن مريک؟	
+{a} tinggal di mana?	{a} تيڠݢل د مان؟	
+Boleh kamu tunjuk siapa tinggal di mana?	بوليه کامو تونجوق سياڤا تيڠݢل د مان؟	
+Sekarang saya tahu. Ya atau tidak asingkan mereka.	سکارڠ ساي تاهو. يا اتاو تيدق اسيڠکن مريک.	
+Sekarang saya tahu soalan yang asingkan mereka.	سکارڠ ساي تاهو سوءالن يڠ اسيڠکن مريک.	
+Sekarang saya tahu. Contoh kamu tunjuk saya.	سکارڠ ساي تاهو. چونتوه کامو تونجوق ساي.	
+Boleh tunjuk saya jenis ini?	بوليه تونجوق ساي جنيس اين؟	
+Macam mana kamu buat yang ini?	ماچم مان کامو بوات يڠ اين؟	
+Boleh saya belajar gaya ini?	بوليه ساي بلاجر ݢاي اين؟	
+Sekarang saya tahu. Saya tiru gaya kamu.	سکارڠ ساي تاهو. ساي تيرو ݢاي کامو.	
+Contoh kamu ajar saya gaya ini.	چونتوه کامو اجر ساي ݢاي اين.	
+Sekarang saya tahu. Benda baru pun sesuai.	سکارڠ ساي تاهو. بندا بارو ڤون سسواي.	
+Boleh tukang masak peraturan siapkan satu?	بوليه توکڠ ماسق ڤراتورن سياڤکن ساتو؟	
+Kenapa tukang masak peraturan berhenti?	کناڤ توکڠ ماسق ڤراتورن برهنتي؟	
+Apa ada pada kadnya?	اڤ اد ڤد کدڽ؟	
+Sekarang saya tahu. Orang tulis peraturan.	سکارڠ ساي تاهو. اورڠ توليس ڤراتورن.	
+Sekarang saya tahu. Ia cuma tahu kadnya.	سکارڠ ساي تاهو. اي چوما تاهو کدڽ.	
+Sekarang saya tahu. Kamu betulkan kadnya.	سکارڠ ساي تاهو. کامو بتولکن کدڽ.	
+Ada pelanggan! Mereka nak apa?	اد ڤلڠݢن! مريک نق اڤ؟	
+Boleh kita buat pesanan mereka?	بوليه کيت بوات ڤسنن مريک؟	
+Siapa boleh buat pesanan ini?	سياڤا بوليه بوات ڤسنن اين؟	
+Sekarang saya tahu. Kita semak dulu.	سکارڠ ساي تاهو. کيت سيمق دولو.	
+Sekarang saya tahu. Saya tengok pesanan betul-betul.	سکارڠ ساي تاهو. ساي تيڠوق ڤسنن بتول٢.	
+Sekarang saya tahu. Peraturan dan belajar membantu.	سکارڠ ساي تاهو. ڤراتورن دان بلاجر ممبنتو.	
+Kamu suka makanan apa?	کامو سوک ماکنن اڤ؟	
+Boleh saya cadang benda yang kamu suka?	بوليه ساي چادڠ بندا يڠ کامو سوک؟	
+Apa saya patut cadang lepas ini?	اڤ ساي ڤاتوت چادڠ لڤس اين؟	
+Sekarang saya tahu apa kamu suka.	سکارڠ ساي تاهو اڤ کامو سوک.	
+Ya dan tidak kamu ajar saya.	يا دان تيدق کامو اجر ساي.	
+Kawan macam kamu bantu saya cadang.	کاون ماچم کامو بنتو ساي چادڠ.	
+Saya sedia untuk {day}?	ساي سديا اونتوق {day}؟	
+Anak patung saya selesa di sana?	انق ڤاتوڠ ساي سليسا د سان؟	
+Boleh kamu uji apa saya belajar?	بوليه کامو اوجي اڤ ساي بلاجر؟	
+Sekarang saya tahu baju untuk {day}.	سکارڠ ساي تاهو باجو اونتوق {day}.	
+Sekarang saya tahu. Ujian tunjuk silap saya.	سکارڠ ساي تاهو. اوجين تونجوق سيلڤ ساي.	
+Sekarang saya tahu. Contoh baik betulkan saya.	سکارڠ ساي تاهو. چونتوه باءيق بتولکن ساي.	
+Boleh anak anjing sampai ke ganjaran itu?	بوليه انق انجيڠ سمڤاي ک ݢنجرن ايت؟	
+Ganjaran itu patut pergi ke mana?	ݢنجرن ايت ڤاتوت ڤرݢي ک مان؟	
+Boleh anak anjing belajar jalan ke sana?	بوليه انق انجيڠ بلاجر جالن ک سان؟	
+Sekarang saya tahu. Ganjaran ajar jalannya.	سکارڠ ساي تاهو. ݢنجرن اجر جالنڽ.	
+Ia cuba, dapat ganjaran, jadi cepat.	اي چوبا، داڤت ݢنجرن، جادي چڤت.	
+Sekarang saya tahu. Setiap cubaan ajar lagi.	سکارڠ ساي تاهو. ستياڤ چوباءن اجر لاݢي.	
+Berapa ramai pemain?	براڤ راماي ڤماءين؟	
+Bahasa Melayu	بهاس ملايو	
+Saya AI. Saya belajar daripada contoh.	ساي AI. ساي بلاجر درڤد چونتوه.	check: ai
+Macam mana nak buat sandwic?	ماچم مان نق بوات سندويچ؟	
+Boleh tunjuk saya satu sandwic?	بوليه تونجوق ساي ساتو سندويچ؟	
+Apa ada dalam sandwic?	اڤ اد دالم سندويچ؟	
+Saya guna {new}. Saya belajar daripada kamu.	ساي ݢونا {new}. ساي بلاجر درڤد کامو.	
+Sandwic kamu ajar saya. Saya guna {new}.	سندويچ کامو اجر ساي. ساي ݢونا {new}.	
+{new} pun sesuai, macam kamu punya.	{new} ڤون سسواي، ماچم کامو ڤوڽا.	
+Boleh tukang masak peraturan buat yang baru?	بوليه توکڠ ماسق ڤراتورن بوات يڠ بارو؟	
+Kalau ada yang habis?	کالاو اد يڠ هابيس؟	
+Tukang masak mana boleh buat yang baru?	توکڠ ماسق مان بوليه بوات يڠ بارو؟	
+Contoh bantu saya buat yang baru.	چونتوه بنتو ساي بوات يڠ بارو.	
+Saya guna {new}. Jenisnya sama.	ساي ݢونا {new}. جنيسڽ سام.	
+Contoh ajar saya. {new} pun boleh.	چونتوه اجر ساي. {new} ڤون بوليه.	
+Siapa betulkan kad tukang masak itu?	سياڤا بتولکن کد توکڠ ماسق ايت؟	
+Tukang masak peraturan tersekat. Kenapa?	توکڠ ماسق ڤراتورن ترسکت. کناڤ؟	
+Siapa boleh tolong tukang masak peraturan?	سياڤا بوليه تولوڠ توکڠ ماسق ڤراتورن؟	
+Sekarang saya tahu. Orang yang tulis peraturan.	سکارڠ ساي تاهو. اورڠ يڠ توليس ڤراتورن.	
+Sekarang saya tahu. Kadnya tiada {new}.	سکارڠ ساي تاهو. کدڽ تياد {new}.	
+Kamu tulis {new} pada kadnya.	کامو توليس {new} ڤد کدڽ.	
+Ada pelanggan! Saya patut buat apa?	اد ڤلڠݢن! ساي ڤاتوت بوات اڤ؟	
+Kafe sudah buka. Mereka nak apa?	کافي سوده بوک. مريک نق اڤ؟	
+Boleh beritahu saya pesanannya?	بوليه بريتاهو ساي ڤسننڽ؟	
+Minta dengan jelas bantu saya buat betul.	مينتا دڠن جلس بنتو ساي بوات بتول.	
+Kamu minta, saya buat, kamu semak.	کامو مينتا، ساي بوات، کامو سيمق.	
+Sekarang saya tahu. Orang semak apa AI buat.	سکارڠ ساي تاهو. اورڠ سيمق اڤ AI بوات.	check: ai
+Ada yang tiada, jadi saya teka.	اد يڠ تياد، جادي ساي تکا.	
+Oh, nampak sama. Saya betulkan.	اوه، نمڤق سام. ساي بتولکن.	
+Buah mana satu epal?	بواه مان ساتو ايڤل؟	
+Boleh tunjuk saya epal?	بوليه تونجوق ساي ايڤل؟	
+Ini epal, atau bukan?	اين ايڤل، اتاو بوکن؟	
+Sekarang saya kenal epal daripada contoh kamu.	سکارڠ ساي کنل ايڤل درڤد چونتوه کامو.	
+Oh, semua ini epal.	اوه، سموا اين ايڤل.	
+Saya belajar epal daripada pemberian kamu.	ساي بلاجر ايڤل درڤد ڤمبرين کامو.	
+Boleh tunjuk saya {fruit}?	بوليه تونجوق ساي {fruit}؟	
+Yang mana satu {fruit}?	يڠ مان ساتو {fruit}؟	
+Saya nak belajar kenal {fruit}.	ساي نق بلاجر کنل {fruit}.	
+Sekarang saya kenal {fruit} daripada contoh kamu.	سکارڠ ساي کنل {fruit} درڤد چونتوه کامو.	
+Oh, semua ini {fruit}.	اوه، سموا اين {fruit}.	
+Saya belajar {fruit} daripada pemberian kamu.	ساي بلاجر {fruit} درڤد ڤمبرين کامو.	
+Robot mana akan belajar lebih?	روبوت مان اکن بلاجر لبيه؟	
+Satu robot tidur. Siapa belajar lebih?	ساتو روبوت تيدور. سياڤا بلاجر لبيه؟	
+Berapa epal patut saya tengok?	براڤ ايڤل ڤاتوت ساي تيڠوق؟	
+Lebih banyak contoh, lebih banyak saya belajar.	لبيه باڽق چونتوه، لبيه باڽق ساي بلاجر.	
+Lebih banyak contoh bantu robot.	لبيه باڽق چونتوه بنتو روبوت.	
+Sekarang saya tahu. Lebih banyak lebih baik.	سکارڠ ساي تاهو. لبيه باڽق لبيه باءيق.	
+Apa patut saya jual?	اڤ ڤاتوت ساي جوال؟	
+Kedai saya patut jual apa hari ini?	کداي ساي ڤاتوت جوال اڤ هاري اين؟	
+Peraturan mana patut saya belajar?	ڤراتورن مان ڤاتوت ساي بلاجر؟	
+Sekarang saya kenal {rule}.	سکارڠ ساي کنل {rule}.	
+Kamu pilih {rule}, jadi saya belajar.	کامو ڤيليه {rule}، جادي ساي بلاجر.	
+Saya belajar apa kamu pilih. Hari ini, {rule}.	ساي بلاجر اڤ کامو ڤيليه. هاري اين، {rule}.	
+Macam mana nak pandu di jalan ini?	ماچم مان نق ڤندو د جالن اين؟	
+Boleh tunjuk saya cara memandu?	بوليه تونجوق ساي چارا ممندو؟	
+Kereta buah saya patut ke mana?	کريتا بواه ساي ڤاتوت ک مان؟	
+Sekarang saya tahu. Saya tengok kamu pandu.	سکارڠ ساي تاهو. ساي تيڠوق کامو ڤندو.	
+Saya pandu macam kamu tunjuk.	ساي ڤندو ماچم کامو تونجوق.	
+Saya tiru cara kamu pandu, sedikit demi sedikit.	ساي تيرو چارا کامو ڤندو، سديکيت دمي سديکيت.	
+Gerakan apa untuk {weather}?	ݢرقن اڤ اونتوق {weather}؟	
+Macam mana nak buat {weather}?	ماچم مان نق بوات {weather}؟	
+Boleh tunjuk cara buat {weather}?	بوليه تونجوق چارا بوات {weather}؟	
+Sekarang saya tahu gerakan untuk {weather}.	سکارڠ ساي تاهو ݢرقن اونتوق {weather}.	
+Gerakan kamu buat {weather} sekarang.	ݢرقن کامو بوات {weather} سکارڠ.	
+Saya ingat gerakan yang kamu tunjuk.	ساي ايڠت ݢرقن يڠ کامو تونجوق.	
+Boleh saya belajar keempat-empat cuaca?	بوليه ساي بلاجر کأمڤت-امڤت چواچ؟	
+Empat cuaca. Boleh saya buat semua?	امڤت چواچ. بوليه ساي بوات سموا؟	
+Hujan, matahari, pelangi, salji. Gerakan mana?	هوجن، ماتاهاري، ڤلاڠي، ثلجي. ݢرقن مان؟	
+Sekarang saya tahu keempat-empatnya. Contoh membantu.	سکارڠ ساي تاهو کأمڤت-امڤتڽ. چونتوه ممبنتو.	
+Lebih banyak gerakan ajar saya lebih banyak cuaca.	لبيه باڽق ݢرقن اجر ساي لبيه باڽق چواچ.	
+Saya belajar setiap gerakan kamu.	ساي بلاجر ستياڤ ݢرقن کامو.	
+Nampak macam yang ini!	نمڤق ماچم يڠ اين!	
+Macam mana nak cari {bug}?	ماچم مان نق چاري {bug}؟	
+Yang mana satu {bug}?	يڠ مان ساتو {bug}؟	
+Macam mana nak kenal {bug}?	ماچم مان نق کنل {bug}؟	
+Sekarang saya tahu. Petunjuk cari {bug}.	سکارڠ ساي تاهو. ڤتونجوق چاري {bug}.	
+Oh, petunjuk itu tunjuk {bug}.	اوه، ڤتونجوق ايت تونجوق {bug}.	
+Warna petunjuk yang bagus?	ورنا ڤتونجوق يڠ باݢوس؟	
+Adakah {colour} bermakna {bug}?	اداکه {colour} برمعنا {bug}؟	
+Petunjuk mana tunjuk {bug}?	ڤتونجوق مان تونجوق {bug}؟	
+Sekarang saya cari petunjuk yang lebih baik.	سکارڠ ساي چاري ڤتونجوق يڠ لبيه باءيق.	
+{colour} bukan petunjuknya. Sekarang saya faham.	{colour} بوکن ڤتونجوقڽ. سکارڠ ساي فهم.	
+Sekarang saya tengok lebih daripada warna.	سکارڠ ساي تيڠوق لبيه درڤد ورنا.	
+Cukupkah satu petunjuk?	چوکوڤکه ساتو ڤتونجوق؟	
+Macam mana nak cari {bug} sekarang?	ماچم مان نق چاري {bug} سکارڠ؟	
+Sekarang saya tahu. Dua petunjuk bekerjasama.	سکارڠ ساي تاهو. دوا ڤتونجوق بکرجاسام.	
+Dua petunjuk sama-sama cari {bug}.	دوا ڤتونجوق سام٢ چاري {bug}.	
+Oh, {bug} perlukan dua petunjuk.	اوه، {bug} ڤرلوکن دوا ڤتونجوق.	
+Dua petunjuk mana yang penting?	دوا ڤتونجوق مان يڠ ڤنتيڠ؟	
+Dua petunjuk mana cari {bug}?	دوا ڤتونجوق مان چاري {bug}؟	
+Boleh kita cari petunjuk {bug}?	بوليه کيت چاري ڤتونجوق {bug}؟	
+Sekarang saya tahu petunjuk mana yang penting.	سکارڠ ساي تاهو ڤتونجوق مان يڠ ڤنتيڠ.	
+Sekarang saya tahu dua petunjuk {bug}.	سکارڠ ساي تاهو دوا ڤتونجوق {bug}.	
+Petunjuk bagus bantu saya cari {bug}.	ڤتونجوق باݢوس بنتو ساي چاري {bug}.	
+Kenapa ada pokok yang kering?	کناڤ اد ڤوکوق يڠ کريڠ؟	
+Sudahkah saya siram semua {veg}?	سودهکه ساي سيرم سموا {veg}؟	
+Saya tak pernah nampak {veg} {colour}.	ساي تق ڤرنه نمڤق {veg} {colour}.	
+Sekarang saya kenal {veg} {colour} juga.	سکارڠ ساي کنل {veg} {colour} جوݢ.	
+Yang {colour} pun {veg} juga.	يڠ {colour} ڤون {veg} جوݢ.	
+Warna apa yang saya belum nampak?	ورنا اڤ يڠ ساي بلوم نمڤق؟	
+Ada lagi warna {veg}?	اد لاݢي ورنا {veg}؟	
+Sekarang saya kenal warna itu juga.	سکارڠ ساي کنل ورنا ايت جوݢ.	
+Sekarang {veg} {colour} pun dapat air.	سکارڠ {veg} {colour} ڤون داڤت اءير.	
+Ada banyak warna {veg}.	اد باڽق ورنا {veg}.	
+Apa yang saya terlepas?	اڤ يڠ ساي ترلڤس؟	
+{veg} mana yang saya tak pernah nampak?	{veg} مان يڠ ساي تق ڤرنه نمڤق؟	
+Kenapa saya tertinggal sesetengah {veg}?	کناڤ ساي ترتيڠݢل سستڠه {veg}؟	
+Saya belajar daripada apa yang saya nampak.	ساي بلاجر درڤد اڤ يڠ ساي نمڤق.	
+Sekarang saya dah nampak {veg} {colour}.	سکارڠ ساي ده نمڤق {veg} {colour}.	
+Contoh baru ajar saya lebih banyak {veg}.	چونتوه بارو اجر ساي لبيه باڽق {veg}.	
+Jenis apa yang saya terlepas?	جنيس اڤ يڠ ساي ترلڤس؟	
+Ada berapa warna {veg}?	اد براڤ ورنا {veg}؟	
+Boleh saya siram semua {veg} sekarang?	بوليه ساي سيرم سموا {veg} سکارڠ؟	
+Lebih banyak jenis bantu saya jadi betul.	لبيه باڽق جنيس بنتو ساي جادي بتول.	
+Sekarang saya tahu semua warna {veg}.	سکارڠ ساي تاهو سموا ورنا {veg}.	
+Banyak warna bantu saya jadi betul.	باڽق ورنا بنتو ساي جادي بتول.	
+Betulkah saya pakaikan mereka?	بتولکه ساي ڤاکايکن مريک؟	
+Anak patung saya sedia untuk hari ini?	انق ڤاتوڠ ساي سديا اونتوق هاري اين؟	
+Jom uji anak patung saya?	جوم اوجي انق ڤاتوڠ ساي؟	
+Ujian tunjuk apa yang {day} perlukan.	اوجين تونجوق اڤ يڠ {day} ڤرلوکن.	
+Saya uji, kamu betulkan baju {day}.	ساي اوجي، کامو بتولکن باجو {day}.	
+Ada bahagian yang hilang?	اد بهاݢين يڠ هيلڠ؟	
+Anak patung mana nampak tak selesa?	انق ڤاتوڠ مان نمڤق تق سليسا؟	
+Apa yang setiap anak patung perlukan?	اڤ يڠ ستياڤ انق ڤاتوڠ ڤرلوکن؟	
+Sekarang saya tahu: {piece} untuk {day}.	سکارڠ ساي تاهو: {piece} اونتوق {day}.	
+Ujian bantu saya jumpa {piece}.	اوجين بنتو ساي جومڤا {piece}.	
+Sekarang saya bawa {piece} untuk {day}.	سکارڠ ساي باوا {piece} اونتوق {day}.	
+Macam mana saya boleh jadi lebih baik?	ماچم مان ساي بوليه جادي لبيه باءيق؟	
+Ada apa-apa yang tertinggal kali ini?	اد اڤ٢ يڠ ترتيڠݢل کالي اين؟	
+Boleh kita uji lagi dan lagi?	بوليه کيت اوجي لاݢي دان لاݢي؟	
+Sekarang saya tahu: uji, betulkan, uji lagi.	سکارڠ ساي تاهو: اوجي، بتولکن، اوجي لاݢي.	
+Sekarang saya tahu {piece} dan {piece2}.	سکارڠ ساي تاهو {piece} دان {piece2}.	
+Setiap ujian bantu saya baiki lagi.	ستياڤ اوجين بنتو ساي باءيقي لاݢي.	
+Saya sedia untuk semua cuaca?	ساي سديا اونتوق سموا چواچ؟	
+Panas, hujan dan salji. Saya sedia?	ڤانس، هوجن دان ثلجي. ساي سديا؟	
+Kalau cuaca berubah?	کالاو چواچ براوبه؟	
+Sekarang saya sedia. Ujian membantu saya.	سکارڠ ساي سديا. اوجين ممبنتو ساي.	
+Sekarang semua anak patung berpakaian betul.	سکارڠ سموا انق ڤاتوڠ برڤاکاين بتول.	
+Saya uji dan belajar setiap cuaca.	ساي اوجي دان بلاجر ستياڤ چواچ.	
+Apa yang seterusnya?	اڤ يڠ ستروسڽ؟	
+{s1}, {s2}... apa seterusnya?	{s1}، {s2}... اڤ ستروسڽ؟	
+Ada corak di sini?	اد چورق د سيني؟	
+Sekarang saya tahu. Ia satu corak.	سکارڠ ساي تاهو. اي ساتو چورق.	
+Saya nampak corak {s1} dan {s2}.	ساي نمڤق چورق {s1} دان {s2}.	
+Corak berulang. Sekarang saya nampak.	چورق براولڠ. سکارڠ ساي نمڤق.	
+Boleh saya teka gerabak seterusnya?	بوليه ساي تکا ݢرابق ستروسڽ؟	
+Gerabak mana seterusnya?	ݢرابق مان ستروسڽ؟	
+Boleh buat corak untuk saya?	بوليه بوات چورق اونتوق ساي؟	
+Corak bantu saya teka yang seterusnya.	چورق بنتو ساي تکا يڠ ستروسڽ.	
+Saya teka daripada corak kamu.	ساي تکا درڤد چورق کامو.	
+Corak kamu ajar saya apa seterusnya.	چورق کامو اجر ساي اڤ ستروسڽ.	
+Boleh saya habiskan corak kamu?	بوليه ساي هابيسکن چورق کامو؟	
+Boleh saya habiskan kereta api kamu?	بوليه ساي هابيسکن کريتا اڤي کامو؟	
+Apa datang selepas yang kamu buat?	اڤ داتڠ سلڤس يڠ کامو بوات؟	
+Saya teka daripada apa yang saya nampak.	ساي تکا درڤد اڤ يڠ ساي نمڤق.	
+Saya habiskan dengan corak kamu.	ساي هابيسکن دڠن چورق کامو.	
+Sekarang saya tahu. Corak bantu saya teka.	سکارڠ ساي تاهو. چورق بنتو ساي تکا.	
+Boleh saya teka corak panjang?	بوليه ساي تکا چورق ڤنجڠ؟	
+Kereta api panjang! Apa seterusnya?	کريتا اڤي ڤنجڠ! اڤ ستروسڽ؟	
+Lebih banyak bentuk. Boleh saya ikut?	لبيه باڽق بنتوق. بوليه ساي ايکوت؟	
+Sekarang saya tahu corak panjang juga.	سکارڠ ساي تاهو چورق ڤنجڠ جوݢ.	
+Corak panjang pun berulang. Saya faham.	چورق ڤنجڠ ڤون براولڠ. ساي فهم.	
+Saya jumpa corak kereta api panjang.	ساي جومڤا چورق کريتا اڤي ڤنجڠ.	
+Macam mana anak anjing cari ganjaran?	ماچم مان انق انجيڠ چاري ݢنجرن؟	
+Di mana ganjaran, anak anjing?	د مان ݢنجرن، انق انجيڠ؟	
+Boleh anak anjing belajar jalannya?	بوليه انق انجيڠ بلاجر جالنڽ؟	
+Cuba dan cuba lagi bantu ia belajar.	چوبا دان چوبا لاݢي بنتو اي بلاجر.	
+Ganjaran tunjuk jalan yang betul.	ݢنجرن تونجوق جالن يڠ بتول.	
+Setiap cubaan ajar ia sedikit lagi.	ستياڤ چوباءن اجر اي سديکيت لاݢي.	
+Boleh anak anjing elak lopak?	بوليه انق انجيڠ ايلق لوڤق؟	
+Lopak! Jalan mana sekarang, anak anjing?	لوڤق! جالن مان سکارڠ، انق انجيڠ؟	
+Macam mana anak anjing tak basah?	ماچم مان انق انجيڠ تق باسه؟	
+Ia ingat apa yang berjaya.	اي ايڠت اڤ يڠ برجاي.	
+Ia belajar jalan kering dengan mencuba.	اي بلاجر جالن کريڠ دڠن منچوبا.	
+Ia mencuba, dan ia ingat.	اي منچوبا، دان اي ايڠت.	
+Ganjaran dah pindah! Sekarang?	ݢنجرن ده ڤينده! سکارڠ؟	
+Eh! Ganjaran pergi mana?	إيه! ݢنجرن ڤرݢي مان؟	
+Boleh anak anjing cari tempat baru?	بوليه انق انجيڠ چاري تمڤت بارو؟	
+Ia belajar lagi dengan mencuba.	اي بلاجر لاݢي دڠن منچوبا.	
+Ia cuba lagi dan jumpa.	اي چوبا لاݢي دان جومڤا.	
+Tempat baru, cubaan baru. Ia belajar.	تمڤت بارو، چوباءن بارو. اي بلاجر.	
+Boleh ia cari jalan yang jauh?	بوليه اي چاري جالن يڠ جاءوه؟	
+Jalan jauh! Boleh anak anjing buat?	جالن جاءوه! بوليه انق انجيڠ بوات؟	
+Banyak lopak. Jalan mana?	باڽق لوڤق. جالن مان؟	
+Sekarang saya tahu. AI belajar dengan mencuba.	سکارڠ ساي تاهو. AI بلاجر دڠن منچوبا.	check: ai
+Banyak cubaan jumpa jalan jauh.	باڽق چوباءن جومڤا جالن جاءوه.	
+Cubaan dan ganjaran ajar ia jalannya.	چوباءن دان ݢنجرن اجر اي جالنڽ.	
+Macam mana nak asingkan haiwan ini?	ماچم مان نق اسيڠکن حيوان اين؟	
+{a} atau {b}? Macam mana nak tahu?	{a} اتاو {b}؟ ماچم مان نق تاهو؟	
+Kolam mana untuk {a}?	کولم مان اونتوق {a}؟	
+Sekarang saya tahu. Satu soalan ya atau tidak.	سکارڠ ساي تاهو. ساتو سوءالن يا اتاو تيدق.	
+Satu soalan bezakan {a} dan {b}.	ساتو سوءالن بيذاکن {a} دان {b}.	check: bezakan
+Soalan ya atau tidak asingkan mereka.	سوءالن يا اتاو تيدق اسيڠکن مريک.	
+Tiga haiwan. Soalan mana?	تيݢ حيوان. سوءالن مان؟	
+{a}, {b}, {c}. Macam mana nak asingkan?	{a}، {b}، {c}. ماچم مان نق اسيڠکن؟	
+Boleh soalan asingkan tiga haiwan?	بوليه سوءالن اسيڠکن تيݢ حيوان؟	
+Soalan berturut-turut asingkan banyak.	سوءالن برتوروت-توروت اسيڠکن باڽق.	
+Dua soalan asingkan ketiga-tiganya.	دوا سوءالن اسيڠکن کتيݢ-تيݢڽ.	
+Satu soalan, kemudian satu lagi. Saya faham.	ساتو سوءالن، کمودين ساتو لاݢي. ساي فهم.	
+Boleh saya pilih soalannya?	بوليه ساي ڤيليه سوءالنڽ؟	
+Soalan mana patut saya tanya dulu?	سوءالن مان ڤاتوت ساي تاڽ دولو؟	
+Boleh saya belajar soalan daripada kamu?	بوليه ساي بلاجر سوءالن درڤد کامو؟	
+Saya pilih daripada contoh kamu.	ساي ڤيليه درڤد چونتوه کامو.	
+Kolam kamu tunjuk soalan mana nak tanya.	کولم کامو تونجوق سوءالن مان نق تاڽ.	
+Contoh kamu ajar saya soalan yang bagus.	چونتوه کامو اجر ساي سوءالن يڠ باݢوس.	
+Boleh soalan asingkan empat haiwan?	بوليه سوءالن اسيڠکن امڤت حيوان؟	
+Empat haiwan! Soalan mana sekarang?	امڤت حيوان! سوءالن مان سکارڠ؟	
+Macam mana saya pilih ke mana mereka pergi?	ماچم مان ساي ڤيليه ک مان مريک ڤرݢي؟	
+Sekarang saya tahu. Soalan bantu AI memutuskan.	سکارڠ ساي تاهو. سوءالن بنتو AI مموتوسکن.	check: ai
+Beberapa soalan asingkan keempat-empatnya.	ببراڤ سوءالن اسيڠکن کأمڤت-امڤتڽ.	
+Saya tanya soalan, satu demi satu.	ساي تاڽ سوءالن، ساتو دمي ساتو.	
+Macam mana pembantu saya kenal yang terbang?	ماچم مان ڤمبنتو ساي کنل يڠ تربڠ؟	
+Yang mana boleh terbang, pembantu?	يڠ مان بوليه تربڠ، ڤمبنتو؟	
+Macam mana wayar membantu?	ماچم مان واير ممبنتو؟	
+Setiap wayar ialah satu undian kecil.	ستياڤ واير اياله ساتو اوندين کچيل.	
+Wayar bantu ia kenal yang terbang.	واير بنتو اي کنل يڠ تربڠ.	
+Wayar tebal lebih dikira. Saya faham.	واير تبل لبيه دکيرا. ساي فهم.	
+Boleh tiga pembantu bekerjasama?	بوليه تيݢ ڤمبنتو بکرجاسام؟	
+Jalan, langit atau laut. Siapa tahu?	جالن، لاڠيت اتاو لاءوت. سياڤا تاهو؟	
+Setiap satu pergi ke mana?	ستياڤ ساتو ڤرݢي ک مان؟	
+Pembantu kecil mengundi bersama.	ڤمبنتو کچيل مڠوندي برسام.	
+Setiap pembantu mengundi. Bersama mereka tahu.	ستياڤ ڤمبنتو مڠوندي. برسام مريک تاهو.	
+Tiga undian kecil jadi satu jawapan.	تيݢ اوندين کچيل جادي ساتو جواڤن.	
+Betulkah wayar saya?	بتولکه واير ساي؟	
+Boleh kamu betulkan wayar saya?	بوليه کامو بتولکن واير ساي؟	
+Wayar mana patut ditukar?	واير مان ڤاتوت دتوکر؟	
+Pembetulan kamu jadikan wayar saya lebih baik.	ڤمبتولن کامو جاديکن واير ساي لبيه باءيق.	
+Sekarang wayar saya betul.	سکارڠ واير ساي بتول.	
+Perubahan kecil buat undian lebih baik.	ڤروبهن کچيل بوات اوندين لبيه باءيق.	
+Boleh pembantu dapat kesemua sepuluh?	بوليه ڤمبنتو داڤت کسموا سڤولوه؟	
+Banyaknya! Boleh pembantu saya asingkan?	باڽقڽ! بوليه ڤمبنتو ساي اسيڠکن؟	
+Siapa pergi ke jalan?	سياڤا ڤرݢي ک جالن؟	
+Banyak undian kecil jadi satu jawapan.	باڽق اوندين کچيل جادي ساتو جواڤن.	
+Semua undian kecil bekerjasama.	سموا اوندين کچيل بکرجاسام.	
+Banyak pembantu, satu jawapan bagus.	باڽق ڤمبنتو، ساتو جواڤن باݢوس.	
+Betulkah tanda nama haiwan saya?	بتولکه تندا نام حيوان ساي؟	
+Betulkah tanda nama saya?	بتولکه تندا نام ساي؟	
+Semakan kamu bantu saya jadi betul.	سيمقن کامو بنتو ساي جادي بتول.	
+Kamu periksa, dan sekarang betul.	کامو ڤريقسا، دان سکارڠ بتول.	
+Semakan kamu betulkan tanda saya.	سيمقن کامو بتولکن تندا ساي.	
+Ada satu nama yang salah?	اد ساتو نام يڠ ساله؟	
+Betulkah saya belajar {tag}?	بتولکه ساي بلاجر {tag}؟	
+Semua gambar {tag} saya sama?	سموا ݢمبر {tag} ساي سام؟	
+Oh, gambar itu {pet}.	اوه، ݢمبر ايت {pet}.	
+Sekarang gambar {pet} ada nama betul.	سکارڠ ݢمبر {pet} اد نام بتول.	
+Saya tak pasti. Kamu pasti?	ساي تق ڤستي. کامو ڤستي؟	
+Bila tak pasti, saya boleh tanya.	بيلا تق ڤستي، ساي بوليه تاڽ.	
+Kamu beritahu. Sekarang saya kenal.	کامو بريتاهو. سکارڠ ساي کنل.	
+Siapa periksa jawapan saya?	سياڤا ڤريقسا جواڤن ساي؟	
+Banyaknya haiwan! Boleh tolong saya?	باڽقڽ حيوان! بوليه تولوڠ ساي؟	
+Nama mana patut saya periksa?	نام مان ڤاتوت ساي ڤريقسا؟	
+Manusia periksa jawapan saya.	ماءنسي ڤريقسا جواڤن ساي.	
+Dengan bantuan kamu, semua nama betul.	دڠن بنتوان کامو، سموا نام بتول.	
+Manusia bantu AI jadi betul.	ماءنسي بنتو AI جادي بتول.	check: ai
+Pokok mana yang sama?	ڤوکوق مان يڠ سام؟	
+Pokok mana sama dengan {plant}?	ڤوکوق مان سام دڠن {plant}؟	
+Boleh kamu bulatkan yang sama?	بوليه کامو بولتکن يڠ سام؟	
+Sekarang saya tahu. Yang sama jadi kumpulan.	سکارڠ ساي تاهو. يڠ سام جادي کومڤولن.	
+Semua {plant} dalam satu kumpulan.	سموا {plant} دالم ساتو کومڤولن.	
+Kamu jumpa kumpulan. Sekarang saya pun boleh.	کامو جومڤا کومڤولن. سکارڠ ساي ڤون بوليه.	
+Berapa kumpulan patut saya cari?	براڤ کومڤولن ڤاتوت ساي چاري؟	
+Berapa gelung patut saya lukis?	براڤ ݢلوڠ ڤاتوت ساي لوکيس؟	
+Boleh saya kumpulkan sendiri?	بوليه ساي کومڤولکن سنديري؟	
+Saya jumpa kumpulan tanpa nama.	ساي جومڤا کومڤولن تنڤا نام.	
+Nombor yang betul buat kumpulan bagus.	نومبور يڠ بتول بوات کومڤولن باݢوس.	
+Saya kumpulkan tanpa nama.	ساي کومڤولکن تنڤا نام.	
+Warna atau bentuk?	ورنا اتاو بنتوق؟	
+{c1} dan {c2}. Warna atau bentuk?	{c1} دان {c2}. ورنا اتاو بنتوق؟	
+Boleh saya kumpulkan dua cara?	بوليه ساي کومڤولکن دوا چارا؟	
+Petunjuk lain, kumpulan lain.	ڤتونجوق لاءين، کومڤولن لاءين.	
+Dua-dua cara boleh. Warna atau bentuk.	دوا٢ چارا بوليه. ورنا اتاو بنتوق.	
+Sekarang saya tahu dua cara kumpul.	سکارڠ ساي تاهو دوا چارا کومڤول.	
+Boleh saya cari kumpulan sendiri?	بوليه ساي چاري کومڤولن سنديري؟	
+Lebih banyak pokok! Macam mana nak kumpul?	لبيه باڽق ڤوکوق! ماچم مان نق کومڤول؟	
+Kumpulan bentuk atau warna?	کومڤولن بنتوق اتاو ورنا؟	
+Sekarang saya tahu. AI boleh cari kumpulan.	سکارڠ ساي تاهو. AI بوليه چاري کومڤولن.	check: ai
+Saya jumpa kumpulan sendiri.	ساي جومڤا کومڤولن سنديري.	
+Pokok sama, dua jenis kumpulan.	ڤوکوق سام، دوا جنيس کومڤولن.	
+Gambar ini rupa macam apa?	ݢمبر اين روڤا ماچم اڤ؟	
+Boleh kamu surih ini untuk saya?	بوليه کامو سوريه اين اونتوق ساي؟	
+Macam mana nak lukis ini?	ماچم مان نق لوکيس اين؟	
+Lukisan kamu bantu saya belajar.	لوکيسن کامو بنتو ساي بلاجر.	
+Garisan kamu ajar saya gambar ini.	ݢاريسن کامو اجر ساي ݢمبر اين.	
+Saya belajar daripada setiap garisan kamu.	ساي بلاجر درڤد ستياڤ ݢاريسن کامو.	
+Boleh saya teka lukisan kamu?	بوليه ساي تکا لوکيسن کامو؟	
+Kamu lukis apa?	کامو لوکيس اڤ؟	
+Betulkah apa yang saya fikir?	بتولکه اڤ يڠ ساي فيکير؟	
+Saya teka daripada lukisan yang saya belajar.	ساي تکا درڤد لوکيسن يڠ ساي بلاجر.	
+Saya padankan dengan lukisan yang saya tahu.	ساي ڤادنکن دڠن لوکيسن يڠ ساي تاهو.	
+Lukisan kamu bantu saya teka.	لوکيسن کامو بنتو ساي تکا.	
+Apa lagi saya boleh belajar lukis?	اڤ لاݢي ساي بوليه بلاجر لوکيس؟	
+Boleh saya belajar {d1} dan {d2}?	بوليه ساي بلاجر {d1} دان {d2}؟	
+{d1} rupa macam mana?	{d1} روڤا ماچم مان؟	
+Contoh baru ajar saya benda baru.	چونتوه بارو اجر ساي بندا بارو.	
+Sekarang saya kenal {d1} dan {d2}.	سکارڠ ساي کنل {d1} دان {d2}.	
+Lukisan baru ajar saya {d1}.	لوکيسن بارو اجر ساي {d1}.	
+Boleh saya belajar lukisan baru?	بوليه ساي بلاجر لوکيسن بارو؟	
+Lebih banyak lukisan! Boleh saya terus belajar?	لبيه باڽق لوکيسن! بوليه ساي تروس بلاجر؟	
+Sekarang saya tahu lukisan baru.	سکارڠ ساي تاهو لوکيسن بارو.	
+Sekarang saya boleh teka {d1} juga.	سکارڠ ساي بوليه تکا {d1} جوݢ.	
+Setiap lukisan ajar saya benda baru.	ستياڤ لوکيسن اجر ساي بندا بارو.	
+Kalau saya campur dua makhluk?	کالاو ساي چمڤور دوا مخلوق؟	
+Dua mana patut saya campur?	دوا مان ڤاتوت ساي چمڤور؟	
+Apa akan menetas kalau saya campur?	اڤ اکن منتس کالاو ساي چمڤور؟	
+Sekarang saya tahu. Campuran buat yang baru.	سکارڠ ساي تاهو. چمڤورن بوات يڠ بارو.	
+Makhluk baru, daripada makhluk kamu.	مخلوق بارو، درڤد مخلوق کامو.	
+Ia baru, tapi macam makhluk kamu.	اي بارو، تاڤي ماچم مخلوق کامو.	
+Boleh saya buat hajat ini?	بوليه ساي بوات حاجة اين؟	
+Boleh saya buat makhluk {paint}?	بوليه ساي بوات مخلوق {paint}؟	
+Hajat {paint}! Macam mana?	حاجة {paint}! ماچم مان؟	
+Makhluk {paint} kamu bantu saya.	مخلوق {paint} کامو بنتو ساي.	
+Saya campur {paint} daripada makhluk kamu.	ساي چمڤور {paint} درڤد مخلوق کامو.	
+Topi pun boleh dicampur?	توڤي ڤون بوليه دچمڤور؟	
+Boleh saya buat yang ada {hat}?	بوليه ساي بوات يڠ اد {hat}؟	
+{hat} datang dari mana?	{hat} داتڠ دري مان؟	
+Topi pun boleh campur, daripada contoh kamu.	توڤي ڤون بوليه چمڤور، درڤد چونتوه کامو.	
+{hat} itu datang daripada makhluk kamu.	{hat} ايت داتڠ درڤد مخلوق کامو.	
+Campuran beri yang baru {hat}.	چمڤورن بري يڠ بارو {hat}.	
+Boleh saya buat keenam-enam hajat?	بوليه ساي بوات کأنم-انم حاجة؟	
+Enam hajat! Boleh kita buat semua?	انم حاجة! بوليه کيت بوات سموا؟	
+Banyak hajat. Saya mula di mana?	باڽق حاجة. ساي مولا د مان؟	
+AI buat benda baru daripada contoh.	AI بوات بندا بارو درڤد چونتوه.	check: ai
+Setiap yang baru datang daripada kamu punya.	ستياڤ يڠ بارو داتڠ درڤد کامو ڤوڽا.	
+Contoh kamu buat setiap yang baru.	چونتوه کامو بوات ستياڤ يڠ بارو.	
+Apa ada atas tikar kamu?	اڤ اد اتس تيکر کامو؟	
+Boleh saya teka apa kamu suka?	بوليه ساي تکا اڤ کامو سوک؟	
+Sekarang saya tahu makanan kesukaan kamu.	سکارڠ ساي تاهو ماکنن کسوکاءن کامو.	
+Saya cadang makanan macam kamu punya.	ساي چادڠ ماکنن ماچم کامو ڤوڽا.	
+Makanan kamu bantu saya cadang lagi.	ماکنن کامو بنتو ساي چادڠ لاݢي.	
+Siapa suka apa yang kamu suka?	سياڤا سوک اڤ يڠ کامو سوک؟	
+Kawan mana macam kamu?	کاون مان ماچم کامو؟	
+Apa kawan kamu akan pilih?	اڤ کاون کامو اکن ڤيليه؟	
+Kawan yang serupa bantu saya cadang.	کاون يڠ سروڤا بنتو ساي چادڠ.	
+Kawan yang sepadan bantu saya cadang.	کاون يڠ سڤادن بنتو ساي چادڠ.	
+Kalau kamu tak suka?	کالاو کامو تق سوک؟	
+Betulkah cadangan saya?	بتولکه چادڠن ساي؟	
+Ini untuk kamu?	اين اونتوق کامو؟	
+"Tak nak" pun mengajar saya.	"تق نق" ڤون مڠاجر ساي.	
+Ya dan tidak kamu sama-sama ajar saya.	يا دان تيدق کامو سام٢ اجر ساي.	
+Sekarang saya tahu apa nak langkau.	سکارڠ ساي تاهو اڤ نق لڠکاو.	
+Boleh saya belajar apa kamu suka?	بوليه ساي بلاجر اڤ کامو سوک؟	
+Makanan baru! Apa kamu suka?	ماکنن بارو! اڤ کامو سوک؟	
+Nak saya cadang sesuatu?	نق ساي چادڠ سسواتو؟	
+Ya dan tidak kamu mengajar saya.	يا دان تيدق کامو مڠاجر ساي.	
+Sekarang cadangan saya lebih sesuai.	سکارڠ چادڠن ساي لبيه سسواي.	
+Saya belajar lagi dengan setiap jawapan.	ساي بلاجر لاݢي دڠن ستياڤ جواڤن.	
+Boleh saya teka daripada sikit saja?	بوليه ساي تکا درڤد سيکيت ساج؟	
+Boleh kamu ajar saya sedikit?	بوليه کامو اجر ساي سديکيت؟	
+Yang mana sama?	يڠ مان سام؟	
+Sekarang saya boleh teka yang lain.	سکارڠ ساي بوليه تکا يڠ لاءين.	
+Sedikit contoh, dan saya teka lagi.	سديکيت چونتوه، دان ساي تکا لاݢي.	
+Kamu ajar sedikit. Saya teka yang lain.	کامو اجر سديکيت. ساي تکا يڠ لاءين.	
+merah	ميره	
+oren	اورين	
+kuning	کونيڠ	
+hijau	هيجاو	
+biru	بيرو	
+ungu	اوڠو	
+merah jambu	ميره جمبو	
+putih	ڤوتيه	
+kelabu	کلابو	
+coklat	چوکلت	
+roti	روتي	
+daun salad	داءون سالد	
+timun	تيمون	
+tomato	توماتو	
+lada benggala	لادا بڠݢالا	
+keju	کيجو	
+telur	تلور	
+ayam	ايم	
+ikan	ايکن	
+jem	جيم	
+madu	مادو	
+pisang	ڤيسڠ	
+epal	ايڤل	
+anggur	اڠݢور	
+pir	ڤير	
+strawberi	ستروبيري	
+buah merah	بواه ميره	
+buah bulat	بواه بولت	
+buah berdaun	بواه برداءون	
+hujan	هوجن	
+cahaya matahari	چهاي ماتاهاري	
+pelangi	ڤلاڠي	
+salji	ثلجي	
+lobak merah	لوبق ميره	
+jagung	جاݢوڠ	
+kacang pis	کاچڠ ڤيس	
+labu	لابو	
+cendawan	چنداون	
+brokoli	بروکولي	
+kentang	کنتڠ	
+terung	تروڠ	
+bawang	باوڠ	
+kubis	کوبيس	
+lobak	لوبق	
+hari panas	هاري ڤانس	
+hari hujan	هاري هوجن	
+hari bersalji	هاري برثلجي	
+topi matahari	توڤي ماتاهاري	
+baju-T	باجو-تي	check: baju-t
+sandal	ساندل	
+topi hujan	توڤي هوجن	
+baju hujan	باجو هوجن	
+but hujan	بوت هوجن	
+topi bulu	توڤي بولو	
+kot tebal	کوت تبل	
+but salji	بوت ثلجي	
+kumbang kura-kura	کومبڠ کورا٢	
+lebah	لبه	
+rama-rama	راما٢	
+ulat	اولت	
+siput	سيڤوت	
+kumbang	کومبڠ	
+semut	سموت	
+pepatung	ڤڤاتوڠ	
+belalang	بلالڠ	
+kelip-kelip	کليڤ٢	
+labah-labah	لابه٢	
+serangga bola	سرڠݢ بولا	
+bintang	بينتڠ	
+hati	هاتي	
+bulan	بولن	
+bulatan	بولتن	
+segi empat	سݢي امڤت	
+segi tiga	سݢي تيݢ	
+wajik	واجيق	
+bujur	بوجور	check: bujur
+heksagon	هيکساݢون	
+tambah	تمبه	
+anak panah	انق ڤانه	
+titisan	تيتيسن	
+ketam	کتم	
+sotong kurita	سوتوڠ کوريتا	check: kurita
+obor-obor	اوبور٢	
+tapak sulaiman	تاڤق سليمان	
+ikan paus	ايکن ڤاءوس	
+kuda laut	کودا لاءوت	
+lumba-lumba	لومبا٢	
+udang	اودڠ	
+ikan buntal	ايکن بونتل	
+ikan pari	ايکن ڤاري	
+anjing	انجيڠ	
+kucing	کوچيڠ	
+arnab	ارنب	
+ikan emas	ايکن امس	
+burung	بوروڠ	
+kura-kura	کورا٢	
+hamster	همستر	
+burung kakak tua	بوروڠ کاکق توا	
+tikus	تيکوس	
+cicak	چيچق	
+katak	کاتق	
+landak	لندق	
+bunga daisi	بوڠا دايسي	
+tulip	توليڤ	
+bunga matahari	بوڠا ماتاهاري	
+daun mapel	داءون ماڤيل	
+daun bulat	داءون بولت	
+daun panjang	داءون ڤنجڠ	
+bunga ros	بوڠا روس	
+kaktus	ککتوس	
+semanggi	سمڠݢي	
+paku pakis	ڤاکو ڤاکيس	
+bunga loceng biru	بوڠا لوچيڠ بيرو	
+daun oak	داءون اوک	
+rumah	رومه	
+pokok	ڤوکوق	
+payung	ڤايوڠ	
+layang-layang	لايڠ٢	
+cawan	چاون	
+kunci	کونچي	
+matahari	ماتاهاري	
+topi	توڤي	
+stoking	ستوکيڠ	
+buku	بوکو	
+jam	جم	
+topi parti	توڤي ڤرتي	
+topi bunga	توڤي بوڠا	
+reben	ريبين	
+Dua tukang masak	دوا توکڠ ماسق	
+Kedai buah	کداي بواه	
+Cari serangga	چاري سرڠݢ	
+Robot tukang kebun	روبوت توکڠ کبون	
+Pakaikan anak patung	ڤاکايکن انق ڤاتوڠ	
+Naik kereta api	ناءيق کريتا اڤي	
+Anak anjing robot	انق انجيڠ روبوت	
+Kolam batu	کولم باتو	
+Jalan sibuk	جالن سيبوق	
+Pertunjukan haiwan	ڤرتونجوقن حيوان	
+Padang bunga	ڤادڠ بوڠا	
+Meja lukisan	ميجا لوکيسن	
+Cipta makhluk	چيڤتا مخلوق	
+Berkelah	برکيله	
+Bilik mainan	بيليق ماءينن	

@@ -88,7 +88,8 @@ func clear() -> void:
 
 ## Seconds to show `text`: long enough to read it out to a five-year-old.
 func read_time(text: String) -> float:
-	var per := 0.16 if lang == "zh" else 0.055   # a Chinese character says about as much as three letters
+	var per := 0.16 if lang == "zh" else 0.07 if Lang.rtl(lang) else 0.055   # a Chinese character says about as much
+	# as three letters; Jawi leaves most vowels out, so a letter says a little more
 	return clampf(1.8 + text.length() * per, MIN_SECONDS, MAX_SECONDS)
 
 

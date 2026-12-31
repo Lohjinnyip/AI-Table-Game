@@ -177,7 +177,7 @@ func _initialize() -> void:
 	# Choosing the training-data world (one player) starts its first level.
 	await choose(1)
 	check(game.world != null and game.menu == null, "tapping 'Teach the robot' starts that world")
-	check(game.world.level.get_script().resource_path.get_file() == "level_shop.gd", "it starts with level 1")
+	check(game.world.level.get_script().resource_path.get_file() == "level_shop_play.gd", "it opens as a play space (the Fruit shop)")
 	check(game.home.visible, "the house buttons show during a game")
 	check(crayon_layers() == 1, "there is one crayon layer, not two")
 
@@ -199,8 +199,8 @@ func _initialize() -> void:
 
 	# "Missing examples" (world 4) opens its garden.
 	await choose(3)
-	check(game.world != null and game.world.get_script().resource_path.get_file() == "level_garden.gd",
-		"tapping 'Missing examples' starts the garden hunt")
+	check(game.world != null and game.world.get_script().resource_path.get_file() == "play_missing.gd",
+		"tapping 'Missing examples' opens the garden as a play space")
 	touch(2, game.home.spots()[0], true)
 	await wait(1.3)
 	touch(2, game.home.spots()[0], false)
